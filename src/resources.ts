@@ -98,7 +98,7 @@ export const RESOURCES = {
   coffee:  lux('Coffee', 'Cf', { gold: 1, prod: 1 }, { cohesion: 1, prod: 1 }, ['jungle', 'monsoonForest', 'savanna'], ['hills', 'flat']),
   amber:   lux('Amber', 'Am', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, ['taiga', 'temperateForest'], ['flat']),
   // ---- strategic ----
-  horses:  r('Horses', 'strategic', 'Ho', { food: 1, prod: 1 }, OPEN, ['flat'], undefined, 'animalHusbandry'),
+  horses:  r('Horses', 'strategic', 'Ho', { food: 1, prod: 1 }, OPEN, ['flat'], undefined, 'domestication'),
   iron:    r('Iron', 'strategic', 'Fe', { prod: 2 }, [...OPEN, ...COOL_FOREST, ...WARM_FOREST, 'tundra', 'hotDesert', 'coldDesert'], ['hills'], undefined, 'ironWorking'),
   niter:   r('Niter', 'strategic', 'Ni', { prod: 1, food: 1 }, ['hotDesert', 'coldDesert', 'steppe', 'savanna', 'prairie', 'mediterranean'], ['flat', 'hills'], undefined, 'gunpowder'),
   coal:    r('Coal', 'strategic', 'Co', { prod: 2 }, [...COOL_FOREST, 'steppe', 'prairie', 'tundra', 'mediterranean', 'savanna'], ['hills'], undefined, 'steamPower'),

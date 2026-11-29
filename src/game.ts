@@ -254,7 +254,7 @@ export const EMBARKED_DEF = 0.5;
 export const EMBARK_TECH = 'sailing';
 // The deep ocean is closed to every ship and embarked unit until its civ knows this (the Renaissance's first: Civ V's
 // Astronomy): before it they keep to the shallows, the coasts and the lakes, and what lies over the ocean is not theirs to find.
-export const OCEAN_TECH = 'astronomy';
+export const OCEAN_TECH = 'advancedHulls';
 // Turns a nuclear strike's burnt land takes to recover (as a pillaged tile's).
 export const FALLOUT = 12;
 

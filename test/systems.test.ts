@@ -370,7 +370,7 @@ describe('S8: worked land: each resource its improvement; techs take it on a sta
     // (A strategic its owner has not revealed works as its land.)
     g.resources[t] = 'horses';
     expect(g.improvementAt(t)).toBe('farm');
-    g.players[HUMAN]!.techs.add('animalHusbandry');
+    g.players[HUMAN]!.techs.add('domestication');
     expect(g.improvementAt(t)).toBe('pasture');
   });
   it('every improvement a resource needs has techs that improve it, in the tree\'s order; each raises its yield and its stage', () => {
@@ -386,7 +386,7 @@ describe('S8: worked land: each resource its improvement; techs take it on a sta
     g.resources[t] = 'cattle';
     g.build(t, 'pasture');
     const before = g.workedYield(t, HUMAN), s0 = g.stageAt(t, HUMAN);
-    g.players[HUMAN]!.techs.add('animalHusbandry');
+    g.players[HUMAN]!.techs.add('domestication');
     expect(g.stageAt(t, HUMAN)).toBe(s0 + 1);
     expect(g.workedYield(t, HUMAN).food).toBe(before.food + 1);
   });
