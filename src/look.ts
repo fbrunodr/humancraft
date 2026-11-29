@@ -201,6 +201,40 @@ const SANDY: ReadonlySet<BiomeKey> = new Set(['prairie', 'steppe', 'savanna', 'm
 
 const isOpenWater = (b: BiomeKey): b is 'ocean' | 'shallowSea' | 'lake' => b === 'ocean' || b === 'shallowSea' || b === 'lake';
 
+// A biome's colour drifts with its climate: the land of one biome is drier
+// at one end of its range and wetter at the other, and its colour keeps
+// that (toward straw where it is driest, a deeper green where it is
+// wettest), slowly, over many tiles. Each tile by where its rainfall
+// (evened out over its neighbours) ranks among its biome's on this map.
+// No shape of its own: it follows the climate, as the biomes do.
+export const CLIMATE_DRIFT = { dry: [1.12, 1.05, 0.9], lush: [0.84, 0.95, 0.82], bare: 0.3 } as const;
+const BARE_LAND: ReadonlySet<BiomeKey> = new Set(['hotDesert', 'coldDesert', 'iceSheet', 'tundra']);
+export function climateDrift(neighbors: (t: number) => readonly number[], map: MapData, looks: readonly TileLook[]): void {
+  const N = looks.length;
+  let rain = Float32Array.from(map.rainfall);
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(N);
+    for (let t = 0; t < N; t++) {
+      let s = rain[t]!, n = 1;
+      for (const u of neighbors(t)) if (!looks[u]!.water) { s += rain[u]!; n++; }
+      next[t] = s / n;
+    }
+    rain = next;
+  }
+  const by = new Map<BiomeKey, number[]>();
+  for (let t = 0; t < N; t++) if (!looks[t]!.water) { const l = by.get(map.biome[t]!) ?? []; l.push(t); by.set(map.biome[t]!, l); }
+  for (const [biome, list] of by) {
+    if (list.length < 6) continue;
+    list.sort((a, b) => rain[a]! - rain[b]!);
+    const k = BARE_LAND.has(biome) ? CLIMATE_DRIFT.bare : 1;
+    list.forEach((t, i) => {
+      const q = i / (list.length - 1), c = looks[t]!.color;
+      const f = (ch: 0 | 1 | 2) => 1 + k * (CLIMATE_DRIFT.dry[ch] + (CLIMATE_DRIFT.lush[ch] - CLIMATE_DRIFT.dry[ch]) * q - 1);
+      c.setRGB(c.r * f(0), c.g * f(1), c.b * f(2));
+    });
+  }
+}
+
 export function tileLook(map: MapData, t: number): TileLook {
   const biome = map.biome[t], relief = map.relief[t], feature = map.feature[t];
   const B = BIOME_LOOK[biome];

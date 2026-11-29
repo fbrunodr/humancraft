@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { unitDef } from './rules.ts';
 import { GlobeCamera } from './camera.ts';
 import { HUMAN, type Game, type Unit, type City } from './game.ts';
-import { GROUND_COVERS, SEA_TINT, SNOW, tileLook, type GroundCover, type TileLook } from './look.ts';
+import { GROUND_COVERS, SEA_TINT, SNOW, tileLook, climateDrift, type GroundCover, type TileLook } from './look.ts';
 import { buildTerrainMesh, locate, newSample, type TerrainMesh } from './terrainMesh.ts';
-import { makeTerrainMaterial, makeTerrainDepthMaterial, setTerrainHoles, holeFragment, MAX_HOLES, type TerrainHole, paintViewColor, makeTable, FAN_ROWS, TILE_ROWS, IMPROVEMENT_CODE, BURNT_CODE, CROP_CODE, STAGE_STEP, ROAD_DIRT, ROAD_GRAIN, type TerrainMaterial } from './terrainMaterial.ts';
+import { makeTerrainMaterial, makeTerrainDepthMaterial, setTerrainHoles, holeFragment, MAX_HOLES, type TerrainHole, paintViewColor, makeTable, FAN_ROWS, TILE_ROWS, IMPROVEMENT_CODE, BURNT_CODE, CROP_CODE, STAGE_STEP, ROAD_DIRT, ROAD_GRAIN, type TerrainMaterial, WATER_PULL } from './terrainMaterial.ts';
 import { makeSmoke, type Emitter, type Smoke } from './smoke.ts';
 import { buildPaintData, fanCoords, fanFrames, paintAt, paintDelta, softAt, warpAt, FAN_COORDS, FINE_MAX, FINE_WAVELENGTH, type PaintData, type FanFrame } from './paint.ts';
 import { buildRelief, CONE_RADIUS, CRATER, CRATER_DEPTH, type Relief } from './relief.ts';
@@ -558,6 +558,7 @@ export class GlobeRenderer {
     const g = game;
     const N = g.N;
     this.looks = g.tiles.map((t) => tileLook(g.map, t.id));
+    climateDrift((t) => g.tiles[t]!.neighbors, g.map, this.looks);
     const L = this.looks;
     this.paint = buildPaintData(g.globe, g.map, g.seed);
     this.frames = fanFrames(g.globe);
@@ -1458,7 +1459,7 @@ export class GlobeRenderer {
     const k = tile.corners.length, per = Math.round(TURF / k), r0 = this.paint.params.r0;
     const rand = mulberry32(t * 2654435761 + 77);
     const q = new THREE.Quaternion(), turn = new THREE.Quaternion(), sc = new THREE.Vector3();
-    const co = new Float32Array(FAN_COORDS), delta = [0, 0, 0, 0], smp = newSample(), shore = this.terrain.fields.ground['shore']!;
+    const co = new Float32Array(FAN_COORDS), delta = [0, 0, 0, 0], smp = newSample(), shore = this.terrain.fields.ground['shore']!, moist = this.terrain.fields.ground['moist']!;
     const ss = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     for (let i = 0; i < k; i++) {
       const fanId = this.paint.fanStart[t] + i, fan = this.paint.fans[fanId]!;
@@ -1492,6 +1493,9 @@ export class GlobeRenderer {
         const c = this.baseColors[u]!, l0 = 0.3 * c.r + 0.55 * c.g + 0.15 * c.b;
         const base = [(l0 + (c.r - l0) * 0.62) * 1.06, l0 + (c.g - l0) * 0.62, (l0 + (c.b - l0) * 0.62) * 0.82] as const, lum = 0.3 * base[0] + 0.55 * base[1] + 0.15 * base[2];
         const m = [1.7, 1.42, 0.62].map((s, j) => { const x = base[j]! + (lum * s - base[j]!) * 0.7 * straw; return x + (base[j]! * [0.6, 0.84, 0.55][j]! - x) * 0.8 * lush; });
+        // (And the pull of water on it, as on the ground under it: terrainMaterial.ts WATER_PULL.)
+        const wet = smp.w[0]! * moist[smp.v[0]!]! + smp.w[1]! * moist[smp.v[1]!]! + smp.w[2]! * moist[smp.v[2]!]!;
+        for (let j = 0; j < 3; j++) m[j] = m[j]! * (WATER_PULL.dry[j]! + (WATER_PULL.lush[j]! - WATER_PULL.dry[j]!) * wet);
         q.setFromUnitVectors(UP, d).multiply(turn.setFromAxisAngle(UP, spin * Math.PI * 2));
         const shade = 0.9 + 0.2 * tint;
         out.push({

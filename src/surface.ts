@@ -97,6 +97,8 @@ const LAKE_BANK = 0.0006; // lakes sit this far under the lowest land around the
 // stands at least LAKE_OVER_SEA above the sea.
 const LAKE_SHORE = 0.25, LAKE_OVER_SEA = 0.0004;
 const COAST_CAP = 7;
+// The pull of water on the land's colour: its reach and the distance it falls to 1/e in (tile radii).
+export const MOIST = { reach: 10, fall: 3 };
 // Coastal lowland (tile radii; a tile is 2 across): near open water the
 // plain is pulled down to LOWLAND.floor of its height, easing back to full by
 // LOWLAND.reach (± LOWLAND.vary along the coast). Only the plain's own height
@@ -780,11 +782,21 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
     tint[v * 4 + 3] = sea + (RIVER_TINT.murk - sea) * rw;
   }
 
+  // ---- how near the water the land lies: 1 at any water's edge (sea, lake,
+  // river, pool), falling away over a few tiles (MOIST). The ground's
+  // growing covers are lusher by it and drier far from it (terrainMaterial.ts).
+  const moist = new Float32Array(V);
+  {
+    const anyWet = Float32Array.from(water, (w, v) => (w > height[v]! ? 1 : 0));
+    const { dist } = coastDistance(topo, anyWet, anyWet, MOIST.reach * r0);
+    for (let v = 0; v < V; v++) moist[v] = dist[v]! <= 0 ? 1 : Math.exp(-dist[v]! / (MOIST.fall * r0)) * (1 - smoothstep(0.7 * MOIST.reach * r0, MOIST.reach * r0, dist[v]!));
+  }
+
   return {
     bodyLevel,
     fields: {
       height, water,
-      ground: { bank, shore },
+      ground: { bank, shore, moist },
       water3d: [{ name: 'tint', itemSize: 4, data: tint }, { name: 'flow', itemSize: 3, data: flowVec },
         { name: 'wsrc', itemSize: 1, data: Float32Array.from(source) }, { name: 'wstep', itemSize: 1, data: waterSteps(topo, height, water, fall) }],
     },

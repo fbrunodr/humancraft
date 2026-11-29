@@ -197,6 +197,7 @@ vec4 paintWeights(int fan, vec3 P, vec4 ids, out vec3 sEdge, out vec4 soft) {
 // normal_fragment_maps.
 const GROUND_GLSL = /* glsl */ `
 vec3 gN;
+float gGrow; // how much of the ground here is a growing cover (groundColor)
 vec3 gQ, gBw;
 vec3 gQx, gQy; // gQ's change to the next pixel right and up (worked out once, outside every branch)
 float gTpp; // ground texels per pixel at the usual scale
@@ -266,6 +267,7 @@ vec3 groundColor(vec3 c, vec3 soilC, vec4 s0, vec4 s1, vec4 s2, vec3 P) {
   // litter): a shade lighter here, darker there, slowly, and a fine grain
   // up close. No patches: the land keeps its own colour.
   float growing = clamp((wt[2] + wt[3] + wt[4] + wt[5]) / total, 0.0, 1.0);
+  gGrow = growing;
   if (growing > 0.01) {
     float lie = 0.55 * tFbm(P / (1.9 * uR0) + 3.3, 2) + 0.45 * tFbm(P / (0.42 * uR0) + 8.1, 2);
     float grain = (tFbm(P / (0.06 * uR0) + 1.7, 2) - 0.5) * tFade(1.0 / (0.06 * uR0));
@@ -274,6 +276,9 @@ vec3 groundColor(vec3 c, vec3 soilC, vec4 s0, vec4 s1, vec4 s2, vec3 P) {
   return col;
 }
 `;
+
+// What the nearness of water does to the ground's growing covers (colour factors: far from any water, at its edge).
+export const WATER_PULL = { dry: [1.1, 1.04, 0.9], lush: [0.74, 0.9, 0.74] };
 
 // City ground: urban ground with winding streets, and the rural
 // improvements painted over the biome (field patchworks, spoil, cut stone,
@@ -529,10 +534,12 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         varying float vDepth;
         varying float vBank;
         varying float vShore;
+        attribute float moist;
+        varying float vMoist;
         varying vec3 vObjPos;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${FOG_FLATTEN}
-        vRing = ring; vFog = unexplored; vDim = dim; vShade = shade; vSnow = snow; vDepth = depth; vBank = bank; vShore = shore;
+        vRing = ring; vFog = unexplored; vDim = dim; vShade = shade; vSnow = snow; vDepth = depth; vBank = bank; vShore = shore; vMoist = moist;
         vPc0 = pc0; vPc1 = pc1;
         vObjPos = position; vObjNormal = normal;`);
 
@@ -560,6 +567,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         varying float vDepth;
         varying float vShore;
         varying float vBank;
+        varying float vMoist;
         varying vec3 vObjPos;
         varying vec3 vObjNormal;
         float tLod;
@@ -665,6 +673,8 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
           }
           if (snowy) snowCover = max(snowCover, seasonSnow(season, snowNoise, m19.w) * (1.0 - smoothstep(0.16, 0.3, steepness)));
           vec3 ground = groundColor(m0.rgb, g0.rgb, g0, g1, g2, P);
+          // The pull of water (surface.ts moist): its growing covers lusher near any water, drier far from it. A slow shift of its own colour, no other material.
+          ground *= mix(vec3(1.0), mix(vec3(${WATER_PULL.dry.join(', ')}), vec3(${WATER_PULL.lush.join(', ')}), vMoist), gGrow);
           // (Its ground through the year: seasons.ts.)
           ground = seasonGround(ground, m19, season);
           vec3 snowN = vec3(0.0);

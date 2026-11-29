@@ -302,7 +302,7 @@ export function buildTerrainMesh(globe: Globe, spec: TerrainSpec, coarse: number
   sharedGeo.setIndex(new THREE.BufferAttribute(sharedIndex, 1));
   sharedGeo.computeVertexNormals();
   const sharedNormals = sharedGeo.getAttribute('normal').array as Float32Array;
-  const sharedAO = bakeOcclusion(radii, adjStart, adj);
+  const sharedAO = bakeOcclusion(radii, Float32Array.from(height, (h, v) => 1 + Math.max(h, water[v]!)), adjStart, adj);
 
   // ---- water surface: triangles where water stands above the ground ----
   const waterOf = new Int32Array(Vs).fill(-1);
@@ -508,10 +508,11 @@ export function locate(globe: Globe, dir: THREE.Vector3, hint = 0): FanPoint {
   return fallback ?? { t, i: 0, wa: 0, wb: 0 };
 }
 
+export const WIDE_RELIEF = { passes: 60, gain: 60, dark: 0.16, pale: 0.1 };
 // Ambient occlusion from the terrain's shape: each vertex is compared with a
 // blurred copy of the height field, so valleys and hollows darken and ridges
 // catch a little extra light. Baked once; costs nothing per frame.
-function bakeOcclusion(R: Float32Array, deg: Uint32Array, adj: Uint32Array): Float32Array {
+function bakeOcclusion(R: Float32Array, top: Float32Array, deg: Uint32Array, adj: Uint32Array): Float32Array {
   const V = R.length;
   let smooth = Float32Array.from(R);
   for (let iter = 0; iter < 4; iter++) {
@@ -525,5 +526,21 @@ function bakeOcclusion(R: Float32Array, deg: Uint32Array, adj: Uint32Array): Flo
   }
   const ao = new Float32Array(V);
   for (let v = 0; v < V; v++) ao[v] = 1 - Math.min(0.4, Math.max(-0.1, (smooth[v] - R[v]) * 110));
+  // The lie of the land at the scale of a tile and more (WIDE_RELIEF): the
+  // same, against a much wider blur (of the land with its waters filled, so
+  // a shore is no ridge), and only on land: a hollow among rises a shade
+  // darker, the crown of a rise a shade paler. Rolling ground is read from
+  // far, in any light; flat ground is left as it is.
+  let wide = top;
+  for (let iter = 0; iter < WIDE_RELIEF.passes; iter++) {
+    const next = new Float32Array(V);
+    for (let v = 0; v < V; v++) {
+      let sum = wide[v]!, n = 1;
+      for (let j = deg[v]!; j < deg[v + 1]!; j++) { sum += wide[adj[j]!]!; n++; }
+      next[v] = sum / n;
+    }
+    wide = next;
+  }
+  for (let v = 0; v < V; v++) if (top[v]! <= R[v]!) ao[v] *= 1 - Math.min(WIDE_RELIEF.dark, Math.max(-WIDE_RELIEF.pale, (wide[v]! - R[v]!) * WIDE_RELIEF.gain));
   return ao;
 }
