@@ -402,7 +402,7 @@ table.grid td.num { text-align: right; }
    depth, each item a plate; the lines between them drawn behind. */
 .tree { position: relative; --tc: var(--c-sci); }
 .tree.politics { --tc: var(--c-coh); }
-.tree .band { pointer-events: none; position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--rule); background: linear-gradient(rgb(var(--lift) / 0.025), transparent 40%); }
+.tree .band { pointer-events: none; position: absolute; top: 0; bottom: 0; background: linear-gradient(rgb(var(--lift) / 0.025), transparent 40%); }
 .tree .band:nth-child(odd) { background: linear-gradient(rgba(201, 165, 92, 0.05), transparent 40%); }
 .tree .band span { position: sticky; top: 62px; display: block; padding: 8px 14px; font-family: var(--display); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--brass); }
 .tree svg.links { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
