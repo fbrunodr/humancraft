@@ -42,7 +42,7 @@ export const UNIT_CLASS: Record<UnitKey, UnitClass> = {
   cog: 'warship', cruiser: 'gunship', submarine: 'submarine', carrier: 'carrier',
   fighter: 'fighter', jetFighter: 'fighter', bomber: 'bomber', airship: 'bomber', heavyBomber: 'bomber', helicopter: 'helicopter',
   antiAircraft: 'antiAir',
-  slinger: 'archer', horseArcher: 'mountedArcher', manAtArms: 'melee', explorer: 'recon', fieldCannon: 'gun', privateer: 'warship', shipOfTheLine: 'gunship',
+  slinger: 'archer', horseArcher: 'mountedArcher', explorer: 'recon', fieldCannon: 'gun', privateer: 'warship', shipOfTheLine: 'gunship',
   greatWarInfantry: 'gunline', marine: 'gunline', mechanizedInfantry: 'gunline', specialForces: 'gunline', paratrooper: 'gunline',
   modernArmor: 'armor', rocketArtillery: 'artillery', mobileSAM: 'antiAir', missileCruiser: 'gunship', nuclearSubmarine: 'submarine',
   atomicBomb: 'bomber', nuclearMissile: 'bomber',

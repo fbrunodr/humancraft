@@ -111,15 +111,15 @@ describe('D2: deals', () => {
   });
   it('a technology is taught for good, and may be taught on', () => {
     const { g } = world();
-    g.players[0]!.techs.add('pottery');
-    expect(g.offerBlock({ from: HUMAN, to: 1, give: [{ k: 'tech', tech: 'pottery' }], get: [] })).toBeNull();
-    expect(g.propose({ from: HUMAN, to: 1, give: [{ k: 'tech', tech: 'pottery' }], get: [] })).toBe('signed');
-    expect(g.players[1]!.techs.has('pottery')).toBe(true);
-    expect(g.players[1]!.bought.has('pottery')).toBe(true);
-    expect(g.offerBlock({ from: 1, to: 2, give: [{ k: 'tech', tech: 'pottery' }], get: [] })).toBeNull();
+    g.players[0]!.techs.add('agriculture');
+    expect(g.offerBlock({ from: HUMAN, to: 1, give: [{ k: 'tech', tech: 'agriculture' }], get: [] })).toBeNull();
+    expect(g.propose({ from: HUMAN, to: 1, give: [{ k: 'tech', tech: 'agriculture' }], get: [] })).toBe('signed');
+    expect(g.players[1]!.techs.has('agriculture')).toBe(true);
+    expect(g.players[1]!.bought.has('agriculture')).toBe(true);
+    expect(g.offerBlock({ from: 1, to: 2, give: [{ k: 'tech', tech: 'agriculture' }], get: [] })).toBeNull();
     // (Not one the taker could not research yet.)
-    g.players[0]!.techs.add('writing');
-    expect(g.offerBlock({ from: HUMAN, to: 2, give: [{ k: 'tech', tech: 'writing' }], get: [] })).toContain('rests on');
+    g.players[0]!.techs.add('irrigation');
+    expect(g.offerBlock({ from: HUMAN, to: 2, give: [{ k: 'tech', tech: 'irrigation' }], get: [] })).toContain('rests on');
   });
   it('a map shows what the giver knows, and whom', () => {
     const { g } = world();

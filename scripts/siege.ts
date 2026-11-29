@@ -35,7 +35,7 @@ export function siege(s: Siege, games = 4000, seed = 3): { won: number; turns: n
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const foot: UnitKey[] = ['warrior', 'spearman', 'swordsman', 'manAtArms', 'musketman', 'rifleman', 'infantry'];
+  const foot: UnitKey[] = ['warrior', 'spearman', 'swordsman', 'longswordsman', 'musketman', 'rifleman', 'infantry'];
   const rules: [string, number, number, number][] = [['an open city +50%, walled +150%, healing 25 (as it once was)', 0.5, 1.5, 25], [`the game's rule: an open city +${100 * CITY_DEFENSE}%, walled +${100 * WALLS_DEFENSE}%`, CITY_DEFENSE, WALLS_DEFENSE, GARRISON_HEAL]];
   for (const [name, city, wallsAdd, heal] of rules) {
     console.log(`\n${name}; the garrison heals ${heal} a turn: attackers' share of sieges won (and turns), same kind against same kind`);

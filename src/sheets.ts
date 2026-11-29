@@ -476,7 +476,8 @@ export class Sheets {
       const ks = keys.filter((k) => def(k).era === e);
       if (!ks.length) continue;
       const base = Math.min(...ks.map(depthOf));
-      for (const k of ks) col.set(k, Math.max(start, start + depthOf(k) - base));
+      // (The tech tree was laid out by hand: techs.ts `at`.)
+      for (const k of ks) col.set(k, kind === 'tech' ? start + techDef(k as TechKey).at[0] : Math.max(start, start + depthOf(k) - base));
       const end = Math.max(...ks.map((k) => col.get(k)!)) + 1;
       bands.push({ era: e as EraIndex, from: start, to: end });
       start = end;
@@ -499,6 +500,7 @@ export class Sheets {
       const drift = Math.min(at[0]!, Math.max(0, Math.round(order.reduce((a, k, i) => a + at[i]! - want.get(k)!, 0) / order.length)));
       order.forEach((k, i) => row.set(k, at[i]! - drift));
     }
+    if (kind === 'tech') for (const k of keys) row.set(k, techDef(k as TechKey).at[1]);
     // (Every plate as tall as the fullest one's chips ask.)
     const chips = new Map(keys.map((k) => [k, this.unlockChips(kind, k)]));
     const drawn = new Map(keys.map((k) => [k, this.chipsHtml(chips.get(k)!)]));
@@ -626,8 +628,8 @@ export class Sheets {
   private govCard(k: GovernmentKey, current: boolean, open: boolean): string {
     const d = governmentDef(k);
     const pips = SLOT_KINDS.flatMap((s) => Array.from({ length: d.slots[s] }, () => `<i class="${s}" ${tip(`${KIND_NAME[s]} slot`)}></i>`)).join('');
-    const from = POLITICS_KEYS.find((c) => (politicsDef(c).governments ?? []).includes(k));
-    const action = current ? '<span class="pill">Current</span>' : open ? `<button data-do="gov" data-key="${k}">Adopt</button>` : `<small>Needs ${from ? esc(politicsDef(from).name) : '—'}</small>`;
+    const from = POLITICS_KEYS.find((c) => (politicsDef(c).governments ?? []).includes(k)), tech = TECH_KEYS.find((c) => (techDef(c).governments ?? []).includes(k));
+    const action = current ? '<span class="pill">Current</span>' : open ? `<button data-do="gov" data-key="${k}">Adopt</button>` : `<small>Needs ${from ? esc(politicsDef(from).name) : tech ? esc(techDef(tech).name) : '—'}</small>`;
     return `<div class="govcard ${current ? 'current' : ''} ${open ? '' : 'locked'}"><div class="ghead"><b>${esc(d.name)}</b>${d.tier ? `<small>Tier ${TIER_NAME[d.tier]}</small>` : ''}</div>
       <div class="pips">${pips || '<small>no slots</small>'}</div><div class="fx">${d.effects.length ? esc(describeAll(d.effects)) : 'No bonus'}</div><div class="gfoot">${action}</div></div>`;
   }

@@ -241,7 +241,7 @@ export const POLITICS: Record<PoliticsKey, PoliticsDef> = {
   scorchedEarth:     c('Scorched Earth', 4, 210, ['nationalism'], { policies: ['totalWar', 'generalStaff'] }),
   agrarianReform:    c('Agrarian Reform', 4, 190, ['manorialSystem', 'theEnlightenment'], { policies: ['enclosure'] }),
   // ---- Modern ----
-  ideology:          c('Ideology', 5, 270, ['nationalism', 'representativeGovernment'], { governments: ['communism', 'fascism', 'technocracy'], buildings: ['ministry'] }),
+  ideology:          c('Ideology', 5, 270, ['nationalism', 'representativeGovernment'], { governments: ['communism', 'fascism'], buildings: ['ministry'] }),
   massMedia:         c('Mass Media', 5, 285, ['urbanization'], { policies: ['propaganda', 'massCulture'], wonders: ['cristoRedentor'] }),
   mobilization:      c('Mobilization', 5, 290, ['scorchedEarth', 'ideology'], { policies: ['railMobilization', 'blitzkrieg', 'warEconomy', 'militaryResearch'] }),
   socialWelfare:     c('Social Welfare', 5, 300, ['ideology', 'womensSuffrage'], { policies: ['socialWelfare', 'fiveYearPlan', 'economicPlanning'] }),

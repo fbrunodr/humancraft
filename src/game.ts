@@ -248,10 +248,10 @@ export const slotOf = (type: UnitKey): Slot => {
   return d.civilian ? 'civilian' : dom === 'sea' ? 'naval' : dom === 'air' ? 'air' : 'military';
 };
 export const AIR_PER_CITY = 4;
-// A land unit embarked on the water (its civ has Shipbuilding) defends at
+// A land unit embarked on the water (its civ has Sailing) defends at
 // this share of its strength, and can't attack.
 export const EMBARKED_DEF = 0.5;
-export const EMBARK_TECH = 'shipbuilding';
+export const EMBARK_TECH = 'sailing';
 // The deep ocean is closed to every ship and embarked unit until its civ knows this (the Renaissance's first: Civ V's
 // Astronomy): before it they keep to the shallows, the coasts and the lakes, and what lies over the ocean is not theirs to find.
 export const OCEAN_TECH = 'astronomy';
@@ -2102,7 +2102,7 @@ export class Game {
     return out;
   }
   governmentsOf(p: Player): GovernmentKey[] {
-    return (Object.keys(GOVERNMENTS) as GovernmentKey[]).filter((g) => g === 'chiefdom' || [...p.politics].some((c) => (politicsDef(c).governments ?? []).includes(g)));
+    return (Object.keys(GOVERNMENTS) as GovernmentKey[]).filter((g) => g === 'chiefdom' || [...p.politics].some((c) => (politicsDef(c).governments ?? []).includes(g)) || [...p.techs].some((k) => (techDef(k).governments ?? []).includes(g)));
   }
   policiesOf(p: Player): PolicyKey[] {
     return [...p.politics].flatMap((c) => [...(politicsDef(c).policies ?? [])]);

@@ -50,7 +50,7 @@ export interface UnitDef {
   domain?: Domain;    // where it goes (default land)
   range?: number;     // an aircraft's reach: tiles it strikes out to from its base (and rebases twice as far)
 }
-// Land units walk (and, once their civ has Shipbuilding, embark on the
+// Land units walk (and, once their civ has Sailing, embark on the
 // water: game.ts), ships sail the water and their civ's coastal cities,
 // aircraft fly from cities.
 export type Domain = 'land' | 'sea' | 'air';
@@ -80,12 +80,11 @@ export const UNITS = {
   chariotArcher: { name: 'Chariot Archer', icon: 'A', melee: 1.2, rangedAtk: 2, rangedDef: 1.2, mv: 2, cost: 70, mounted: true, needs: 'horses', desc: 'Fast ranged: shoots without moving in. Needs Horses.' },
   // ---- Classical ----
   horseArcher: { name: 'Horse Archer', icon: 'A', melee: 2, rangedAtk: 3.5, rangedDef: 2.2, mv: 2, cost: 110, mounted: true, needs: 'horses', desc: 'Fast ranged: shoots from the saddle without moving in. Needs Horses.' },
-  swordsman: { name: 'Swordsman', icon: 'W', melee: 2.5, rangedDef: 2.5, mv: 1, cost: 80, needs: 'iron', desc: 'Strong infantry. Needs Iron.' },
+  swordsman: { name: 'Swordsman', icon: 'W', melee: 2.75, rangedDef: 2.75, mv: 1, cost: 85, needs: 'iron', desc: 'Strong infantry. Needs Iron.' },
   compositeBowman: { name: 'Composite Bowman', icon: 'A', melee: 1, rangedAtk: 2.7, reach: 2, rangedDef: 1.8, mv: 1, cost: 90, desc: 'Ranged: shoots units in the field, unanswered; its fire does not reach a city\'s garrison. Weak at close quarters.' },
   catapult: { name: 'Catapult', icon: 'G', melee: 0.5, rangedAtk: 4, reach: 2, rangedDef: 1, mv: 1, cost: 90, siege: true, desc: 'Siege: the only fire from land that reaches a city\'s garrison, and twice as strong against it; weaker against units.' },
   // ---- Medieval ----
-  manAtArms: { name: 'Man-at-Arms', icon: 'W', melee: 4, rangedDef: 4, mv: 1, cost: 110, desc: 'Armoured infantry with sword and shield.' },
-  longswordsman: { name: 'Longswordsman', icon: 'W', melee: 5, rangedDef: 4, mv: 1, cost: 140, needs: 'iron', desc: 'Heavy infantry. Needs Iron.' },
+  longswordsman: { name: 'Longswordsman', icon: 'W', melee: 4.5, rangedDef: 3.5, mv: 1, cost: 140, needs: 'iron', desc: 'Heavy infantry. Needs Iron.' },
   pikeman: { name: 'Pikeman', icon: 'P', melee: 3, rangedDef: 4, mv: 1, cost: 100, vsMounted: 1, desc: 'Holds the line; +100% against mounted units.' },
   crossbowman: { name: 'Crossbowman', icon: 'A', melee: 1.6, rangedAtk: 4.2, reach: 2, rangedDef: 2.8, mv: 1, cost: 110, desc: 'Ranged: shoots units in the field, unanswered; its fire does not reach a city\'s garrison. Weak at close quarters.' },
   knight: { name: 'Knight', icon: 'K', melee: 4.5, rangedDef: 3, mv: 2, cost: 150, needs: 'horses', mounted: true, vsRanged: 0.5, desc: 'Heavy cavalry; +50% attacking ranged and siege units. Needs Horses.' },
@@ -152,7 +151,7 @@ export const UNITS = {
 export type UnitKey = keyof typeof UNITS;
 // What each unit can be upgraded to (game.ts upgrade), once unlocked.
 export const UPGRADES: Partial<Record<UnitKey, UnitKey>> = {
-  warrior: 'swordsman', swordsman: 'manAtArms', manAtArms: 'longswordsman', longswordsman: 'musketman', musketman: 'rifleman', rifleman: 'greatWarInfantry', greatWarInfantry: 'infantry', infantry: 'mechanizedInfantry',
+  warrior: 'swordsman', swordsman: 'longswordsman', longswordsman: 'musketman', musketman: 'rifleman', rifleman: 'greatWarInfantry', greatWarInfantry: 'infantry', infantry: 'mechanizedInfantry',
   scout: 'explorer', explorer: 'specialForces', slinger: 'archer', antiAircraft: 'mobileSAM', marine: 'paratrooper',
   spearman: 'pikeman', pikeman: 'musketman',
   archer: 'compositeBowman', compositeBowman: 'crossbowman', crossbowman: 'fieldCannon', fieldCannon: 'gatlingGun', gatlingGun: 'machineGun',

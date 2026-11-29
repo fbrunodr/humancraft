@@ -42,7 +42,6 @@ describe('V1a: workers improve the tile they stand on', () => {
     expect(c).not.toBeNull();
     const { g, water, shore } = c!;
     const p = g.players[HUMAN]!;
-    p.techs.add('sailing'); p.techs.add('fishing');
     const w = g.createUnit('worker', HUMAN, shore);
     w.tile = shore;
     expect(g.improveTiles(w)).toEqual([shore]);

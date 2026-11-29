@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { TECHS, TECH_KEYS } from '../src/techs.ts';
+import { TECHS, TECH_KEYS, STAGE_TECHS } from '../src/techs.ts';
+import { IMPROVEMENT_KEYS } from '../src/cities.ts';
+import { IMPROVEMENT_STAGES } from '../src/rural/stages.ts';
 import { POLITICS, POLITICS_KEYS } from '../src/politics.ts';
 
 // The research and politics trees as graphs (techs.ts, politics.ts): an
@@ -56,4 +58,18 @@ describe.each(TREES)('the $name tree', ({ keys, needs }) => {
     };
     keys.forEach(visit);
   });
+});
+
+// What improves the land (techs.ts STAGE_TECHS): each improvement has as
+// many techs as it has stages drawn (rural/stages.ts), spread over the
+// tree: never two of them in one era.
+describe('the techs that improve the land', () => {
+  for (const imp of IMPROVEMENT_KEYS) {
+    it(`${imp}: one tech for each of its ${IMPROVEMENT_STAGES[imp]} stages, each in an era of its own`, () => {
+      const techs = STAGE_TECHS(imp);
+      expect(techs.length, techs.join(', ')).toBe(IMPROVEMENT_STAGES[imp]);
+      const eras = techs.map((k) => TECHS[k].era);
+      expect(new Set(eras).size, techs.map((k, i) => `${k} (era ${eras[i]})`).join(', ')).toBe(eras.length);
+    });
+  }
 });

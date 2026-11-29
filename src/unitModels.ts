@@ -184,7 +184,7 @@ const DRAW_ARM = [DRAW, SHOULDER, 1.45] as const;
 export const whirls = (type: UnitKey): boolean => type === 'slinger';
 // Whether a type's figures carry a bow (at close quarters they lay about them with it).
 // Whether a type's figures fight with a blade or a club, cutting (the rest thrust: spears, pikes, lances).
-const CUTTERS: ReadonlySet<UnitKey> = new Set<UnitKey>(['warrior', 'swordsman', 'longswordsman', 'manAtArms', 'cavalry']);
+const CUTTERS: ReadonlySet<UnitKey> = new Set<UnitKey>(['warrior', 'swordsman', 'longswordsman', 'cavalry']);
 export const cuts = (type: UnitKey): boolean => CUTTERS.has(type);
 // Whether a type's figures fight with a spear, a pike or a lance, thrusting.
 const THRUSTERS: ReadonlySet<UnitKey> = new Set<UnitKey>(['spearman', 'pikeman', 'horseman', 'knight', 'lancer']);
@@ -1470,7 +1470,7 @@ export function hairModel(style: HairStyle): THREE.BufferGeometry {
 // (Always: knights, lancers and modern soldiers; others as their civ goes.)
 const HELMETED: ReadonlySet<UnitKey> = new Set<UnitKey>(['horseArcher', 'spearman', 'horseman', 'swordsman', 'compositeBowman', 'longswordsman', 'pikeman', 'crossbowman', 'musketman', 'rifleman', 'cavalry']);
 export const wearsHelmet = (type: UnitKey, civ: ArchCiv): boolean =>
-  type === 'knight' || type === 'lancer' || type === 'infantry' || type === 'machineGun' || type === 'manAtArms' || type === 'explorer' || type === 'greatWarInfantry' || type === 'marine' || type === 'specialForces' || type === 'paratrooper' || (HELMETED.has(type) && GEAR[civ].helmet !== 'none');
+  type === 'knight' || type === 'lancer' || type === 'infantry' || type === 'machineGun' || type === 'explorer' || type === 'greatWarInfantry' || type === 'marine' || type === 'specialForces' || type === 'paratrooper' || (HELMETED.has(type) && GEAR[civ].helmet !== 'none');
 
 // ---- who serves ----
 // The share of women among a unit's figures: about half of the civilians
@@ -1549,7 +1549,6 @@ export const UNIT_LOOK: Record<UnitKey, UnitLook> = {
   antiAircraft: { party: 'formation', count: 4, cols: 2, spacing: [1.1, 1.2] },
   slinger:          { party: 'formation', count: FULL_FORMATION, spacing: [0.55, 0.6] },
   horseArcher:      { party: 'formation', count: HORSE_COUNT, cols: 3, spacing: [0.6, 1.05] },
-  manAtArms:        { party: 'formation', count: FULL_FORMATION, spacing: [0.55, 0.6] },
   explorer:         { party: 'group', count: 2, spacing: [0.5, 0.5] },
   fieldCannon:      { party: 'formation', count: 4, cols: 2, spacing: [0.85, 1.2] },
   greatWarInfantry: { party: 'formation', count: FULL_FORMATION, spacing: [0.55, 0.6] },
@@ -1625,7 +1624,6 @@ export function unitModel(type: UnitKey, civ: ArchCiv, variant = 0, female = fal
       case 'antiAircraft': return antiAircraft();
       case 'slinger': return figure(gear, 'sling', false, { helmet: false, female });
       case 'horseArcher': return horseArcher(gear, HORSE[variant % HORSE.length]!, female);
-      case 'manAtArms': return figure(gear, 'sword', true, { armor: 'mail', helmet: true, helmetAs: HEAVY_HELMET(gear.helmet), shieldAs: 'kite', female });
       case 'explorer': return figure(gear, 'staff', false, { helmet: true, helmetAs: 'hat', pack: true, female, civilian: true });
       case 'fieldCannon': return fieldCannon();
       case 'greatWarInfantry': return figure(gear, 'boltRifle', false, { helmet: true, female, modern: true });

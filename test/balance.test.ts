@@ -16,7 +16,7 @@ interface Era { foot: UnitKey; pike?: UnitKey; horse?: UnitKey; shot?: UnitKey; 
 const ERAS: Era[] = [
   { foot: 'spearman', pike: 'spearman', horse: 'horseman', shot: 'archer' },
   { foot: 'swordsman', pike: 'spearman', horse: 'horseman', shot: 'compositeBowman', engine: 'catapult' },
-  { foot: 'manAtArms', pike: 'pikeman', horse: 'knight', shot: 'crossbowman', engine: 'trebuchet' },
+  { foot: 'longswordsman', pike: 'pikeman', horse: 'knight', shot: 'crossbowman', engine: 'trebuchet' },
   { foot: 'musketman', horse: 'lancer', shot: 'fieldCannon', engine: 'cannon' },
   { foot: 'rifleman', horse: 'cavalry', shot: 'machineGun', engine: 'artillery' },
   { foot: 'infantry', pike: 'antiTank', horse: 'tank' },
@@ -44,7 +44,7 @@ describe('balance: every unit has its use in its era', () => {
     const bad = (Object.entries(UPGRADES) as [UnitKey, UnitKey][]).filter(([a, b]) => fights(a) && fights(b) && clash(b, a, 2000) < 0.55).map(([a, b]) => `${b} over ${a}`);
     expect(bad).toEqual([]);
   });
-  it('iron buys the better sword', () => {
-    expect(clash('longswordsman', 'manAtArms', N)).toBeGreaterThan(0.55);
+  it('the longsword is the better sword', () => {
+    expect(clash('longswordsman', 'swordsman', N)).toBeGreaterThan(0.55);
   });
 });

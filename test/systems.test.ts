@@ -34,7 +34,7 @@ describe('S0: the game\'s speed', () => {
     expect(s.pace).toBe(GAME_SPEEDS.standard.pace);
     expect(s.turnLimit).toBe(Math.round(q.turnLimit * s.pace));
     expect(s.costOf('warrior')).toBe(Math.round(q.costOf('warrior') * s.pace));
-    expect(s.techCost('pottery')).toBe(Math.round(q.techCost('pottery') * s.pace));
+    expect(s.techCost('agriculture')).toBe(Math.round(q.techCost('agriculture') * s.pace));
     expect(s.nextTraitCost(s.players[0]!)).toBe(Math.round(q.nextTraitCost(q.players[0]!) * s.pace));
     const cq = q.foundCity(q.units.find((u) => u.owner === 0 && u.type === 'settler')!)!, cs = s.foundCity(s.units.find((u) => u.owner === 0 && u.type === 'settler')!)!;
     expect(s.growthCostOf(cs, 2)).toBe(Math.round(q.growthCostOf(cq, 2) * s.pace));
@@ -51,8 +51,8 @@ describe('S1: the trees hold together', () => {
     for (const k of POLITICS_KEYS) for (const n of politicsDef(k).needs) expect(politicsDef(n).era, `${k} needs ${n}`).toBeLessThanOrEqual(politicsDef(k).era);
     for (const k of TECH_KEYS) expect(techPath(k, new Set()).at(-1)).toBe(k);
   });
-  it('there are about 80 techs, 80 policies and 80 traits', () => {
-    expect(TECH_KEYS.length).toBeGreaterThanOrEqual(75);
+  it('there are about 70 techs, 80 policies and 80 traits', () => {
+    expect(TECH_KEYS.length).toBeGreaterThanOrEqual(70);
     expect(POLICY_KEYS.length).toBeGreaterThanOrEqual(75);
     expect(TRAIT_KEYS.length).toBeGreaterThanOrEqual(80);
   });
@@ -68,8 +68,8 @@ describe('S1: the trees hold together', () => {
       expect(count.get(k) ?? 0, k).toBe(start.has(k as BuildKey) || BUILDINGS[k as BuildingKey]?.religion ? 0 : 1);
     }
   });
-  it('every government but the first and every policy are unlocked by politics, once', () => {
-    for (const gv of GOVERNMENT_KEYS.filter((x) => x !== 'chiefdom')) expect(POLITICS_KEYS.filter((c) => politicsDef(c).governments?.includes(gv)).length, gv).toBe(1);
+  it('every government but the first is unlocked once, by politics (Technocracy by a tech); every policy by politics, once', () => {
+    for (const gv of GOVERNMENT_KEYS.filter((x) => x !== 'chiefdom')) expect(POLITICS_KEYS.filter((c) => politicsDef(c).governments?.includes(gv)).length + TECH_KEYS.filter((c) => techDef(c).governments?.includes(gv)).length, gv).toBe(1);
     for (const pk of POLICY_KEYS) expect(POLITICS_KEYS.filter((c) => politicsDef(c).policies?.includes(pk)).length, pk).toBe(1);
   });
   it('each path has its eight traits (two Classical, a Renaissance fork); each religion its faith; Meditation founds Hinduism', () => {
@@ -86,13 +86,13 @@ describe('S2: research, politics and identity', () => {
   it('a goal is reached through what it needs; finishing unlocks what it promises; science carries over', () => {
     const g = fresh(), p = g.players[HUMAN]!;
     const c = settle(g, HUMAN);
-    g.setResearch(p, 'writing');
-    expect(p.research).toBe('pottery');
-    expect(p.researchQueue).toEqual(['writing']);
+    g.setResearch(p, 'irrigation');
+    expect(p.research).toBe('agriculture');
+    expect(p.researchQueue).toEqual(['irrigation']);
     expect(g.canBuild(c, 'library')).toBe(false);
-    (g as unknown as { addScience: (p: unknown, n: number) => void }).addScience(p, techDef('pottery').cost + techDef('writing').cost + 7);
-    expect(p.techs.has('pottery') && p.techs.has('writing')).toBe(true);
-    expect(g.canBuild(c, 'library')).toBe(true);
+    (g as unknown as { addScience: (p: unknown, n: number) => void }).addScience(p, techDef('agriculture').cost + techDef('irrigation').cost + 7);
+    expect(p.techs.has('agriculture') && p.techs.has('irrigation')).toBe(true);
+    expect(g.canBuild(c, 'granary')).toBe(true);
     expect(p.research).toBeNull();
     expect(p.scienceBank).toBe(7);
   });
@@ -183,7 +183,7 @@ describe('S3: resources are scarce and fair', () => {
     const t = g.resources.findIndex((r) => r === 'iron');
     expect(t).toBeGreaterThanOrEqual(0);
     expect(g.resourceFor(t, HUMAN)).toBeNull();
-    p.techs.add('bronzeWorking');
+    p.techs.add('ironWorking');
     expect(g.resourceFor(t, HUMAN)).toBe('iron');
     const w = g.resources.findIndex((r) => r === 'wheat' || r === 'salmon' || r === 'tuna');
     expect(g.resourceFor(w, HUMAN)).not.toBeNull();
@@ -428,7 +428,7 @@ describe(`wonders: at most ${MAX_CITY_WONDERS} in a city`, () => {
   });
 });
 
-describe('Defense in Depth: walls obsolete', () => {
+describe('Motorized Warfare: walls obsolete', () => {
   it('every city defends as walled, walls can no longer be built, and those standing come down', () => {
     const g = new Game({ size: 'small', seed: 5 }), c = settle(g, HUMAN), p = g.players[HUMAN]!;
     c.buildings.add('walls');

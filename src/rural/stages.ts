@@ -68,6 +68,11 @@ const WORN: readonly Placed[] = [at('shack', 1, 'home'), at('brokenCart', 1, 'ya
 // tusks laid out, no hides), amber (gatherers with baskets, neither hides nor a sawmill).
 const HUNTED: ReadonlySet<ResourceKey> = new Set<ResourceKey>(['deer', 'furs']);
 
+// How many stages each improvement has a look for (below, and waterLook):
+// as many techs improve it, each in an era of its own (test/trees.test.ts),
+// so every stage drawn is reached and none is waited for in vain.
+export const IMPROVEMENT_STAGES: Record<ImprovementKey, number> = { farm: 4, wetland: 3, pasture: 3, plantation: 3, camp: 3, mine: 3, quarry: 3, boats: 4, well: 2 };
+
 export function stageLook(imp: ImprovementKey, stage: number, res: ResourceKey | null): StageLook {
   const w = (model: KitModel, n: number, where: Where = 'field') => at(model, n, where, CLOTHES);
   if (stage === 0 && imp !== 'boats' && imp !== 'well') {

@@ -124,14 +124,14 @@ function waterWorld() {
 }
 
 describe('R4: at sea and in the air', () => {
-  it('ships sail the water, never onto land; land units embark only with Shipbuilding, and that takes their turn', () => {
+  it('ships sail the water, never onto land; land units embark only with Sailing, and that takes their turn', () => {
     const { g, coast, sea, inland } = waterWorld();
     const ship = g.createUnit('galley', 0, sea);
     expect(g.canEnter(ship, inland)).toBe(false);
     expect(g.findPath(ship, inland)).toBeNull();
     const w = g.createUnit('warrior', 0, coast);
     expect(g.findPath(w, sea)).toBeNull();
-    g.players[0]!.techs.add('shipbuilding');
+    g.players[0]!.techs.add('sailing');
     g.removeUnit(ship);
     g.goTo(w, sea);
     expect(w.tile).toBe(sea);
@@ -140,7 +140,7 @@ describe('R4: at sea and in the air', () => {
   });
   it('an embarked unit defends at half strength and cannot attack', () => {
     const { g, coast, sea } = waterWorld();
-    g.players[0]!.techs.add('shipbuilding');
+    g.players[0]!.techs.add('sailing');
     const foe = g.createUnit('warrior', 1, coast), w = g.createUnit('spearman', 0, sea);
     w.tile = sea; // (a new land unit comes out on land: it embarks)
     g.declareWar(0, 1);

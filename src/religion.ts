@@ -83,4 +83,4 @@ export const CONVERSION_COST = 0.5;
 export const TITHE = 1;
 
 // The techs its buildings wait for (the city holding the religion besides).
-export const TEMPLE_TECH = 'mysticism', CATHEDRAL_TECH = 'domes';
+export const TEMPLE_TECH = 'mysticism', CATHEDRAL_TECH = 'theology';

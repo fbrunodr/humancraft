@@ -1,5 +1,6 @@
 import type { BuildingKey, EraIndex, WonderKey, ImprovementKey } from './cities.ts';
 import type { UnitKey } from './rules.ts';
+import type { GovernmentKey } from './politics.ts';
 import { onImprovement, perSpecialist, prodPct, yieldPct, pct, count, type Effect } from './effects.ts';
 
 // The technology tree, after Civ VI's (a deep web, strictly: each tech
@@ -9,32 +10,25 @@ import { onImprovement, perSpecialist, prodPct, yieldPct, pct, count, type Effec
 // reveal) and improves the land (effects.ts improvement: what used to come
 // with each era). Everyone researches the same tree; only the pace
 // differs. No tech names a need it already rests on through another of its
-// needs (test/trees.test.ts): the tree shows every link it has. Costs are flat (not scaled by a civ's size: a wide civ pays its
+// needs (test/trees.test.ts): the tree shows every link it has. The tree
+// and each tech's place on its sheet (`at`) were drawn by hand (2026-11-28). Costs are flat (not scaled by a civ's size: a wide civ pays its
 // cities' upkeep instead, economy.ts).
 
 export const TECH_KEYS = [
   // Ancient
-  'pottery', 'animalHusbandry', 'mining', 'sailing', 'astrology', 'irrigation', 'writing', 'archery', 'masonry', 'bronzeWorking',
-  'theWheel', 'horsebackRiding', 'fishing', 'mysticism',
+  'sailing', 'mysticism', 'agriculture', 'animalHusbandry', 'hunting', 'mining', 'writing', 'irrigation', 'archery', 'masonry',
   // Classical
-  'celestialNavigation', 'currency', 'ironWorking', 'construction', 'mathematics', 'engineering', 'drama', 'literature', 'plough',
-  'trade', 'philosophy', 'shipbuilding', 'calendar',
+  'celestialNavigation', 'philosophy', 'mathematics', 'calendar', 'horsebackRiding', 'construction', 'ironWorking', 'poetry', 'currency', 'artisanship',
   // Medieval
-  'education', 'apprenticeship', 'machinery', 'militaryTactics', 'stirrups', 'fortification', 'metalCasting', 'forestry', 'drainage',
-  'domes', 'compass', 'craftGuilds', 'paper',
+  'compass', 'theology', 'alchemy', 'drainage', 'machinery', 'fortification', 'universities', 'cropRotation', 'chivalry', 'metalCasting',
   // Renaissance
-  'printingPress', 'gunpowder', 'astronomy', 'banking', 'metallurgy', 'navigation', 'physics', 'chemistry', 'accounting',
-  'architecture', 'cropRotation', 'magnetism', 'patronage',
+  'astronomy', 'patronage', 'chemistry', 'banking', 'printingPress', 'physics', 'navigation', 'metallurgy', 'engineering', 'gunpowder',
   // Industrial
-  'scientificTheory', 'rifling', 'industrialization', 'sanitation', 'militaryScience', 'ballistics', 'steamPower', 'railroad',
-  'economics', 'fertilizer', 'archaeology', 'pedagogy', 'biology', 'dynamite',
+  'biology', 'steamPower', 'economics', 'fertilizer', 'ballistics', 'rifling', 'railroad', 'thermodynamics', 'scientificTheory', 'flight', 'explosives',
   // Modern
-  'electricity', 'refining', 'combustion', 'replaceableParts', 'radio', 'motorizedWarfare', 'electronics', 'steel', 'massProduction',
-  'refrigeration', 'medicine', 'defenseInDepth', 'atomicTheory', 'telecommunications', 'flight', 'radar', 'jetPropulsion',
+  'atomicTheory', 'electricity', 'refrigeration', 'combustion', 'medicine', 'telecommunications', 'aerodynamics', 'jetPropulsion', 'electronics', 'massProduction', 'motorizedWarfare',
   // Information
-  'computers', 'rocketry', 'composites', 'mobileTactics', 'nuclearFission', 'guidance', 'stealth', 'robotics', 'globalization', 'advancedBallistics',
-  'internet', 'satellites', 'microprocessors', 'machineLearning', 'fusionPower', 'autonomousSystems', 'generalIntelligence',
-  'superintelligence',
+  'massMedia', 'rocketry', 'robotics', 'composites', 'replaceableParts', 'publicHealth', 'globalization', 'satellites', 'machineLearning', 'geneticEngineering', 'artificialGeneralIntelligence', 'artificialSuperintelligence',
 ] as const;
 export type TechKey = typeof TECH_KEYS[number];
 
@@ -43,9 +37,11 @@ export interface TechDef {
   readonly era: EraIndex;
   readonly cost: number;
   readonly needs: readonly TechKey[];
+  readonly at: readonly [number, number];   // its place on the tree's sheet: the column within its era, the row (laid out by hand)
   readonly units?: readonly UnitKey[];
   readonly buildings?: readonly BuildingKey[];
   readonly wonders?: readonly WonderKey[];
+  readonly governments?: readonly GovernmentKey[];
   readonly effects?: readonly Effect[];
 }
 
@@ -54,124 +50,93 @@ export const TECH_COST_SCALE = 2.5;
 // And by era (a civ's science grows faster than the costs above: the first
 // techs come in a few turns, the last in many).
 const ERA_COST: Record<EraIndex, number> = { 0: 0.14, 1: 0.36, 2: 0.7, 3: 1.8, 4: 3.8, 5: 5.7, 6: 5.0 };
-const t = (name: string, era: EraIndex, cost: number, needs: readonly TechKey[], unlocks: Omit<TechDef, 'name' | 'era' | 'cost' | 'needs'> = {}): TechDef => ({ name, era, cost: Math.round(cost * TECH_COST_SCALE * ERA_COST[era]), needs, ...unlocks });
+const t = (name: string, era: EraIndex, cost: number, at: readonly [number, number], needs: readonly TechKey[], unlocks: Omit<TechDef, 'name' | 'era' | 'cost' | 'needs' | 'at'> = {}): TechDef => ({ name, era, cost: Math.round(cost * TECH_COST_SCALE * ERA_COST[era]), needs, at, ...unlocks });
 
 // The last tech: it rests on every branch's end, and whoever discovers it first wins the game (game.ts checkVictory).
-export const FINAL_TECH: TechKey = 'superintelligence';
+export const FINAL_TECH: TechKey = 'artificialSuperintelligence';
 
 export const TECHS: Record<TechKey, TechDef> = {
   // ---- Ancient ----
-  pottery:         t('Pottery', 0, 25, [], { buildings: ['granary'], effects: [onImprovement('farm', { food: 1 })] }),
-  animalHusbandry: t('Animal Husbandry', 0, 25, [], { effects: [onImprovement('pasture', { food: 1 })] }), // (reveals Horses)
-  mining:          t('Mining', 0, 25, [], { effects: [onImprovement('quarry', { prod: 1 })] }),
-  sailing:         t('Sailing', 0, 30, [], { units: ['galley'], buildings: ['lighthouse'], wonders: ['greatLighthouse'] }),
-  astrology:       t('Astrology', 0, 30, [], { buildings: ['shrine'], wonders: ['stonehenge'] }),
-  irrigation:      t('Irrigation', 0, 35, ['pottery'], { wonders: ['hangingGardens'], effects: [onImprovement('wetland', { food: 1 })] }),
-  writing:         t('Writing', 0, 35, ['pottery'], { buildings: ['library'] }),
-  archery:         t('Archery', 0, 35, ['animalHusbandry'], { units: ['archer'], effects: [onImprovement('camp', { gold: 1 })], wonders: ['templeOfArtemis'] }),
-  masonry:         t('Masonry', 0, 35, ['mining'], { buildings: ['walls'], wonders: ['pyramids'] }),
-  bronzeWorking:   t('Bronze Working', 0, 40, ['mining'], { units: ['spearman'], buildings: ['barracks'], effects: [onImprovement('mine', { prod: 1 })] }), // (reveals Iron)
-  theWheel:        t('The Wheel', 0, 40, ['mining'], { units: ['chariotArcher'], buildings: ['waterMill'] }),
-  horsebackRiding: t('Horseback Riding', 0, 45, ['archery'], { units: ['horseman'], buildings: ['stable'] }),
-  fishing:         t('Fishing', 0, 35, ['sailing'], { effects: [onImprovement('boats', { gold: 1 })] }),
-  mysticism:       t('Mysticism', 0, 40, ['astrology']), // (each religion's temple, in a city that holds it: religion.ts TEMPLE_TECH)
+  sailing: t('Sailing', 0, 45, [0, 0], [], { units: ['galley'], buildings: ['lighthouse'], wonders: ['greatLighthouse'], effects: [onImprovement('boats', { food: 1 })] }), // (land units embark: game.ts)
+  mysticism: t('Mysticism', 0, 45, [0, 1], [], { buildings: ['shrine'], wonders: ['stonehenge'] }), // (each religion's temple: religion.ts)
+  agriculture: t('Agriculture', 0, 45, [0, 3], [], { buildings: ['granary'], effects: [onImprovement('farm', { food: 1 })] }),
+  animalHusbandry: t('Animal Husbandry', 0, 45, [0, 4], [], { units: ['horseman'], buildings: ['stable'], effects: [onImprovement('pasture', { food: 1 })] }), // (reveals Horses)
+  hunting: t('Hunting', 0, 45, [0, 5], [], { wonders: ['templeOfArtemis'], effects: [onImprovement('camp', { food: 1 })] }),
+  mining: t('Mining', 0, 45, [0, 6], [], { effects: [onImprovement('mine', { prod: 1 }), onImprovement('quarry', { prod: 1 })] }),
+  writing: t('Writing', 0, 55, [1, 2], [], { buildings: ['library'] }),
+  irrigation: t('Irrigation', 0, 55, [1, 3], ['agriculture'], { buildings: ['waterMill'], wonders: ['hangingGardens'], effects: [onImprovement('wetland', { food: 1 })] }),
+  archery: t('Archery', 0, 55, [1, 5], ['hunting'], { units: ['archer'] }),
+  masonry: t('Masonry', 0, 55, [1, 6], ['mining'], { units: ['spearman'], buildings: ['barracks', 'walls'], wonders: ['pyramids'] }),
   // ---- Classical ----
-  celestialNavigation: t('Celestial Navigation', 1, 40, ['sailing', 'astrology'], { buildings: ['shipyard'], wonders: ['colossus'] }),
-  currency:        t('Currency', 1, 35, ['writing'], { buildings: ['market'], wonders: ['apadana'] }),
-  ironWorking:     t('Iron Working', 1, 40, ['bronzeWorking'], { units: ['swordsman'], wonders: ['terracottaArmy'] }),
-  construction:    t('Construction', 1, 40, ['masonry', 'theWheel'], { units: ['compositeBowman'], buildings: ['workshop'], wonders: ['colosseum'] }),
-  mathematics:     t('Mathematics', 1, 40, ['currency'], { units: ['catapult'], buildings: ['countingHouse'], wonders: ['mausoleum'] }),
-  engineering:     t('Engineering', 1, 45, ['theWheel', 'irrigation'], { buildings: ['aqueduct'], wonders: ['templeOfSolomon'] }),
-  drama:           t('Drama', 1, 35, ['writing', 'mysticism'], { buildings: ['amphitheater'] }),
-  literature:      t('Literature', 1, 45, ['drama'], { buildings: ['odeon'], wonders: ['greatLibrary'] }),
-  plough:          t('The Plough', 1, 40, ['irrigation', 'theWheel'], { effects: [yieldPct('food', 5)] }),
-  trade:           t('Trade', 1, 40, ['currency', 'horsebackRiding'], { units: ['horseArcher'], buildings: ['caravanserai'], wonders: ['petra'] }),
-  philosophy:      t('Philosophy', 1, 45, ['writing', 'mysticism'], { effects: [yieldPct('science', 5)], wonders: ['parthenon'] }),
-  shipbuilding:    t('Shipbuilding', 1, 40, ['celestialNavigation', 'fishing'], { units: ['trireme'], buildings: ['harbor'] }), // (land units embark: game.ts)
-  calendar:        t('Calendar', 1, 35, ['astrology', 'irrigation'], { effects: [onImprovement('plantation', { gold: 1 })], wonders: ['statueOfZeus'] }),
+  celestialNavigation: t('Celestial Navigation', 1, 50, [0, 0], ['sailing'], { units: ['trireme'], buildings: ['shipyard', 'harbor'], wonders: ['colossus'] }),
+  philosophy: t('Philosophy', 1, 50, [0, 1], ['writing', 'mysticism'], { buildings: ['amphitheater'], wonders: ['parthenon', 'templeOfSolomon'], effects: [yieldPct('science', 5)] }),
+  mathematics: t('Mathematics', 1, 50, [0, 2], ['writing'], { units: ['catapult'], wonders: ['greatLibrary'] }),
+  calendar: t('Calendar', 1, 50, [0, 4], ['irrigation'], { effects: [onImprovement('plantation', { food: 1 })] }),
+  horsebackRiding: t('Horseback Riding', 1, 50, [0, 5], ['animalHusbandry', 'archery'], { units: ['chariotArcher'] }),
+  construction: t('Construction', 1, 50, [0, 6], ['masonry'], { buildings: ['workshop', 'aqueduct'], wonders: ['colosseum', 'terracottaArmy', 'petra'] }),
+  ironWorking: t('Iron Working', 1, 50, [0, 7], ['masonry'], { units: ['swordsman'], wonders: ['statueOfZeus'] }), // (reveals Iron)
+  poetry: t('Poetry', 1, 60, [1, 1], ['philosophy'], { buildings: ['odeon'] }),
+  currency: t('Currency', 1, 60, [1, 3], ['mathematics'], { buildings: ['market', 'countingHouse', 'caravanserai'] }),
+  artisanship: t('Artisanship', 1, 60, [1, 5], ['construction', 'horsebackRiding'], { units: ['compositeBowman', 'horseArcher'], wonders: ['mausoleum', 'apadana'] }),
   // ---- Medieval ----
-  education:       t('Education', 2, 55, ['mathematics', 'philosophy'], { buildings: ['academy'] }),
-  apprenticeship:  t('Apprenticeship', 2, 50, ['currency', 'construction'], { units: ['manAtArms'], buildings: ['smithy'] }),
-  machinery:       t('Machinery', 2, 55, ['ironWorking', 'engineering'], { units: ['crossbowman'] }),
-  militaryTactics: t('Military Tactics', 2, 55, ['mathematics', 'ironWorking'], { units: ['pikeman'] }),
-  stirrups:        t('Stirrups', 2, 55, ['horsebackRiding', 'ironWorking'], { units: ['knight'] }),
-  fortification:   t('Fortification', 2, 50, ['construction'], { units: ['trebuchet'], effects: [pct('cityStrength', 25)] }),
-  metalCasting:    t('Metal Casting', 2, 50, ['bronzeWorking', 'apprenticeship'], { units: ['longswordsman'], effects: [onImprovement('quarry', { prod: 1 })], wonders: ['leaningTower'] }),
-  forestry:        t('Forestry', 2, 45, ['construction', 'animalHusbandry'], { effects: [yieldPct('prod', 5)], wonders: ['staveChurch'] }),
-  drainage:        t('Drainage', 2, 45, ['engineering'], { effects: [onImprovement('wetland', { food: 1 })], wonders: ['machuPicchu'] }),
-  domes:           t('Domes', 2, 55, ['engineering', 'mathematics'], { wonders: ['hagiaSophia'] }), // (and each religion's cathedral: CATHEDRAL_TECH)
-  compass:         t('Compass', 2, 50, ['shipbuilding', 'mathematics'], { units: ['galleass', 'cog'], effects: [onImprovement('boats', { food: 1 })] }),
-  craftGuilds:     t('Craft Guilds', 2, 55, ['apprenticeship', 'trade'], { buildings: ['guildHall'] }),
-  paper:           t('Paper', 2, 50, ['literature', 'currency'], { effects: [perSpecialist('scientist', { science: 1 })], wonders: ['chichenItza'] }),
+  compass: t('Compass', 2, 60, [0, 0], ['celestialNavigation'], { units: ['galleass', 'cog'], effects: [onImprovement('boats', { food: 1 })] }),
+  theology: t('Theology', 2, 60, [0, 1], ['poetry'], { wonders: ['hagiaSophia', 'staveChurch'] }), // (each religion's cathedral: religion.ts)
+  alchemy: t('Alchemy', 2, 60, [0, 2], ['mathematics', 'philosophy'], { buildings: ['academy'] }),
+  drainage: t('Drainage', 2, 60, [0, 4], ['calendar'], { wonders: ['machuPicchu'], effects: [onImprovement('wetland', { food: 1 })] }),
+  machinery: t('Machinery', 2, 60, [0, 5], ['artisanship'], { units: ['crossbowman'], effects: [yieldPct('prod', 5)] }),
+  fortification: t('Fortification', 2, 60, [0, 6], ['construction'], { units: ['pikeman', 'trebuchet'], effects: [pct('cityStrength', 25)] }),
+  universities: t('Universities', 2, 75, [1, 2], ['alchemy'], { buildings: ['guildHall', 'university'] }),
+  cropRotation: t('Crop Rotation', 2, 75, [1, 4], ['drainage'], { wonders: ['chichenItza'], effects: [onImprovement('farm', { food: 1 }), onImprovement('pasture', { food: 1 })] }),
+  chivalry: t('Chivalry', 2, 75, [1, 6], ['fortification', 'machinery'], { units: ['knight'], effects: [onImprovement('camp', { gold: 1 })] }),
+  metalCasting: t('Metal Casting', 2, 75, [1, 7], ['ironWorking', 'construction'], { units: ['longswordsman'], buildings: ['smithy'], wonders: ['leaningTower'] }),
   // ---- Renaissance ----
-  printingPress:   t('Printing Press', 3, 85, ['education', 'paper'], { buildings: ['university'] }),
-  gunpowder:       t('Gunpowder', 3, 85, ['machinery', 'militaryTactics'], { units: ['musketman', 'fieldCannon'], effects: [onImprovement('camp', { gold: 1 })], wonders: ['stBasils'] }), // (reveals Niter)
-  astronomy:       t('Astronomy', 3, 85, ['education', 'compass'], { units: ['explorer'], buildings: ['observatory'], wonders: ['tajMahal'] }),
-  banking:         t('Banking', 3, 85, ['craftGuilds', 'printingPress'], { buildings: ['bank'], effects: [onImprovement('plantation', { gold: 1 })], wonders: ['stPeters'] }),
-  metallurgy:      t('Metallurgy', 3, 90, ['gunpowder', 'metalCasting'], { units: ['lancer', 'shipOfTheLine'], wonders: ['himejiCastle'] }),
-  navigation:      t('Navigation', 3, 80, ['astronomy'], { units: ['caravel', 'privateer'], effects: [onImprovement('boats', { gold: 1 })] }),
-  physics:         t('Physics', 3, 85, ['astronomy', 'printingPress'], { effects: [yieldPct('science', 5)] }),
-  chemistry:       t('Chemistry', 3, 85, ['education', 'metalCasting'], { units: ['cannon'], effects: [onImprovement('mine', { prod: 1 })] }),
-  accounting:      t('Accounting', 3, 75, ['banking'], { effects: [perSpecialist('merchant', { gold: 1 })], wonders: ['forbiddenCity'] }),
-  architecture:    t('Architecture', 3, 80, ['domes', 'printingPress'], { effects: [prodPct('building', 10)], wonders: ['florenceCathedral'] }),
-  cropRotation:    t('Crop Rotation', 3, 75, ['plough', 'education'], { effects: [onImprovement('farm', { food: 1 }), onImprovement('pasture', { food: 1 })], wonders: ['temploMayor'] }),
-  magnetism:       t('Magnetism', 3, 80, ['navigation', 'physics'], { units: ['frigate'], effects: [onImprovement('boats', { prod: 1 })] }),
-  patronage:       t('Patronage', 3, 75, ['architecture', 'banking'], { effects: [perSpecialist('artist', { culture: 1 })] }),
+  astronomy: t('Astronomy', 3, 100, [0, 0], ['universities', 'compass'], { units: ['explorer', 'caravel', 'frigate'], buildings: ['observatory'] }), // (the deep ocean opens: game.ts)
+  patronage: t('Patronage', 3, 100, [0, 1], ['theology'], { wonders: ['florenceCathedral', 'stPeters'], effects: [perSpecialist('artist', { culture: 1 })] }),
+  chemistry: t('Chemistry', 3, 100, [0, 2], ['universities'], { effects: [onImprovement('mine', { prod: 1 })] }),
+  banking: t('Banking', 3, 100, [0, 4], ['currency', 'universities'], { buildings: ['bank'], wonders: ['forbiddenCity'], effects: [perSpecialist('merchant', { gold: 1 }), onImprovement('plantation', { gold: 1 })] }),
+  printingPress: t('Printing Press', 3, 100, [0, 5], ['machinery'], { wonders: ['tajMahal'], effects: [perSpecialist('scientist', { science: 1 }), yieldPct('culture', 5)] }),
+  physics: t('Physics', 3, 100, [0, 6], ['metalCasting', 'chivalry'], { units: ['fieldCannon'], effects: [yieldPct('science', 5)] }),
+  navigation: t('Navigation', 3, 110, [1, 0], ['astronomy'], { units: ['shipOfTheLine', 'privateer'], effects: [onImprovement('boats', { gold: 1 })] }),
+  metallurgy: t('Metallurgy', 3, 110, [1, 3], ['chemistry'], { units: ['lancer'], wonders: ['himejiCastle'] }),
+  engineering: t('Engineering', 3, 110, [1, 6], ['physics'], { wonders: ['temploMayor'], effects: [onImprovement('quarry', { prod: 1 }), prodPct('building', 10)] }),
+  gunpowder: t('Gunpowder', 3, 125, [2, 1], ['chemistry'], { units: ['musketman', 'cannon'], wonders: ['stBasils'] }), // (reveals Niter)
   // ---- Industrial ----
-  scientificTheory: t('Scientific Theory', 4, 135, ['physics', 'chemistry'], { effects: [yieldPct('science', 10)] }),
-  rifling:         t('Rifling', 4, 135, ['metallurgy', 'chemistry'], { units: ['rifleman'] }),
-  industrialization: t('Industrialization', 4, 140, ['banking', 'metallurgy'], { units: ['gatlingGun'], buildings: ['factory'], wonders: ['eiffelTower'] }), // (reveals Coal)
-  sanitation:      t('Sanitation', 4, 140, ['scientificTheory'], { buildings: ['hospital'] }),
-  militaryScience: t('Military Science', 4, 140, ['rifling', 'stirrups'], { units: ['cavalry'], wonders: ['brandenburgGate'] }),
-  ballistics:      t('Ballistics', 4, 145, ['rifling', 'industrialization'], { units: ['machineGun'] }),
-  steamPower:      t('Steam Power', 4, 140, ['industrialization', 'physics'], { units: ['ironclad', 'cruiser'], effects: [onImprovement('mine', { prod: 1 })] }),
-  railroad:        t('Railroad', 4, 145, ['steamPower'], { units: ['greatWarInfantry'], buildings: ['railwayStation'], effects: [onImprovement('camp', { prod: 1 })] }),
-  economics:       t('Economics', 4, 135, ['industrialization', 'accounting'], { buildings: ['stockExchange'] }),
-  fertilizer:      t('Fertilizer', 4, 130, ['cropRotation', 'chemistry'], { effects: [onImprovement('farm', { food: 1 }), onImprovement('plantation', { gold: 1 })] }),
-  archaeology:     t('Archaeology', 4, 125, ['patronage', 'scientificTheory'], { buildings: ['museum'], wonders: ['neuschwanstein'] }),
-  pedagogy:        t('Pedagogy', 4, 125, ['scientificTheory'], { buildings: ['publicSchool'] }),
-  biology:         t('Biology', 4, 135, ['scientificTheory'], { effects: [pct('growth', -10)], wonders: ['sagradaFamilia'] }),
-  dynamite:        t('Dynamite', 4, 130, ['chemistry', 'steamPower'], { units: ['artillery'], effects: [onImprovement('quarry', { prod: 1 }), pct('vsCities', 15)] }),
+  biology: t('Biology', 4, 175, [0, 0], ['navigation'], { buildings: ['museum'], wonders: ['neuschwanstein'], effects: [pct('growth', -10)] }),
+  steamPower: t('Steam Power', 4, 175, [0, 2], ['metallurgy'], { units: ['ironclad', 'cruiser'], buildings: ['factory'], effects: [onImprovement('mine', { prod: 1 })] }), // (reveals Coal)
+  economics: t('Economics', 4, 175, [0, 3], ['banking', 'printingPress', 'patronage'], { buildings: ['stockExchange', 'publicSchool'], effects: [yieldPct('gold', 5)] }),
+  fertilizer: t('Fertilizer', 4, 175, [0, 4], ['cropRotation', 'chemistry'], { effects: [onImprovement('farm', { food: 1 }), onImprovement('plantation', { gold: 1 })] }),
+  ballistics: t('Ballistics', 4, 175, [0, 6], ['engineering'], { units: ['gatlingGun', 'cavalry'] }),
+  rifling: t('Rifling', 4, 195, [1, 1], ['gunpowder'], { units: ['rifleman'], wonders: ['brandenburgGate'] }),
+  railroad: t('Railroad', 4, 195, [1, 2], ['steamPower'], { units: ['greatWarInfantry'], buildings: ['railwayStation'], effects: [onImprovement('camp', { prod: 1 })] }),
+  thermodynamics: t('Thermodynamics', 4, 195, [1, 3], ['economics', 'steamPower'], { wonders: ['eiffelTower'], effects: [yieldPct('prod', 5)] }),
+  scientificTheory: t('Scientific Theory', 4, 215, [2, 0], ['biology'], { wonders: ['sagradaFamilia'], effects: [yieldPct('science', 10)] }),
+  flight: t('Flight', 4, 215, [2, 2], ['railroad', 'rifling'], { units: ['airship'] }),
+  explosives: t('Explosives', 4, 215, [2, 5], ['ballistics', 'fertilizer', 'thermodynamics', 'gunpowder'], { units: ['artillery', 'machineGun'], effects: [onImprovement('quarry', { prod: 1 }), pct('vsCities', 15)] }),
   // ---- Modern ----
-  electricity:     t('Electricity', 5, 200, ['scientificTheory', 'steamPower'], { effects: [yieldPct('science', 5), yieldPct('prod', 5)], wonders: ['maracana'] }),
-  refining:        t('Refining', 5, 195, ['industrialization', 'chemistry'], { units: ['airship'] }), // (reveals Oil)
-  combustion:      t('Combustion', 5, 210, ['refining', 'steamPower'], { units: ['landship', 'destroyer'], effects: [onImprovement('well', { prod: 1 })] }),
-  replaceableParts: t('Replaceable Parts', 5, 215, ['electricity', 'militaryScience'], { units: ['infantry', 'antiTank'] }),
-  radio:           t('Radio', 5, 205, ['electricity'], { units: ['marine'], buildings: ['broadcastTower'] }),
-  motorizedWarfare: t('Motorized Warfare', 5, 235, ['combustion', 'replaceableParts'], { units: ['tank'] }),
-  electronics:     t('Electronics', 5, 215, ['electricity', 'refining'], { units: ['submarine'], buildings: ['powerPlant'], effects: [onImprovement('well', { prod: 1 })] }),
-  steel:           t('Steel', 5, 205, ['railroad', 'ballistics'], { units: ['battleship'], wonders: ['empireState'], effects: [prodPct('building', 10)] }),
-  massProduction:  t('Mass Production', 5, 220, ['replaceableParts', 'steel'], { units: ['heavyBomber'], effects: [prodPct('all', 10)], wonders: ['sydneyOperaHouse'] }),
-  refrigeration:   t('Refrigeration', 5, 205, ['electricity', 'sanitation'], { effects: [onImprovement('farm', { food: 1 }), onImprovement('wetland', { food: 1 }), onImprovement('pasture', { food: 1 })] }),
-  medicine:        t('Medicine', 5, 210, ['biology', 'refrigeration'], { effects: [count('heal', 10), pct('growth', -10)] }),
-  // (Walls give way to defense in depth: trenches, bunkers, guns.)
-  defenseInDepth:  t('Defense in Depth', 5, 205, ['ballistics', 'railroad'], { effects: [{ k: 'fortified' }] }),
-  atomicTheory:    t('Atomic Theory', 5, 225, ['electricity'], { buildings: ['researchLab'] }),
-  telecommunications: t('Telecommunications', 5, 225, ['radio', 'electronics'], { effects: [yieldPct('cohesion', 10), yieldPct('culture', 10)], wonders: ['tokyoTower'] }),
-  flight:          t('Flight', 5, 230, ['combustion', 'radio'], { units: ['fighter', 'bomber'] }),
-  radar:           t('Radar', 5, 240, ['flight', 'electronics'], { units: ['antiAircraft', 'carrier'] }),
-  jetPropulsion:   t('Jet Propulsion', 5, 260, ['radar', 'massProduction'], { units: ['jetFighter', 'helicopter'] }),
+  atomicTheory: t('Atomic Theory', 5, 300, [0, 1], ['scientificTheory'], { units: ['atomicBomb'], buildings: ['researchLab'] }),
+  electricity: t('Electricity', 5, 300, [0, 3], ['thermodynamics'], { wonders: ['empireState'], effects: [yieldPct('science', 5), yieldPct('prod', 5)] }),
+  refrigeration: t('Refrigeration', 5, 300, [0, 4], ['thermodynamics'], { effects: [onImprovement('pasture', { food: 1 }), onImprovement('boats', { food: 1 }), onImprovement('wetland', { food: 1 })] }),
+  combustion: t('Combustion', 5, 300, [0, 5], ['explosives'], { units: ['landship', 'destroyer'], buildings: ['powerPlant'], effects: [onImprovement('well', { prod: 1 })] }), // (reveals Oil)
+  medicine: t('Medicine', 5, 365, [1, 0], ['scientificTheory'], { buildings: ['hospital'], effects: [count('heal', 10), pct('growth', -10)] }),
+  telecommunications: t('Telecommunications', 5, 365, [1, 1], ['atomicTheory'], { buildings: ['broadcastTower'], wonders: ['sydneyOperaHouse'] }), // (the United Nations: game.ts)
+  aerodynamics: t('Aerodynamics', 5, 335, [1, 2], ['flight', 'combustion'], { units: ['fighter', 'bomber'] }),
+  jetPropulsion: t('Jet Propulsion', 5, 365, [2, 2], ['aerodynamics'], { units: ['jetFighter', 'helicopter', 'heavyBomber'] }),
+  electronics: t('Electronics', 5, 365, [1, 3], ['electricity'], { units: ['submarine', 'antiAircraft'], wonders: ['tokyoTower'] }),
+  massProduction: t('Mass Production', 5, 365, [1, 4], ['refrigeration', 'electricity', 'combustion'], { units: ['infantry', 'battleship', 'carrier'], wonders: ['maracana'], effects: [prodPct('all', 10)] }),
+  motorizedWarfare: t('Motorized Warfare', 5, 365, [1, 5], ['combustion'], { units: ['tank', 'antiTank', 'marine'], effects: [{ k: 'fortified' }] }),
   // ---- Information ----
-  computers:       t('Computers', 6, 280, ['electronics', 'atomicTheory'], { effects: [yieldPct('science', 10)], wonders: ['fastTelescope'] }),
-  rocketry:        t('Rocketry', 6, 290, ['radar'], { units: ['rocketArtillery', 'mobileSAM'], wonders: ['launchComplex39'] }),
-  composites:      t('Composites', 6, 290, ['steel', 'motorizedWarfare'], { units: ['modernArmor'], wonders: ['burjKhalifa'] }),
-  mobileTactics:   t('Mobile Tactics', 6, 290, ['motorizedWarfare', 'radio'], { units: ['mechanizedInfantry', 'paratrooper', 'specialForces'] }),
-  nuclearFission:  t('Nuclear Fission', 6, 300, ['atomicTheory', 'electronics'], { units: ['nuclearSubmarine', 'atomicBomb'], effects: [yieldPct('prod', 5)] }),
-  guidance:        t('Guidance Systems', 6, 310, ['rocketry', 'computers'], { units: ['guidedMissile', 'missileCruiser', 'drone'] }),
-  stealth:         t('Stealth', 6, 320, ['jetPropulsion', 'computers'], { units: ['stealthFighter', 'stealthBomber', 'attackHelicopter'] }),
-  advancedBallistics: t('Advanced Ballistics', 6, 340, ['guidance', 'nuclearFission'], { units: ['nuclearMissile'] }),
-  robotics:        t('Robotics', 6, 300, ['computers', 'massProduction'], { effects: [prodPct('all', 10)] }),
-  globalization:   t('Globalization', 6, 300, ['telecommunications', 'computers'], { effects: [yieldPct('gold', 10), yieldPct('culture', 10), yieldPct('cohesion', 10)], wonders: ['cern'] }),
-  // (The last stretch: from the machines that reckon to the one that thinks. Each a step, none a leap.)
-  internet:        t('The Internet', 6, 310, ['computers', 'telecommunications'], { effects: [yieldPct('science', 10), yieldPct('culture', 5)] }),
-  satellites:      t('Satellites', 6, 310, ['rocketry', 'computers'], { effects: [yieldPct('gold', 5), yieldPct('cohesion', 5)] }),
-  microprocessors: t('Microprocessors', 6, 320, ['robotics'], { effects: [yieldPct('prod', 5)] }),
-  machineLearning: t('Machine Learning', 6, 340, ['internet', 'microprocessors'], { effects: [yieldPct('science', 10)] }),
-  fusionPower:     t('Fusion Power', 6, 340, ['nuclearFission', 'composites'], { effects: [yieldPct('prod', 10)] }),
-  autonomousSystems: t('Autonomous Systems', 6, 350, ['machineLearning', 'stealth', 'mobileTactics'], { effects: [prodPct('military', 10)] }),
-  generalIntelligence: t('Artificial General Intelligence', 6, 380, ['autonomousSystems', 'fusionPower', 'globalization'],
-    { effects: [yieldPct('food', 5), yieldPct('prod', 5), yieldPct('gold', 5), yieldPct('science', 5), yieldPct('culture', 5), yieldPct('faith', 5), yieldPct('cohesion', 5)] }),
-  superintelligence: t('Artificial Superintelligence', 6, 420, ['generalIntelligence', 'satellites', 'advancedBallistics']),
+  massMedia: t('Mass Media', 6, 455, [0, 1], ['telecommunications'], { wonders: ['cern'], effects: [yieldPct('culture', 10), yieldPct('cohesion', 10)] }),
+  rocketry: t('Rocketry', 6, 455, [0, 2], ['jetPropulsion'], { units: ['nuclearMissile', 'rocketArtillery', 'nuclearSubmarine'], wonders: ['launchComplex39'] }),
+  robotics: t('Robotics', 6, 455, [0, 3], ['electronics', 'massProduction'], { units: ['drone', 'mobileSAM'], effects: [prodPct('all', 10)] }),
+  composites: t('Composites', 6, 455, [0, 4], ['massProduction'], { units: ['modernArmor', 'stealthFighter', 'attackHelicopter'], effects: [prodPct('military', 10)] }),
+  replaceableParts: t('Replaceable Parts', 6, 455, [0, 5], ['massProduction', 'motorizedWarfare'], { units: ['mechanizedInfantry', 'paratrooper', 'specialForces'] }),
+  publicHealth: t('Public Health', 6, 485, [1, 0], ['medicine'], { effects: [pct('growth', -10), yieldPct('cohesion', 5)] }),
+  globalization: t('Globalization', 6, 485, [1, 1], ['massMedia'], { wonders: ['burjKhalifa'], effects: [yieldPct('gold', 10), onImprovement('well', { gold: 1 })] }),
+  satellites: t('Satellites', 6, 485, [1, 2], ['robotics', 'rocketry', 'telecommunications'], { units: ['guidedMissile', 'missileCruiser', 'stealthBomber'], wonders: ['fastTelescope'], effects: [yieldPct('gold', 5)] }),
+  machineLearning: t('Machine Learning', 6, 485, [1, 3], ['robotics'], { effects: [yieldPct('science', 10)] }),
+  geneticEngineering: t('Genetic Engineering', 6, 485, [1, 4], ['replaceableParts', 'composites'], { effects: [onImprovement('farm', { food: 1 })] }),
+  artificialGeneralIntelligence: t('Artificial General Intelligence', 6, 535, [3, 2], ['globalization', 'machineLearning', 'satellites', 'geneticEngineering'], { governments: ['technocracy'], effects: [yieldPct('food', 5), yieldPct('prod', 5), yieldPct('gold', 5), yieldPct('science', 5), yieldPct('culture', 5), yieldPct('faith', 5), yieldPct('cohesion', 5)] }),
+  artificialSuperintelligence: t('Artificial Superintelligence', 6, 560, [4, 0], ['artificialGeneralIntelligence', 'publicHealth']), // (the last tech: FINAL_TECH)
 };
 export const techDef = (k: TechKey): TechDef => TECHS[k];
 
