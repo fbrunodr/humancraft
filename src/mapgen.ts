@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32, makePerlin, type Noise3, type Rng } from './rng.ts';
 import type { Globe } from './goldberg.ts';
 import type { MapScriptKey, MapSizeKey } from './rules.ts';
-import { KIND_KEYS, KIND_LOOKS, featureAllowed, kindOf, zoneLooks, type BiomeKey, type KindKey, type ReliefKey, type FeatureKey, type Zone } from './terrain.ts';
+import { KIND_KEYS, KIND_LOOKS, featureAllowed, kindOf, zoneAt, zoneLooks, type BiomeKey, type KindKey, type ReliefKey, type FeatureKey, type Zone } from './terrain.ts';
 import { HILLS, LAND, LAKE, MOUNTAINS, PAINTED, paintingFor } from './mapPaint.ts';
 import { RIVER_DEFAULTS, borderBetween, generateRivers, type River } from './rivers.ts';
 import {
@@ -367,7 +367,7 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
       const kind = kindOf(biome[t]);
       if (!kind) continue;
       const looks = KIND_LOOKS[kind], painted = paint?.biome[t] ?? null;
-      let ord = orders[biomeTemp(t) >= HOT ? 'hot' : 'cool'][kind];
+      let ord = orders[zoneAt(kind, biomeTemp(t))][kind];
       // (A painted biome: its floras, whatever the climate.)
       if (painted) ord = looks.flatMap((d, i) => (d.biome === painted ? [i] : []));
       const pick = ord[continent[t] % ord.length] ?? 0;

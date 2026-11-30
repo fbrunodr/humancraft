@@ -91,6 +91,11 @@ export const KIND_LOOKS: Record<KindKey, readonly LookDef[]> = {
   desert:    [cool('coldDesert'), cool('coldDesert'), hot('hotDesert'), hot('hotDesert'), hot('hotDesert')],
   jungle:    [{ biome: 'jungle' }, { biome: 'monsoonForest' }],
 };
+// The year's mean (°C) from which a kind of land shows its hot looks. (A
+// desert sooner than the rest: the dry belt lies outside the tropics, about
+// 20 to 35° from the equator, and is a desert of dunes there, not of sagebrush.)
+export const HOT_FROM: Record<KindKey, number> = { ice: 21, tundra: 21, taiga: 21, grassland: 21, plains: 21, forest: 21, jungle: 21, desert: 15 };
+export const zoneAt = (kind: KindKey, temp: number): Zone => (temp >= HOT_FROM[kind] ? 'hot' : 'cool');
 // A kind's looks for a zone (indices into its list).
 export const zoneLooks = (kind: KindKey, zone: Zone): number[] =>
   KIND_LOOKS[kind].flatMap((l, i) => (!l.zone || l.zone === zone ? [i] : []));

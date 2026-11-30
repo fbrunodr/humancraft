@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../src/world.ts';
 import { buildFlora } from '../src/flora.ts';
-import { BIOMES, KIND_KEYS, KIND_LOOKS, biomeDef, kindOf, zoneLooks, type BiomeKey, type Zone } from '../src/terrain.ts';
+import { BIOMES, KIND_KEYS, KIND_LOOKS, biomeDef, kindOf, zoneAt, zoneLooks, type BiomeKey } from '../src/terrain.ts';
 import { BIOME_FLORA, FEATURE_FLORA, type Variant } from '../src/floraData.ts';
 import { isWaterKey } from '../src/mapRules.ts';
 import { CATALOG_KINDS, buildCatalogGeometry, triangles } from '../src/propCatalog.ts';
@@ -54,7 +54,6 @@ const MAPS: [MapSizeKey, number][] = [
 describe('flora', () => {
   const seen = new Set<Variant>();
   const problems = { continent: [] as string[], cover: [] as string[], hot: [] as string[], feature: [] as string[] };
-  const HOT = 21; // (mapgen.ts HOT)
   for (const [size, seed] of MAPS) {
     const { globe, map } = generateWorld(size, seed);
     const f = buildFlora(globe, map);
@@ -75,7 +74,7 @@ describe('flora', () => {
       if (l.biome !== b) problems.continent.push(`${at}: tile ${t} is ${b}, its look ${l.biome}`);
       // (A mountain's temperature is its height's: its land is its foot's.)
       if (map.relief[t] === 'mountains') continue;
-      const zone: Zone = map.temperature[t]! >= HOT ? 'hot' : 'cool';
+      const zone = zoneAt(kind, map.temperature[t]!);
       if (l.zone && l.zone !== zone) problems.hot.push(`${at}: tile ${t} ${b} (${l.zone}) at ${map.temperature[t]!.toFixed(1)} °C`);
       // The tile's look is the one assigned to its continent.
       const ord = map.lookOrder[zone][kind];
