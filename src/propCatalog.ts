@@ -318,19 +318,19 @@ export const CATALOG = {
   ] },
 
   // ---------- tropical ----------
-  // (A rainforest's trees: a short thick trunk on buttress roots, most of
+  // (A rainforest's trees: a short slim trunk on buttress roots, most of
   // it hidden under a crown wider than the tree is tall, of several lobes, so
   // that crowns close over the floor: no bare pole, no parasol.)
   jungleTree: { name: 'Jungle tree', layer: 'Canopy', leaf: 0x447a30, water: wade(0.00025), build: (p) => [
-    cyl(0.0016, 0.001, 0.0048, 4, JUNGLE_TRUNK),
-    tet(0.002, JUNGLE_TRUNK, { y: 0.0007, sx: 1.5, sz: 0.45 }),
+    cyl(0.0008, 0.0005, 0.0048, 4, JUNGLE_TRUNK),
+    tet(0.0011, JUNGLE_TRUNK, { y: 0.0004, sx: 1.5, sz: 0.45 }),
     ico(0.0062, p.leaf, { y: 0.0078, sx: 1.25, sz: 1.25, sy: 0.62 }),
     oct(0.0044, p.leaf, { x: 0.0032, y: 0.0102, z: 0.0012, sy: 0.7 }),
     oct(0.004, p.leaf, { x: -0.0028, y: 0.0098, z: -0.002, sy: 0.7 }),
   ] },
   kapok: { name: 'Kapok emergent', layer: 'Canopy', leaf: 0x5a9a3c, build: (p) => [
-    cyl(0.0017, 0.001, 0.0125, 4, 0x8a7a66),
-    tet(0.0026, 0x8a7a66, { y: 0.001, sx: 1.5, sz: 0.45 }),
+    cyl(0.0009, 0.0006, 0.0125, 4, 0x8a7a66),
+    tet(0.0014, 0x8a7a66, { y: 0.0005, sx: 1.5, sz: 0.45 }),
     ico(0.0082, p.leaf, { y: 0.0152, sx: 1.2, sz: 1.2, sy: 0.55 }),
     oct(0.0048, p.leaf, { x: 0.003, y: 0.0185, z: 0.001, sy: 0.7 }),
   ] },
