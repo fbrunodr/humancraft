@@ -238,9 +238,11 @@ const SHADOW_MAX_HALF = 1.15;
 // ground (`sunHeight` degrees, up to the camera distance `sunLow`: long
 // shadows, what stands up catching the light), climbing to `sunHigh`
 // degrees by the distance `sunFar` (from afar the whole side in view stays
-// lit); plenty of the sky's blue fill, so shade is soft and leans
-// blue-grey, never black (all chosen by eye).
-const LIGHT = { sunColor: 0xffe9cc, sun: 1.85, sunHeight: 30, sunHigh: 40, sunLow: 0.35, sunFar: 1.3, fill: 1.25, fillSky: 0xd9e9fc, fillGround: 0x6a5a40 };
+// lit). The sun is the light: flat ground takes about twice from it what
+// it takes from the sky's fill, so shade is shade (a tree's, a hill's far
+// side) and leans blue, never black (all chosen by eye; with more fill
+// than sun, as it was, the land looked overcast).
+const LIGHT = { sunColor: 0xffe9cc, sun: 2.7, sunHeight: 30, sunHigh: 40, sunLow: 0.35, sunFar: 1.3, fill: 0.65, fillSky: 0xbcd4f5, fillGround: 0x6a5a40 };
 // The evening sky (sky.ts) is the view from near the ground: all of it up
 // to the camera distance SKY_NEAR, easing to the day's blue by SKY_FAR
 // (from orbit the planet's rim, its haze and its seas' reflections stay
@@ -990,6 +992,8 @@ export class GlobeRenderer {
   // Neutral tone mapping on or off (off by default, as on the City samples
   // page; three recompiles the materials itself).
   get toneMapped(): boolean { return this.renderer.toneMapping !== THREE.NoToneMapping; }
+  // (For trying a light by eye, from the console: the sun's and the fill's strength and the fill's sky colour.)
+  tuneLight(patch: Partial<typeof LIGHT>): void { Object.assign(LIGHT, patch); this.sun.intensity = LIGHT.sun; this.sun.color.set(LIGHT.sunColor); this.fill.groundColor.set(LIGHT.fillGround); }
   setToneMapping(on: boolean): void { this.renderer.toneMapping = on ? THREE.NeutralToneMapping : THREE.NoToneMapping; }
 
   // Rendering resolution: at most this many pixels per CSS pixel (screens
