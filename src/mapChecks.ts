@@ -5,7 +5,7 @@
 
 import type { Globe } from './goldberg.ts';
 import type { MapData } from './mapgen.ts';
-import { BIOMES, FEATURES, RELIEFS, featureAllowed, type BiomeKey, type FeatureKey } from './terrain.ts';
+import { BIOMES, FEATURES, KIND_KEYS, RELIEFS, featureAllowed, kindOf, type BiomeKey, type FeatureKey } from './terrain.ts';
 import { borderBetween } from './rivers.ts';
 import {
   DESERT_BIOMES, FOREST_BIOMES, FORBIDDEN_NEIGHBORS, TROPICAL_BIOMES, TROPICAL_FEATURES, ball, components, geography,
@@ -199,13 +199,12 @@ export const CHECKS: Record<CheckId, Guarantee> = {
     },
   },
   C6: {
-    title: 'Every biome shows up',
-    rule: (l) => `At least ${l.biomesPresentMin} of the 13 land biomes are present`,
+    title: 'Every kind of land shows up',
+    rule: (l) => `At least ${l.kindsPresentMin} of the 8 kinds of land are present`,
     check: (w) => {
-      const landBiomes = (Object.keys(BIOMES) as BiomeKey[]).filter((b) => !BIOMES[b].water);
-      const present = landBiomes.filter((b) => w.map.biome.includes(b));
-      return present.length >= w.limits.biomesPresentMin ? null
-        : `only ${present.length} land biomes (missing ${landBiomes.filter((b) => !present.includes(b)).join(', ')})`;
+      const present = KIND_KEYS.filter((k) => w.map.biome.some((b) => kindOf(b) === k));
+      return present.length >= w.limits.kindsPresentMin ? null
+        : `only ${present.length} kinds of land (missing ${KIND_KEYS.filter((k) => !present.includes(k)).join(', ')})`;
     },
   },
   C7: {

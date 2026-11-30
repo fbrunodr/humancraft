@@ -16,7 +16,7 @@ import {
   type PaintFile, type PaintedScript, type Painting,
 } from './mapPaint.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, tileCount, type MapSizeKey } from './rules.ts';
-import { terrainName } from './terrain.ts';
+import { biomeDef } from './terrain.ts';
 import { cornerGraph } from './rivers.ts';
 import type { BiomeKey } from './terrain.ts';
 
@@ -166,7 +166,9 @@ addTool('reliefTools', 'Hills', `#${LAND_COLOR.clone().lerp(HILL_TINT, 0.35).get
 addTool('reliefTools', 'Mountains', `#${LAND_COLOR.clone().lerp(MOUNTAIN_TINT, 0.7).getHexString()}`, { kind: 'relief', v: MOUNTAINS });
 addTool('reliefTools', 'Volcano', '#ff6a2a', { kind: 'volcano' });
 addTool('biomeTools', 'Auto (climate)', `#${LAND_COLOR.getHexString()}`, { kind: 'biome', v: null });
-for (const b of PAINTABLE_BIOMES) addTool('biomeTools', terrainName({ biome: b, relief: 'flat', feature: null }), BIOME_COLOR[b], { kind: 'biome', v: b });
+// (Named as a kind of land and its look: "Plains · Savanna".)
+const paintName = (b: BiomeKey) => { const d = biomeDef(b); return d.look === d.name ? d.name : `${d.name} · ${d.look}`; };
+for (const b of PAINTABLE_BIOMES) addTool('biomeTools', paintName(b), BIOME_COLOR[b], { kind: 'biome', v: b });
 addTool('startTools', 'Set start', '#ffd24a', { kind: 'start', v: 'set' });
 addTool('startTools', 'Remove start', '#7a2a2a', { kind: 'start', v: 'remove' });
 addTool('riverTools', 'Draw river', '#3aa0ff', { kind: 'river', v: 'draw' });
@@ -404,7 +406,7 @@ function hover(t: number): void {
   if (t < 0) { el.classList.add('hidden'); return; }
   const p = painting(size), [la, lo] = latLon(globeFor(size).tiles[t]!.center);
   const what = p.terrain[t] === SEA ? 'Sea' : p.terrain[t] === LAKE ? 'Lake'
-    : `${p.volcanoes.includes(t) ? 'Volcano' : ['Flat', 'Hills', 'Mountains'][p.relief[t]!]} · ${p.biome[t] ? terrainName({ biome: p.biome[t]!, relief: 'flat', feature: null }) : 'biome by climate'}`;
+    : `${p.volcanoes.includes(t) ? 'Volcano' : ['Flat', 'Hills', 'Mountains'][p.relief[t]!]} · ${p.biome[t] ? paintName(p.biome[t]!) : 'biome by climate'}`;
   const begins = Object.keys(p.starts).filter((k) => p.starts[k] === t).join(', ');
   el.innerHTML = `${what}${begins ? ` · <b>${begins} begin here</b>` : ''}<br><small>tile ${t} · ${Math.abs(la).toFixed(1)}°${la >= 0 ? 'N' : 'S'} ${Math.abs(lo).toFixed(1)}°${lo >= 0 ? 'E' : 'W'}</small>`;
   el.classList.remove('hidden');

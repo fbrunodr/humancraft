@@ -469,7 +469,7 @@ export class Game {
     this.biome = this.map.biome;
     this.relief = this.map.relief;
     this.feature = this.map.feature;
-    this.flora = buildFlora(this.globe, this.map, seed);
+    this.flora = buildFlora(this.globe, this.map);
     this.rng = mulberry32(seed ^ 0x9e3779b9);
     this.tileCity = new Int32Array(this.N).fill(-1);
     this.use = new Uint8Array(this.N);
@@ -3077,7 +3077,7 @@ export class Game {
   viewHeight(t: number): number {
     const tt = this.terrainAt(t);
     if (tt.relief === 'mountains' || tt.feature === 'volcano') return 3;
-    const b = BIOMES[tt.biome], wooded = (!b.water && b.move >= 2 && b.defense > 0) || tt.feature === 'mangrove';
+    const b = BIOMES[tt.biome], wooded = !b.water && b.move >= 2 && b.defense > 0;
     return (tt.relief === 'hills' ? 1 : 0) + (wooded ? 1 : 0);
   }
   // The tiles seen from `t`, out to `r`: the tiles next to it always;

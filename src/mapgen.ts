@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { mulberry32, makePerlin, type Noise3, type Rng } from './rng.ts';
 import type { Globe } from './goldberg.ts';
 import type { MapScriptKey, MapSizeKey } from './rules.ts';
-import { featureAllowed, type BiomeKey, type ReliefKey, type FeatureKey } from './terrain.ts';
+import { KIND_KEYS, KIND_LOOKS, featureAllowed, kindOf, zoneLooks, type BiomeKey, type KindKey, type ReliefKey, type FeatureKey, type Zone } from './terrain.ts';
 import { HILLS, LAND, LAKE, MOUNTAINS, PAINTED, paintingFor } from './mapPaint.ts';
 import { RIVER_DEFAULTS, borderBetween, generateRivers, type River } from './rivers.ts';
 import {
-  MAP_LIMITS, FORBIDDEN_NEIGHBORS, ball, bfs, components, latDeg, isNavigable, isWorldOcean, isWaterKey, shelfLinkedGroups,
+  MAP_LIMITS, ball, bfs, components, latDeg, isNavigable, isWorldOcean, isWaterKey, shelfLinkedGroups,
   type MapLimits, type Range,
 } from './mapRules.ts';
 
@@ -21,14 +21,26 @@ export interface MapData {
   flow: Float32Array;        // rain drained through the tile (tile-level drainage)
   rivers: River[];           // along tile edges, source to mouth (see rivers.ts)
   riverTile: Uint8Array;     // 1 = the tile borders a river
+  look: Uint8Array;          // which of its kind's looks a land tile shows (terrain.ts KIND_LOOKS): its continent's
+  continent: Int16Array;     // the continent a land tile belongs to, largest first (an island: the nearest one's); -1 on water
+  continents: number;        // how many continents
+  // The looks assigned: continent i shows lookOrder[zone][kind][i % its length] (indices into KIND_LOOKS[kind]).
+  lookOrder: Record<Zone, Record<KindKey, number[]>>;
   cornerElevation: Float32Array;
 }
 
 // Share of all tiles that is land (G4 allows 35–40%).
 const LAND_SHARE = 0.375;
-// Highest land in the world ≈ this many km; used for the lapse rate.
+// Highest land in the world ≈ this many km; used for the lapse rate (mountains' cold: their snow and glaciers).
 const PEAK_KM = 5;
 const LAPSE_PER_KM = 6.5;
+// Hills are this much cooler than the plain beside them, and no more: a
+// hill keeps the climate of its country, and is a class colder only where
+// the plain is already at the edge of one. (By their real height they would
+// be 18 °C colder, and every hill in the tropics a temperate one.)
+const HILL_COOL = 2;
+// An oasis's palms want at least this mean (°C): none where it snows.
+const OASIS_MIN_TEMP = 18;
 // Annual mean temperatures below which the sea freezes / land is buried in ice.
 const SEA_ICE_TEMP = -13;
 const ICE_SHEET_TEMP = -17;
@@ -68,7 +80,7 @@ function shuffle<T>(rand: Rng, xs: T[]): T[] {
 
 // Sea-level mean annual temperature by |latitude| in degrees.
 const SEA_LEVEL_TEMP: readonly (readonly [number, number])[] = [
-  [0, 27], [15, 25.5], [30, 20], [45, 12.5], [60, 3], [70, -5], [78, -14], [84, -20], [90, -28],
+  [0, 27], [15, 25], [30, 17.5], [45, 9], [60, 0], [70, -7], [78, -14], [84, -20], [90, -28],
 ];
 
 // Rainfall by |latitude| from the three-cell circulation: wet rising air at the
@@ -149,7 +161,7 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
   const landElev = [...elevation].filter((e) => e >= 0);
   const lowland = quantile(landElev, 0.2);   // coastal plains and deltas
   const midland = quantile(landElev, 0.6);
-  const hillHeight = quantile(landElev, 0.78); // (= hillLevel where the land rises as high as it is)
+
 
   // ---------- 3. climate ----------
   const seaLevelTemp = new Float32Array(N);
@@ -170,7 +182,6 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
     return lat(t) < 30 || lat(t) > 62 ? east : east.negate();
   };
   const rainfall = new Float32Array(N);
-  const maritime = new Uint8Array(N);
   for (let t = 0; t < N; t++) {
     const c = tiles[t].center;
     let rain = piecewise(LAT_RAIN, lat(t));
@@ -189,7 +200,7 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
             if (d > bestDot) { bestDot = d; best = nb; }
           }
           cur = best;
-          if (!isLand(cur)) { windward = step < 2; if (step < 3) maritime[t] = 1; break; }
+          if (!isLand(cur)) { windward = step < 2; break; }
           if (rise[cur] >= mountainLevel && rise[t] < mountainLevel) shadow *= 0.5;
           else if (rise[cur] >= hillLevel && rise[t] < hillLevel) shadow *= 0.85;
         }
@@ -228,22 +239,19 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
   for (let t = 0; t < N && !paint; t++) {
     if (relief[t] === 'mountains' && !tiles[t].neighbors.some((nb) => relief[nb] === 'mountains')) relief[t] = 'hills';
   }
-  // Flat land takes the climate at sea level; hills and mountains are colder,
-  // but only up to hill altitude so ranges keep their region's biome (peaks
-  // get glaciers instead). (A painted map's hills feel less of it, as its
-  // heights are not the random maps': up to PAINT_HILL_KM.)
-  const hillKm = paint ? PAINT_HILL_KM : hillHeight * PEAK_KM;
-  const biomeTemp = (t: number) =>
-    seaLevelTemp[t] - (relief[t] === 'flat' ? 0 : LAPSE_PER_KM * Math.min(elevation[t] * PEAK_KM, hillKm));
+  // Flat land takes the climate at sea level; hills and mountains are a
+  // little cooler (HILL_COOL), so ranges keep their region's biome (peaks
+  // get glaciers instead).
+  const biomeTemp = (t: number) => seaLevelTemp[t] - (relief[t] === 'flat' ? 0 : HILL_COOL);
   const biome = new Array<BiomeKey>(N);
   for (let t = 0; t < N; t++) {
     biome[t] = isLand(t)
-      ? landBiome(biomeTemp(t), rainfall[t], lat(t), maritime[t] === 1)
+      ? landBiome(biomeTemp(t), rainfall[t])
       // (A painted map has no ice but what is painted: its polar seas are open, its poles as drawn.)
       : !paint && seaLevelTemp[t] < SEA_ICE_TEMP ? 'seaIce' : 'ocean';
   }
   const feature = new Array<FeatureKey | null>(N).fill(null);
-  const toLand = (t: number) => { relief[t] = 'flat'; biome[t] = landBiome(biomeTemp(t), rainfall[t], lat(t), maritime[t] === 1); };
+  const toLand = (t: number) => { relief[t] = 'flat'; biome[t] = landBiome(biomeTemp(t), rainfall[t]); };
   const toWater = (t: number, b: BiomeKey) => { biome[t] = b; relief[t] = 'flat'; feature[t] = null; };
 
   // ---------- 5. lakes ----------
@@ -320,11 +328,53 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
   if (!paint && shelfLinkedGroups(globe, { biome }, limits).length) return null;
 
   // ---------- 7. climate repairs ----------
-  repairNeighbors(globe, biome);
-  ensureBiomes(globe, biome, relief, feature, limits, biomeTemp, rainfall, lat, rand);
-  repairNeighbors(globe, biome);
+  ensureKinds(globe, biome, relief, feature, limits, biomeTemp, rainfall, lat, rand);
   // Painted biomes, over the climate's.
   if (paint) for (let t = 0; t < N; t++) if (paint.biome[t] && !isWaterKey(biome[t])) biome[t] = paint.biome[t]!;
+
+  // ---------- 7b. looks, by continent ----------
+  // The climate says what kind of land a tile is; which of the kind's looks
+  // it shows is its continent's: each continent takes one look of each kind,
+  // the next continent the next, so the first three between them show every
+  // look (as many of a kind's as there are continents, at most). A kind that
+  // differs too much between the hot and the cool climates has looks for
+  // each (terrain.ts KIND_LOOKS). (A painted biome stays as painted: its
+  // continent picks among its floras.)
+  const look = new Uint8Array(N), continent = new Int16Array(N).fill(-1);
+  let continents = 0, lookOrder: MapData['lookOrder'];
+  {
+    const masses = components(globe, (t) => isLandBiome(biome[t]));
+    const landTiles = masses.reduce((a, m) => a + m.length, 0);
+    const meanLat = (m: readonly number[]) => m.reduce((a, t) => a + lat(t), 0) / m.length;
+    // Continents: the large landmasses, largest first, a polar one last (it has little but ice and tundra to show).
+    const big = masses.filter((m) => m.length >= CONTINENT_SHARE * landTiles)
+      .map((m) => ({ m, polar: meanLat(m) > 62 ? 1 : 0 })).sort((a, b) => a.polar - b.polar || b.m.length - a.m.length).map((x) => x.m);
+    const conts = big.length ? big : [masses.reduce((a, m) => (m.length > a.length ? m : a), masses[0] ?? [])];
+    conts.forEach((m, i) => { for (const t of m) continent[t] = i; });
+    // (An island: the continent nearest it.)
+    const mainland = conts.flat();
+    for (const m of masses) {
+      if (!m.length || continent[m[0]] >= 0) continue;
+      let best = 0, bd = -2;
+      for (const x of mainland) { const d = tiles[x].center.dot(tiles[m[0]].center); if (d > bd) { bd = d; best = continent[x]; } }
+      for (const t of m) continent[t] = best;
+    }
+    // Each kind's looks for a zone in a seeded order: continent i takes the i-th (round again past the last).
+    const order = (zone: Zone) => Object.fromEntries(KIND_KEYS.map((k) => [k, shuffle(rand, zoneLooks(k, zone))])) as Record<KindKey, number[]>;
+    const orders = { cool: order('cool'), hot: order('hot') };
+    continents = conts.length; lookOrder = orders;
+    for (let t = 0; t < N; t++) {
+      const kind = kindOf(biome[t]);
+      if (!kind) continue;
+      const looks = KIND_LOOKS[kind], painted = paint?.biome[t] ?? null;
+      let ord = orders[biomeTemp(t) >= HOT ? 'hot' : 'cool'][kind];
+      // (A painted biome: its floras, whatever the climate.)
+      if (painted) ord = looks.flatMap((d, i) => (d.biome === painted ? [i] : []));
+      const pick = ord[continent[t] % ord.length] ?? 0;
+      look[t] = pick;
+      biome[t] = looks[pick].biome;
+    }
+  }
 
   // ---------- 8. rivers ----------
   // Lower the water threshold step by step until the map has its required
@@ -350,6 +400,13 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
   }
   const riverFlows = [...riverFlowAt].filter((f) => f > 0).sort((a, b) => a - b);
   const bigRiver = riverFlows[Math.floor(riverFlows.length * 0.4)] ?? Infinity;
+
+  // The temperature of each tile, as the rest of the game reads it (snow,
+  // frozen shores, crops): the biome's, but a mountain's by its height.
+  for (let t = 0; t < N; t++) {
+    temperature[t] = !isLandBiome(biome[t]) ? seaLevelTemp[t]
+      : relief[t] === 'mountains' ? seaLevelTemp[t] - LAPSE_PER_KM * elevation[t] * PEAK_KM : biomeTemp(t);
+  }
 
   // ---------- 9. features ----------
   const touchesSea = (t: number) => tiles[t].neighbors.some((nb) => isNavigable(biome[nb]));
@@ -397,7 +454,9 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
   }
 
   // Oases: an exact count in deserts, spread out (F4).
-  const oasisSites = shuffle(rand, tiles.map((t) => t.id).filter((t) => allowed('oasis', t)));
+  const oasisSites = shuffle(rand, tiles.map((t) => t.id).filter((t) => allowed('oasis', t) && seaLevelTemp[t] >= OASIS_MIN_TEMP
+    // (The desert's lone water: no river runs by it.)
+    && !riverTile[t]));
   if (!pickSpaced(globe, oasisSites, randInt(rand, limits.oases), limits.oasisSpacing, (t) => { feature[t] = 'oasis'; }) && !paint) return null;
 
   // Reef systems in warm shallows, kelp forests in cool ones (F2, F3).
@@ -405,15 +464,13 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
   if (!growClusters(globe, rand, (t) => shallowFree(t) && seaLevelTemp[t] > 21, randInt(rand, limits.reefSystems), limits.clusterTiles, (t) => { feature[t] = 'reef'; }) && !paint) return null;
   if (!growClusters(globe, rand, (t) => shallowFree(t) && seaLevelTemp[t] > 4 && seaLevelTemp[t] < 16, randInt(rand, limits.kelpSystems), limits.clusterTiles, (t) => { feature[t] = 'kelp'; }) && !paint) return null;
 
-  return { biome, relief, feature, elevation, temperature, rainfall, flow, rivers, riverTile, cornerElevation };
+  return { biome, relief, feature, elevation, temperature, rainfall, flow, rivers, riverTile, look, continent, continents, lookOrder, cornerElevation };
 }
 
 // ---------- land ----------
 
 // How much painted flat land, hills and mountains rise.
 const PAINT_RISE = [0, 0.55, 1] as const;
-// The height whose cold a painted map's hills and mountains take for their biome.
-const PAINT_HILL_KM = 1.2;
 
 // Any two landmasses keep at least this many tiles between them (4 water
 // tiles), so their shallow shelves can always be kept apart (G7).
@@ -627,44 +684,30 @@ function connectSeas(globe: Globe, biome: BiomeKey[], relief: ReliefKey[], featu
 // ---------- climate repairs ----------
 
 // Warm biomes touching forbidden cold ones (C5) become a transition biome.
-const TRANSITION: Partial<Record<BiomeKey, BiomeKey>> = { hotDesert: 'coldDesert', jungle: 'monsoonForest' };
+// A landmass with at least this share of all land is a continent, with looks of its own; a smaller one is an island of the nearest.
+const CONTINENT_SHARE = 0.06;
 
-function repairNeighbors(globe: Globe, biome: BiomeKey[]): void {
-  for (const [warm, colds] of FORBIDDEN_NEIGHBORS) {
-    for (let t = 0; t < biome.length; t++) {
-      if (biome[t] === warm && globe.tiles[t].neighbors.some((nb) => colds.includes(biome[nb]))) {
-        biome[t] = TRANSITION[warm] ?? biome[t];
-      }
-    }
-  }
-}
-
-// Typical climate of each land biome: [°C, mm rain, min |lat|, max |lat|].
-// Used to plant a rare biome where the climate fits best when a map would
-// otherwise lack it (C6).
-const BIOME_CLIMATE: Partial<Record<BiomeKey, readonly [number, number, number, number]>> = {
-  iceSheet: [-16, 150, 55, 90],
-  tundra: [-6, 300, 50, 90],
-  taiga: [0, 500, 45, 75],
-  coldDesert: [8, 180, 25, 55],
-  steppe: [12, 400, 25, 55],
-  prairie: [12, 750, 25, 55],
-  temperateForest: [12, 1400, 25, 60],
-  temperateRainforest: [11, 2300, 35, 60],
-  mediterranean: [16, 600, 28, 45],
-  hotDesert: [24, 200, 10, 34],
-  savanna: [25, 900, 0, 30],
-  monsoonForest: [25, 1700, 0, 30],
-  jungle: [26, 2600, 0, 20],
+// Typical climate of each kind of land: [°C, mm rain, min |lat|, max |lat|],
+// and the biome it is planted as (its look is then its continent's). Used
+// to plant a kind where the climate fits best when a map would otherwise
+// lack it (C6).
+const KIND_CLIMATE: Record<KindKey, readonly [BiomeKey, number, number, number, number]> = {
+  ice: ['iceSheet', -16, 150, 55, 90],
+  tundra: ['tundra', -6, 300, 50, 90],
+  taiga: ['taiga', 1, 500, 45, 75],
+  desert: ['hotDesert', 20, 180, 10, 55],
+  plains: ['steppe', 14, 350, 0, 55],
+  grassland: ['prairie', 14, 550, 0, 55],
+  forest: ['temperateForest', 12, 1000, 22, 60],
+  jungle: ['jungle', 26, 2400, 0, 20],
 };
 
-function ensureBiomes(globe: Globe, biome: BiomeKey[], relief: ReliefKey[], feature: (FeatureKey | null)[],
+function ensureKinds(globe: Globe, biome: BiomeKey[], relief: ReliefKey[], feature: (FeatureKey | null)[],
   limits: MapLimits, temp: (t: number) => number, rain: Float32Array, lat: (t: number) => number, rand: Rng): void {
-  const landBiomes = Object.keys(BIOME_CLIMATE) as BiomeKey[];
-  const missing = landBiomes.filter((b) => !biome.includes(b));
-  const present = landBiomes.length - missing.length;
-  for (const b of shuffle(rand, missing).slice(0, Math.max(0, limits.biomesPresentMin - present))) {
-    const [T, P, lo, hi] = BIOME_CLIMATE[b]!;
+  const missing = KIND_KEYS.filter((k) => !biome.some((b) => kindOf(b) === k));
+  const present = KIND_KEYS.length - missing.length;
+  for (const k of shuffle(rand, missing).slice(0, Math.max(0, limits.kindsPresentMin - present))) {
+    const [b, T, P, lo, hi] = KIND_CLIMATE[k];
     let best = -1, bestD = Infinity;
     for (let t = 0; t < biome.length; t++) {
       if (isWaterKey(biome[t]) || feature[t] || lat(t) < lo || lat(t) > hi) continue;
@@ -725,25 +768,20 @@ function growClusters(globe: Globe, rand: Rng, eligible: (t: number) => boolean,
   return seeds.length === count;
 }
 
-// Whittaker-style biome lookup from temperature (°C) and rainfall (mm/yr).
-function landBiome(T: number, P: number, lat: number, maritime: boolean): BiomeKey {
+// The kind of land a climate makes, from temperature (°C) and rainfall
+// (mm/yr), as one of its biomes: which of the kind's looks the tile shows is
+// its continent's to say (generateMap, 7b).
+function landBiome(T: number, P: number): BiomeKey {
   if (T < ICE_SHEET_TEMP) return 'iceSheet';
-  if (T < -3) return 'tundra';
-  if (T < 4) return P < 200 ? 'coldDesert' : P < 350 ? 'tundra' : 'taiga';
-  if (T < 20) {
-    if (P < 250) return T >= 15 ? 'hotDesert' : 'coldDesert';
-    // Wet winters, dry summers: west coasts around 30–45° latitude.
-    if (maritime && lat > 28 && lat < 46 && T > 10 && P < 1000) return 'mediterranean';
-    if (P < 550) return 'steppe';
-    if (P < 900) return 'prairie';
-    if (P < 2000) return 'temperateForest';
-    return 'temperateRainforest';
-  }
-  if (P < 450) return 'hotDesert';
-  if (P < 1300) return 'savanna';
-  if (P < 2000) return 'monsoonForest';
-  return 'jungle';
+  if (T < -2) return 'tundra';
+  // (The cold's dry ground is tundra: a desert is where it is warm enough for sand, not snow.)
+  if (T < 5) return P < 350 ? 'tundra' : 'taiga';
+  if (T < HOT) return P < 250 ? 'hotDesert' : P < 400 ? 'steppe' : P < 600 ? 'prairie' : 'temperateForest';
+  // (Between the savanna and the forest, green country: the tropics' grassland.)
+  return P < 400 ? 'hotDesert' : P < 1000 ? 'steppe' : P < 1750 ? 'prairie' : 'jungle';
 }
+// The hot climates (savanna, jungle) start at this mean (°C): about the tropics' own latitude.
+const HOT = 21;
 
 class MinHeap {
   private keys: number[] = [];

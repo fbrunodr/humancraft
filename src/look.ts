@@ -79,8 +79,8 @@ export const BIOME_LOOK: Record<BiomeKey, BiomeLook> = {
   mediterranean:       { color: 0x969166, rock: 0xb59a72, detail: d(0.9, 0, 0, 0, 0.6), wet: 0 },
   hotDesert:           { color: 0xd9c5a0, rock: 0xc68d5c, detail: d(0.5, 0, 0, 1, 0.7), wet: 0 },
   savanna:             { color: 0xa99b69, rock: 0xb3845a, detail: d(0.85, 0, 0, 0, 0.5), wet: 0 },
-  monsoonForest:       { color: 0x6c803f, rock: 0x9b7f62, detail: d(0.7, 0, 0, 0, 0.6), wet: 0 },
-  jungle:              { color: 0x5e8a36, rock: 0x87735e, detail: d(0.6, 0, 0, 0, 0.6), wet: 0 },
+  monsoonForest:       { color: 0x5f7a3a, rock: 0x9b7f62, detail: d(0.7, 0, 0, 0, 0.6), wet: 0 },
+  jungle:              { color: 0x3f6e30, rock: 0x87735e, detail: d(0.6, 0, 0, 0, 0.6), wet: 0 },
 };
 
 export interface ReliefLook {

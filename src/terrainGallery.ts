@@ -15,9 +15,9 @@ import { Game, HUMAN } from './game.ts';
 import { GlobeRenderer, type DebugView } from './render.ts';
 import { mountSettings } from './settingsMenu.ts';
 import { MAP_SIZES, tileCount, type MapSizeKey } from './rules.ts';
-import { biomeDef, featureDef, terrainName, type BiomeKey, type FeatureKey } from './terrain.ts';
+import { KIND_KEYS, biomeDef, featureDef, terrainName, type BiomeKey, type FeatureKey } from './terrain.ts';
 import { biomeVariant, featureVariant, floraLabel } from './flora.ts';
-import { BIOME_FLORA, FEATURE_FLORA, realmsLabel } from './floraData.ts';
+import { BIOME_FLORA, FEATURE_FLORA } from './floraData.ts';
 import { RESOURCES, RESOURCE_KEYS, RESOURCE_IMPROVEMENT, resourceDef, type ResourceKey } from './resources.ts';
 import { IMPROVEMENTS, USE } from './cities.ts';
 import { TECHS, STAGE_TECHS, type TechKey } from './techs.ts';
@@ -41,11 +41,13 @@ const terrainKey = (g: Game, t: number): string => {
 };
 interface Entry { key: string; group: string; title: string; sub: string; res?: ResourceKey; stage?: number }
 const entries: Entry[] = [];
-for (const b of Object.keys(BIOME_FLORA) as BiomeKey[]) for (const v of BIOME_FLORA[b].variants) {
-  entries.push({ key: `b|${b}|${v.name}`, group: biomeDef(b).name, title: v.name, sub: `${realmsLabel(v)} · ${v.density} props a tile` });
+// (A kind of land's looks together: the list reads as the player's eight kinds, each with its two or three looks.)
+const kindRank = (b: BiomeKey) => { const k = biomeDef(b).kind; return k ? KIND_KEYS.indexOf(k) : -1; };
+for (const b of (Object.keys(BIOME_FLORA) as BiomeKey[]).sort((a, c) => kindRank(a) - kindRank(c))) for (const v of BIOME_FLORA[b].variants) {
+  entries.push({ key: `b|${b}|${v.name}`, group: biomeDef(b).name, title: v.name, sub: `${v.density} props a tile` });
 }
 for (const f of Object.keys(FEATURE_FLORA) as FeatureKey[]) for (const v of FEATURE_FLORA[f]!.variants) {
-  entries.push({ key: `f|${f}|${v.name}`, group: featureDef(f).name, title: v.name, sub: `${realmsLabel(v)} · ${v.density} props a tile` });
+  entries.push({ key: `f|${f}|${v.name}`, group: featureDef(f).name, title: v.name, sub: `${v.density} props a tile` });
 }
 for (const r of RESOURCE_KEYS) {
   const imp = RESOURCE_IMPROVEMENT[r], def = resourceDef(r);

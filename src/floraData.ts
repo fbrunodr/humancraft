@@ -1,9 +1,9 @@
-// What grows where: each biome and feature has 1-4 variants, each a mix of
-// props (catalog kinds) with shares in % (summing to 100, tested) and a
-// density in props per flat tile. Variants are picked per region of a biome
-// (see flora.ts), limited by the landmass's flora realm and leaning toward
-// the region's climate within the biome. From the "Props & Biome Variants"
-// design doc.
+// What grows where: each biome and feature has one or two looks (variants),
+// each a mix of props (catalog kinds) with shares in % (summing to 100,
+// tested) and a density in props per flat tile: at most three to a kind of
+// land and climate (terrain.ts KIND_LOOKS), each told from the others from
+// far away. Which look a tile shows is its continent's (mapgen.ts; terrain.ts
+// KIND_LOOKS lists them, a biome's variants here in that order). A look never changes a rule.
 //
 // Placement modifiers (hills, mountains, river banks, coasts, lake shores,
 // forest edges) live in vegetation.ts; their mixes are here.
@@ -12,10 +12,6 @@ import type { CatalogKind, Layer } from './propCatalog.ts';
 import type { ImprovementKey } from './cities.ts';
 import type { BiomeKey, FeatureKey } from './terrain.ts';
 
-export const REALMS = ['northern', 'austral', 'oldWorld', 'newWorld'] as const;
-export type Realm = typeof REALMS[number];
-export const REALM_NAMES: Record<Realm, string> = { northern: 'Northern', austral: 'Austral', oldWorld: 'Old World', newWorld: 'New World' };
-
 // A retint of the prop's leaf color: one color, or several picked per instance.
 export type Tint = number | readonly number[];
 // kind, share (%), leaf tint, size multiplier (stunted trees).
@@ -23,156 +19,128 @@ export type Entry = readonly [kind: CatalogKind, share: number, leaf?: Tint | un
 
 export interface Variant {
   name: string;
-  realms: readonly Realm[] | 'any';
-  // Preferred place within the biome's climate on this map, -1..1 (colder /
-  // drier .. warmer / wetter). Biome variants only.
-  warm?: number;
-  wet?: number;
-  hills?: true;                   // used on (all) hill tiles of the biome, nowhere else
-  maxLat?: number;                // degrees from the equator (hills variants)
   biomes?: readonly BiomeKey[];   // features: only over these biomes
-  maxTemp?: number;               // °C
+  maxTemp?: number;               // °C (water and features: the first variant that fits is used)
+  closed?: true;                  // a closed canopy: no grove of ferns or shrubs opens a clearing in it (vegetation.ts)
   density: number;
   mix: readonly Entry[];
 }
 export interface FloraSet { variants: readonly Variant[] }
 
 const MOSS = 0x6a9a3a;
-// A rainforest canopy is a mosaic of yellow- and blue-greens, not one green.
-const RAINFOREST = [0x78bc34, 0x8ec83e, 0x62aa3a, 0xa2cc44, 0x6cb04e, 0x58a032] as const;
+// A rainforest canopy is deep wet greens, with a tree in eight in fresh yellow-green leaf.
+const RAINFOREST = [0x3a6e2c, 0x447a30, 0x4f8a36, 0x356428, 0x5a9a3c, 0x447a30, 0x3a6e2c, 0xa6c84e] as const;
+// The monsoon's forest: the same trees in a drier leaf.
+const MONSOON = [0x6f8f3a, 0x86983e, 0x5f8236, 0x9a9a40] as const;
 const LAUREL = 0x3f6a35;
 const AUTUMN = [0xd2602a, 0xe0a030, 0xb8382a, 0xc8b040] as const;
 const DRY = [0x9a9a40, 0xb08a3a, 0x8a9a45] as const;
-const FUEGIAN = [0xa8452f, 0xc0603a, 0x8a6a3a] as const;
-const GOLDEN = 0xd0b060, GREEN_GRASS = 0x8ab04a, SPINIFEX = 0xc8a050, TUSSOCK = 0xa8a060;
-const FEATHER = 0xb8c088, LICHEN = 0xc0c8a0, DWARF_WILLOW = 0x7a9a5a, CUSHION = 0x8a9a5a, TWISTED = 0x7a8a40;
+const GOLDEN = 0xd0b060, GREEN_GRASS = 0x8ab04a, SPINIFEX = 0xc8a050;
+const FEATHER = 0xb8c088, LICHEN = 0xc0c8a0, DWARF_WILLOW = 0x7a9a5a, TWISTED = 0x7a8a40;
 const STUNTED = 0.6;
 
-const N: readonly Realm[] = ['northern'], A: readonly Realm[] = ['austral'], O: readonly Realm[] = ['oldWorld'], W: readonly Realm[] = ['newWorld'];
-type Extra = Partial<Pick<Variant, 'warm' | 'wet' | 'hills' | 'maxLat' | 'biomes' | 'maxTemp'>>;
-const v = (name: string, realms: Variant['realms'], density: number, mix: readonly Entry[], extra: Extra = {}): Variant =>
-  ({ name, realms, density, mix, ...extra });
-const none = (name: string): FloraSet => ({ variants: [v(name, 'any', 0, [])] });
+type Extra = Partial<Pick<Variant, 'biomes' | 'maxTemp' | 'closed'>>;
+const v = (name: string, density: number, mix: readonly Entry[], extra: Extra = {}): Variant =>
+  ({ name, density, mix, ...extra });
+const none = (name: string): FloraSet => ({ variants: [v(name, 0, [])] });
 
 export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
   ocean: { variants: [
-    v('Cold ocean', 'any', 0.7, [['iceFloe', 100]], { maxTemp: -1 }),
-    v('Open ocean', 'any', 0, []),
+    v('Cold ocean', 0.7, [['iceFloe', 100]], { maxTemp: -1 }),
+    v('Open ocean', 0, []),
   ] },
   shallowSea: none('Shallow sea'),
-  lake: { variants: [v('Lake', 'any', 35, [['lilyPads', 100]])] },
-  seaIce: { variants: [v('Sea ice', 'any', 9, [['iceFloe', 100]])] },
-  iceSheet: { variants: [v('Ice sheet', 'any', 7, [['iceSerac', 70], ['boulder', 20], ['tor', 10]])] },
+  lake: { variants: [v('Lake', 35, [['lilyPads', 100]])] },
+  seaIce: { variants: [v('Sea ice', 9, [['iceFloe', 100]])] },
+  iceSheet: { variants: [v('Ice sheet', 7, [['iceSerac', 70], ['boulder', 20], ['tor', 10]])] },
   tundra: { variants: [
-    v('Shrub tundra', 'any', 70, [['spruce', 3, undefined, STUNTED], ['shrub', 30, DWARF_WILLOW], ['heather', 10], ['grassTuft', 20], ['moss', 27], ['boulder', 10]], { warm: 0.4 }),
-    v('Fell field', 'any', 45, [['heather', 5], ['grassTuft', 15], ['moss', 45, LICHEN], ['boulder', 30], ['tor', 5]], { warm: -0.6, wet: -0.3 }),
-    v('Wet tundra', N, 70, [['shrub', 8, DWARF_WILLOW], ['grassTuft', 25], ['cottonGrass', 30], ['moss', 32], ['boulder', 5]], { wet: 0.6 }),
-    v('Subantarctic', A, 70, [['tallGrass', 50, TUSSOCK], ['moss', 30], ['boulder', 15], ['tor', 5]]),
+    v('Shrub tundra', 70, [['spruce', 3, undefined, STUNTED], ['shrub', 30, DWARF_WILLOW], ['heather', 10], ['grassTuft', 20], ['moss', 27], ['boulder', 10]]),
+    v('Fell field', 45, [['heather', 5], ['grassTuft', 15], ['moss', 45, LICHEN], ['boulder', 30], ['tor', 5]]),
   ] },
   taiga: { variants: [
-    v('Dark taiga', 'any', 140, [['spruce', 50], ['fir', 20], ['birch', 4], ['berryBush', 4], ['moss', 12], ['snag', 4], ['fallenLog', 4], ['boulder', 2]], { wet: 0.4 }),
-    v('Light taiga', N, 95, [['larch', 40], ['pine', 20], ['birch', 6], ['shrub', 8], ['moss', 14, LICHEN], ['snag', 4], ['fallenLog', 3], ['boulder', 5]], { warm: -0.6, wet: -0.5 }),
-    v('Birch fringe', N, 120, [['spruce', 25], ['pine', 5], ['birch', 35], ['berryBush', 8], ['shrub', 7], ['grassTuft', 10], ['moss', 2], ['fallenLog', 5], ['boulder', 3]], { warm: 0.7 }),
-    v('Fuegian', A, 120, [['southernBeech', 55, FUEGIAN], ['shrub', 10], ['moss', 15], ['snag', 6], ['fallenLog', 6], ['boulder', 8]]),
+    v('Dark spruce', 140, [['spruce', 50], ['fir', 20], ['birch', 4], ['berryBush', 4], ['moss', 12], ['snag', 4], ['fallenLog', 4], ['boulder', 2]]),
+    v('Birch fringe', 120, [['spruce', 25], ['pine', 5], ['birch', 35], ['berryBush', 8], ['shrub', 7], ['grassTuft', 10], ['moss', 2], ['fallenLog', 5], ['boulder', 3]]),
   ] },
   coldDesert: { variants: [
-    v('Sagebrush basin', 'any', 45, [['juniper', 8], ['sagebrush', 55], ['grassTuft', 22, FEATHER], ['boulder', 15]], { wet: 0.3 }),
-    v('Gobi', N, 25, [['saxaul', 25], ['dryBush', 20], ['grassTuft', 20, FEATHER], ['boulder', 35]], { wet: -0.6 }),
-    v('Joshua', W, 35, [['joshuaTree', 20], ['sagebrush', 25], ['dryBush', 20], ['grassTuft', 15, FEATHER], ['boulder', 20]]),
-    v('Patagonian', A, 45, [['dryBush', 30, CUSHION], ['grassTuft', 55, TUSSOCK], ['boulder', 15]]),
+    v('Sagebrush', 45, [['juniper', 8], ['sagebrush', 55], ['grassTuft', 22, FEATHER], ['boulder', 15]]),
+    v('Gobi', 25, [['saxaul', 25], ['dryBush', 20], ['grassTuft', 20, FEATHER], ['boulder', 35]]),
   ] },
   steppe: { variants: [
-    v('Feather grass', 'any', 85, [['shrub', 5], ['grassTuft', 72, FEATHER], ['flowers', 15], ['boulder', 8]]),
-    v('Shrub steppe', N, 70, [['juniper', 5], ['sagebrush', 40], ['grassTuft', 45, FEATHER], ['boulder', 10]], { wet: -0.6 }),
-    v('Forest-steppe', N, 95, [['birch', 12], ['pine', 6], ['shrub', 8], ['grassTuft', 55], ['flowers', 15], ['boulder', 4]], { wet: 0.7 }),
+    v('Steppe', 85, [['shrub', 5], ['grassTuft', 72, FEATHER], ['flowers', 15], ['boulder', 8]]),
   ] },
+  // (The cool climates' two, then the hot climates' two: terrain.ts KIND_LOOKS.)
   prairie: { variants: [
-    v('Tallgrass', 'any', 105, [['oak', 3], ['shrub', 7], ['tallGrass', 65, GREEN_GRASS], ['flowers', 22], ['boulder', 3]], { wet: 0.3 }),
-    v('Meadow', N, 120, [['beechMaple', 3], ['shrub', 10], ['grassTuft', 50], ['flowers', 33], ['boulder', 4]], { warm: -0.4 }),
-    v('Oak parkland', N, 105, [['oak', 15], ['shrub', 12], ['grassTuft', 50], ['flowers', 18], ['boulder', 5]], { wet: 0.6 }),
-    v('Pampas', A, 105, [['shrub', 5], ['pampasGrass', 30], ['grassTuft', 55], ['flowers', 7], ['boulder', 3]]),
+    v('Meadow', 115, [['oak', 4], ['beechMaple', 2], ['shrub', 9], ['grassTuft', 50], ['flowers', 31], ['boulder', 4]]),
+    v('Pampas', 105, [['shrub', 5], ['pampasGrass', 30], ['grassTuft', 55], ['flowers', 7], ['boulder', 3]]),
+    v('Tallgrass', 105, [['palm', 6], ['fanPalm', 4], ['shrub', 8], ['tallGrass', 62, GREEN_GRASS], ['flowers', 15], ['boulder', 5]]),
+    v('Wooded grassland', 105, [['jungleTree', 5, MONSOON], ['bamboo', 4], ['shrub', 8], ['tallGrass', 65, GREEN_GRASS], ['flowers', 13], ['boulder', 5]]),
   ] },
   temperateForest: { variants: [
-    v('Oak-beech', N, 140, [['oak', 30], ['beechMaple', 28], ['birch', 5], ['shrub', 10], ['berryBush', 2], ['fernClump', 12], ['flowers', 5], ['fallenLog', 5], ['boulder', 3]], { warm: 0.4 }),
-    v('Maple-birch', N, 140, [['beechMaple', 35, AUTUMN], ['birch', 18], ['pine', 10], ['spruce', 5], ['shrub', 8], ['berryBush', 3], ['fernClump', 10], ['fallenLog', 6], ['boulder', 5]], { warm: -0.5 }),
-    v('Mixed pine', 'any', 140, [['oak', 5], ['beechMaple', 20], ['birch', 10], ['pine', 25], ['spruce', 12], ['shrub', 8], ['berryBush', 2], ['fernClump', 10], ['fallenLog', 5], ['boulder', 3]], { wet: -0.3 }),
-    v('Eucalypt', A, 105, [['eucalyptus', 45], ['treeFern', 8], ['shrub', 15], ['grassTuft', 20], ['fallenLog', 7], ['boulder', 5]]),
+    v('Oak-beech', 140, [['oak', 30], ['beechMaple', 28], ['birch', 5], ['shrub', 10], ['berryBush', 2], ['fernClump', 12], ['flowers', 5], ['fallenLog', 5], ['boulder', 3]]),
+    v('Maple-birch', 140, [['beechMaple', 35, AUTUMN], ['birch', 18], ['pine', 10], ['spruce', 5], ['shrub', 8], ['berryBush', 3], ['fernClump', 10], ['fallenLog', 6], ['boulder', 5]]),
   ] },
   temperateRainforest: { variants: [
-    // Three rainforests, on any continent, at any latitude (a generated map's temperate rainforest is tropical highland;
-    // a painted one's may lie anywhere): dense, next to a jungle's.
-    v('Valdivian', 'any', 190, [['southernBeech', 35], ['araucaria', 10], ['treeFern', 10], ['bamboo', 15], ['fernClump', 18], ['moss', 4], ['fallenLog', 5], ['snag', 1], ['boulder', 2]], { warm: -0.3 }),
-    v('Subtropical rainforest', 'any', 190, [['beechMaple', 34, MOSS], ['kauri', 8], ['treeFern', 16], ['bamboo', 8], ['shrub', 6, LAUREL], ['fernClump', 18], ['moss', 6], ['fallenLog', 3], ['boulder', 1]], { warm: 0.5 }),
-    v('Cloud forest', 'any', 185, [['treeFern', 25], ['beechMaple', 35, MOSS], ['bamboo', 10], ['fernClump', 20], ['moss', 10]], { wet: 0.5 }),
+    v('Mossy rainforest', 190, [['giantCedar', 10], ['southernBeech', 10], ['beechMaple', 22, MOSS], ['treeFern', 14], ['bamboo', 8], ['fernClump', 20], ['moss', 8], ['fallenLog', 5], ['snag', 1], ['boulder', 2]]),
   ] },
   mediterranean: { variants: [
-    v('Maquis', 'any', 105, [['olive', 15], ['cypress', 8], ['juniper', 5], ['shrub', 45, LAUREL], ['flowers', 7], ['grassTuft', 8], ['boulder', 10], ['tor', 2]], { wet: -0.3 }),
-    v('Pine-oak woodland', N, 105, [['olive', 25], ['stonePine', 25], ['shrub', 25], ['flowers', 5], ['grassTuft', 12], ['boulder', 8]], { wet: 0.5 }),
-    v('Chaparral', W, 95, [['oak', 8], ['juniper', 6], ['shrub', 50], ['flowers', 12], ['grassTuft', 14], ['boulder', 10]]),
-    v('Fynbos', O, 95, [['shrub', 35], ['heather', 25], ['flowers', 22], ['grassTuft', 8], ['boulder', 7], ['tor', 3]]),
+    v('Scrub', 105, [['olive', 20], ['cypress', 8], ['stonePine', 8], ['shrub', 38, LAUREL], ['flowers', 7], ['grassTuft', 8], ['boulder', 9], ['tor', 2]]),
   ] },
   hotDesert: { variants: [
-    v('Erg', 'any', 7, [['dryBush', 80], ['grassTuft', 20, SPINIFEX]], { wet: -0.6 }),
-    v('Hamada', 'any', 19, [['dryBush', 30], ['boulder', 50], ['tor', 20]], { wet: 0.2 }),
-    v('Sonoran', W, 30, [['saguaro', 25], ['pricklyPear', 25], ['dryBush', 30], ['boulder', 20]], { wet: 0.5 }),
-    v('Succulent', O, 25, [['dragonTree', 8], ['euphorbia', 20], ['dryBush', 42], ['boulder', 20], ['tor', 10]], { wet: 0.5 }),
+    v('Dunes', 7, [['dryBush', 80], ['grassTuft', 20, SPINIFEX]]),
+    v('Stony desert', 24, [['saguaro', 10], ['pricklyPear', 10], ['dryBush', 30], ['boulder', 35], ['tor', 15]]),
+    v('Succulent desert', 25, [['dragonTree', 8], ['euphorbia', 20], ['dryBush', 42], ['boulder', 20], ['tor', 10]]),
   ] },
   savanna: { variants: [
-    v('Acacia', 'any', 95, [['acacia', 22], ['shrub', 10], ['tallGrass', 62, GOLDEN], ['termiteMound', 2], ['boulder', 3], ['tor', 1]], { wet: -0.3 }),
-    v('Miombo', O, 105, [['acacia', 4], ['baobab', 6], ['beechMaple', 30, DRY], ['shrub', 12], ['tallGrass', 45, GOLDEN], ['termiteMound', 1], ['boulder', 2]], { wet: 0.5 }),
-    v('Cerrado', W, 95, [['beechMaple', 12, DRY], ['fanPalm', 8], ['shrub', 30, TWISTED], ['tallGrass', 45, GOLDEN], ['termiteMound', 3], ['boulder', 2]]),
-    v('Outback', A, 85, [['eucalyptus', 15], ['shrub', 15], ['tallGrass', 61, SPINIFEX], ['termiteMound', 4], ['boulder', 3], ['tor', 2]]),
+    v('Savanna', 95, [['acacia', 22], ['baobab', 2], ['shrub', 9], ['tallGrass', 61, GOLDEN], ['termiteMound', 2], ['boulder', 3], ['tor', 1]]),
+    v('Cerrado', 95, [['beechMaple', 12, DRY], ['fanPalm', 8], ['shrub', 30, TWISTED], ['tallGrass', 45, GOLDEN], ['termiteMound', 3], ['boulder', 2]]),
+    v('Outback', 85, [['eucalyptus', 15], ['shrub', 15], ['tallGrass', 61, SPINIFEX], ['termiteMound', 4], ['boulder', 3], ['tor', 2]]),
   ] },
   monsoonForest: { variants: [
-    v('Teak-sal', 'any', 140, [['beechMaple', 50, DRY], ['bamboo', 12], ['palm', 10], ['shrub', 13], ['tallGrass', 9], ['termiteMound', 1], ['fallenLog', 5]], { wet: -0.2 }),
-    v('Bamboo forest', O, 165, [['beechMaple', 20, DRY], ['bamboo', 57], ['shrub', 8], ['fernClump', 10], ['fallenLog', 5]], { wet: 0.6 }),
-    v('Thorn forest', W, 95, [['beechMaple', 20, DRY], ['acacia', 15], ['pricklyPear', 15], ['shrub', 30], ['tallGrass', 14], ['termiteMound', 1], ['boulder', 5]], { wet: -0.6 }),
+    v('Monsoon forest', 150, [['jungleTree', 40, MONSOON], ['beechMaple', 5, DRY], ['bamboo', 14], ['palm', 10], ['shrub', 13], ['tallGrass', 12], ['termiteMound', 1], ['fallenLog', 5]]),
   ] },
   jungle: { variants: [
-    v('Lowland', 'any', 200, [['jungleTree', 54, RAINFOREST], ['kapok', 6], ['palm', 10], ['shrub', 7], ['fernClump', 18], ['fallenLog', 5]]),
-    v('Várzea', W, 190, [['jungleTree', 30, RAINFOREST], ['kapok', 4], ['palm', 6], ['fanPalm', 35], ['fernClump', 18], ['fallenLog', 7]], { wet: 0.5 }),
-    v('Dipterocarp', O, 190, [['jungleTree', 43, RAINFOREST], ['kapok', 15], ['palm', 8], ['bamboo', 6], ['shrub', 5], ['fernClump', 18], ['fallenLog', 5]]),
+    // (Three tiers: a dark skirt of ferns, shrubs and tree ferns; the canopy; an emergent here and there.)
+    v('Rainforest', 240, [['jungleTree', 54, RAINFOREST, 1.15], ['kapok', 4], ['palm', 8], ['treeFern', 7], ['shrub', 9, LAUREL], ['fernClump', 15], ['fallenLog', 3]], { closed: true }),
   ] },
 };
 
-// Feature variants: the first one whose biomes and realms match is used.
+// Feature variants: the first one whose biomes match is used.
 export const FEATURE_FLORA: Record<FeatureKey, FloraSet> = {
   marsh: { variants: [
-    v('Tropical marsh', 'any', 105, [['papyrus', 45], ['reeds', 25], ['lilyPads', 15], ['tallGrass', 15, GREEN_GRASS]], { biomes: ['jungle', 'monsoonForest', 'savanna'] }),
-    v('Temperate marsh', 'any', 105, [['reeds', 40], ['cattail', 25], ['grassTuft', 20], ['lilyPads', 10], ['willow', 5]]),
+    v('Tropical marsh', 105, [['papyrus', 45], ['reeds', 25], ['lilyPads', 15], ['tallGrass', 15, GREEN_GRASS]], { biomes: ['jungle', 'monsoonForest', 'savanna'] }),
+    v('Temperate marsh', 105, [['reeds', 40], ['cattail', 25], ['grassTuft', 20], ['lilyPads', 10], ['willow', 5]]),
   ] },
   swamp: { variants: [
-    v('Swamp forest', 'any', 130, [['jungleTree', 30, RAINFOREST], ['fanPalm', 20], ['reeds', 15], ['lilyPads', 15], ['fernClump', 15], ['fallenLog', 5]], { biomes: ['jungle'] }),
-    v('Cypress swamp', 'any', 120, [['baldCypress', 40], ['reeds', 15], ['lilyPads', 15], ['fernClump', 10], ['stump', 10], ['snag', 5], ['fallenLog', 5]]),
+    v('Swamp forest', 130, [['jungleTree', 30, RAINFOREST], ['fanPalm', 20], ['reeds', 15], ['lilyPads', 15], ['fernClump', 15], ['fallenLog', 5]], { biomes: ['jungle'] }),
+    v('Cypress swamp', 120, [['baldCypress', 40], ['reeds', 15], ['lilyPads', 15], ['fernClump', 10], ['stump', 10], ['snag', 5], ['fallenLog', 5]]),
   ] },
-  mangrove: { variants: [v('Mangrove', 'any', 120, [['mangrove', 75], ['reeds', 10], ['coconutPalm', 8], ['stump', 7]])] },
+  mangrove: { variants: [v('Mangrove', 120, [['mangrove', 75], ['reeds', 10], ['coconutPalm', 8], ['stump', 7]])] },
   // (A bog shows the land it lies in, as it would be once drained, cities.ts:
   // wooded in the taiga and the forests, open on the prairie. The maps put
   // bogs on these three only.)
   bog: { variants: [
-    v('Spruce bog', 'any', 95, [['spruce', 28, undefined, STUNTED], ['pine', 10, undefined, STUNTED], ['birch', 8], ['moss', 25], ['cottonGrass', 17], ['snag', 7], ['fallenLog', 5]], { biomes: ['taiga'] }),
-    v('Wooded fen', 'any', 100, [['willow', 22], ['birch', 16], ['beechMaple', 6], ['moss', 18], ['reeds', 14], ['cottonGrass', 12], ['heather', 7], ['snag', 5]], { biomes: ['temperateForest'] }),
-    v('Fen meadow', 'any', 90, [['cottonGrass', 25], ['grassTuft', 25], ['reeds', 20], ['flowers', 15], ['willow', 8], ['moss', 7]]),
+    v('Spruce bog', 95, [['spruce', 28, undefined, STUNTED], ['pine', 10, undefined, STUNTED], ['birch', 8], ['moss', 25], ['cottonGrass', 17], ['snag', 7], ['fallenLog', 5]], { biomes: ['taiga'] }),
+    v('Wooded fen', 100, [['willow', 22], ['birch', 16], ['beechMaple', 6], ['moss', 18], ['reeds', 14], ['cottonGrass', 12], ['heather', 7], ['snag', 5]], { biomes: ['temperateForest'] }),
+    v('Fen meadow', 90, [['cottonGrass', 25], ['grassTuft', 25], ['reeds', 20], ['flowers', 15], ['willow', 8], ['moss', 7]]),
   ] },
   floodplain: { variants: [
-    v('Gallery floodplain', 'any', 70, [['tallGrass', 35, GOLDEN], ['reeds', 25], ['palm', 20], ['shrub', 15], ['poplar', 5]],
+    v('Gallery floodplain', 70, [['tallGrass', 35, GOLDEN], ['reeds', 25], ['palm', 20], ['shrub', 15], ['poplar', 5]],
       { biomes: ['hotDesert', 'coldDesert', 'steppe', 'savanna', 'mediterranean'] }),
-    v('Green floodplain', 'any', 70, [['tallGrass', 35, GREEN_GRASS], ['willow', 15], ['reeds', 15], ['flowers', 15], ['poplar', 10], ['cattail', 10]]),
+    v('Green floodplain', 70, [['tallGrass', 35, GREEN_GRASS], ['willow', 15], ['reeds', 15], ['flowers', 15], ['poplar', 10], ['cattail', 10]]),
   ] },
   oasis: { variants: [
-    v('Fan palm oasis', W, 70, [['fanPalm', 50], ['shrub', 20], ['reeds', 15], ['pricklyPear', 15]]),
-    v('Date palm oasis', 'any', 70, [['palm', 60], ['shrub', 15], ['reeds', 15], ['tallGrass', 10, GREEN_GRASS]]),
+    v('Date palm oasis', 70, [['palm', 60], ['shrub', 15], ['reeds', 15], ['tallGrass', 10, GREEN_GRASS]]),
   ] },
   // Mountain features: the mix of the slopes between the tree line and the
   // bare upper part (vegetation.ts).
-  volcano: { variants: [v('Volcano', 'any', 14, [['boulder', 55], ['tor', 20], ['snag', 25]])] },
-  glacier: { variants: [v('Glacier', 'any', 12, [['iceSerac', 60], ['scree', 40]])] },
-  reef: { variants: [v('Coral reef', 'any', 70, [['coralHeads', 55], ['branchingCoral', 45]])] },
-  kelp: { variants: [v('Kelp forest', 'any', 95, [['kelp', 100]])] },
+  volcano: { variants: [v('Volcano', 14, [['boulder', 55], ['tor', 20], ['snag', 25]])] },
+  glacier: { variants: [v('Glacier', 12, [['iceSerac', 60], ['scree', 40]])] },
+  reef: { variants: [v('Coral reef', 70, [['coralHeads', 55], ['branchingCoral', 45]])] },
+  kelp: { variants: [v('Kelp forest', 95, [['kelp', 100]])] },
 };
 
 // ---- placement modifiers' mixes ----
-export const MOUNTAIN_SLOPES: Variant = v('Mountain slopes', 'any', 25, [['spruce', 30, undefined, STUNTED], ['boulder', 35], ['scree', 35]]);
+export const MOUNTAIN_SLOPES: Variant = v('Mountain slopes', 25, [['spruce', 30, undefined, STUNTED], ['boulder', 35], ['scree', 35]]);
 // River banks, by the climate of the biome they cross.
 export type BankClimate = 'temperate' | 'dry' | 'tropical' | 'cold';
 export const BANK_CLIMATE: Record<BiomeKey, BankClimate> = {
@@ -189,7 +157,7 @@ export const RIVER_BANKS: Record<BankClimate, readonly Entry[]> = {
 };
 // Sea coasts: coconut palms leaning out to sea on warm coasts; wind-bent
 // pines leaning inland and driftwood elsewhere.
-export const WARM_COASTS: ReadonlySet<BiomeKey> = new Set(['jungle', 'monsoonForest', 'savanna', 'hotDesert']);
+export const WARM_COAST_TEMP = 19; // °C, the year's mean
 export const COASTS: Record<'warm' | 'cool', readonly Entry[]> = {
   warm: [['coconutPalm', 70], ['shrub', 30]],
   cool: [['pine', 45], ['shrub', 30], ['fallenLog', 25]],
@@ -201,12 +169,6 @@ export const LAKE_SHORES: Record<'warm' | 'cool', readonly Entry[]> = {
 // Forest edges facing open land: fewer canopy trees, more shrubs.
 export const FOREST_FRINGE: readonly Entry[] = [['shrub', 15], ['berryBush', 5]];
 export const HILL_ROCKS: readonly Entry[] = [['boulder', 3], ['tor', 2]];
-
-export function realmAllows(v: Variant, realm: Realm | null): boolean {
-  return v.realms === 'any' || (realm !== null && v.realms.includes(realm));
-}
-export const realmsLabel = (v: Variant): string =>
-  v.realms === 'any' ? 'any realm' : v.realms.map((r) => REALM_NAMES[r]).join(', ');
 
 // Flora yields to cities: the share of each layer's props that stays on a
 // rural tile (fields keep hedgerow trees; camps much of their forest). Built

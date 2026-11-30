@@ -47,7 +47,7 @@ export interface ResourceDef {
 }
 const r = (name: string, kind: ResourceKind, abbr: string, yields: Parameters<typeof out>[0], biomes: readonly BiomeKey[], reliefs: readonly ReliefKey[] = ['flat'], features?: readonly FeatureKey[], reveal?: TechKey): ResourceDef =>
   ({ name, kind, abbr, yields: out(yields), biomes, reliefs, ...(features ? { features } : {}), ...(reveal ? { reveal } : {}) });
-// (A sea resource's waters: `temp`, °C.)
+// (A sea resource's waters, or a crop's climate: `temp`, °C.)
 const sea = (d: ResourceDef, temp: readonly [number, number]): ResourceDef => ({ ...d, temp });
 const lux = (name: string, abbr: string, yields: Parameters<typeof out>[0], empire: Parameters<typeof out>[0], biomes: readonly BiomeKey[], reliefs: readonly ReliefKey[] = ['flat'], features?: readonly FeatureKey[]): ResourceDef =>
   ({ ...r(name, 'luxury', abbr, yields, biomes, reliefs, features), empire: out(empire) });
@@ -58,10 +58,13 @@ const OPEN: BiomeKey[] = ['prairie', 'steppe', 'savanna', 'mediterranean'];
 // The seas (mean annual °C): cool below SEA_COOL (salmon), warm above it
 // (tuna, pearls, coral); whales keep out of the warmest, above SEA_WARM.
 const SEA_COOL = 20, SEA_WARM = 23;
+// Where the hot climates start on land (mapgen.ts HOT).
+const TROPIC = 21;
 
 export const RESOURCES = {
   // ---- bonus ----
-  wheat:   r('Wheat', 'bonus', 'Wh', { food: 2 }, ['prairie', 'steppe', 'mediterranean'], ['flat'], ['floodplain']),
+  // (Wheat and the vine keep to the temperate lands: a grassland lies in the tropics too.)
+  wheat:   sea(r('Wheat', 'bonus', 'Wh', { food: 2 }, ['prairie', 'steppe', 'mediterranean'], ['flat'], ['floodplain']), [-Infinity, TROPIC]),
   // (Rice only in wet ground: grown in paddies, its wetland flooded.)
   rice:    r('Rice', 'bonus', 'Ri', { food: 2 }, [], ['flat'], ['marsh', 'swamp']),
   maize:   r('Maize', 'bonus', 'Mz', { food: 2 }, ['savanna', 'temperateForest', 'prairie'], ['flat']),
@@ -80,7 +83,7 @@ export const RESOURCES = {
   whales:  sea(r('Whales', 'bonus', 'Wl', { food: 1, prod: 1 }, ['shallowSea'], ['flat'], ['kelp']), [-Infinity, SEA_WARM]),
   copper:  r('Copper', 'bonus', 'Cu', { prod: 1, gold: 1 }, ['savanna', 'steppe', 'hotDesert', 'temperateForest', 'jungle'], ['hills']),
   // ---- luxury ----
-  wine:    lux('Wine', 'Wn', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, ['mediterranean', 'temperateForest', 'prairie'], ['hills', 'flat']),
+  wine:    sea(lux('Wine', 'Wn', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, ['mediterranean', 'temperateForest', 'prairie'], ['hills', 'flat']), [-Infinity, TROPIC]),
   incense: lux('Incense', 'In', { gold: 1, faith: 1 }, { cohesion: 1, faith: 1 }, ['hotDesert', 'mediterranean', 'savanna'], ['flat'], ['oasis']),
   silk:    lux('Silk', 'Si', { gold: 2 }, { cohesion: 2 }, ['temperateForest', 'monsoonForest', 'temperateRainforest'], ['flat']),
   spices:  lux('Spices', 'Sp', { food: 1, gold: 1 }, { cohesion: 2 }, WARM_FOREST, ['flat', 'hills']),

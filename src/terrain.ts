@@ -12,41 +12,91 @@ export interface Yields {
 
 const y = (food: number, prod: number, gold: number): Yields => ({ food, prod, gold });
 
-export interface BiomeDef {
+// What the player learns: eight kinds of land. A biome is one of a kind's
+// looks (steppe, scrub and savanna are all Plains): every biome of a kind
+// plays the same, by construction, sharing the kind's one line of rules.
+export interface KindDef {
   readonly name: string;
   readonly yields: Yields;
-  readonly water: boolean;
-  readonly move: number;    // movement cost for land units (ignored on water)
+  readonly move: number;    // movement cost for land units
   readonly defense: number; // fraction, e.g. 0.25 = +25%
 }
-
 // Yields are lean, after Civ IV: most land feeds itself and little more; a
 // site is made by its resources (resources.ts), rivers and coast.
+export const KINDS = {
+  ice:       { name: 'Ice',       yields: y(0, 0, 0), move: 3, defense: 0 },
+  tundra:    { name: 'Tundra',    yields: y(1, 0, 0), move: 1, defense: 0 },
+  taiga:     { name: 'Taiga',     yields: y(1, 1, 0), move: 2, defense: 0.25 },
+  grassland: { name: 'Grassland', yields: y(2, 0, 0), move: 1, defense: 0 },
+  plains:    { name: 'Plains',    yields: y(1, 1, 0), move: 1, defense: 0 },
+  forest:    { name: 'Forest',    yields: y(1, 1, 0), move: 2, defense: 0.25 },
+  desert:    { name: 'Desert',    yields: y(0, 0, 0), move: 1, defense: 0 },
+  jungle:    { name: 'Jungle',    yields: y(1, 0, 0), move: 2, defense: 0.25 },
+} satisfies Record<string, KindDef>;
+export type KindKey = keyof typeof KINDS;
+export const KIND_KEYS = Object.keys(KINDS) as KindKey[];
+
+export interface BiomeDef extends KindDef {
+  readonly water: boolean;
+  readonly kind: KindKey | null; // null on water
+  readonly look: string;         // the biome's own name, where its kind has several (maps' tools, not the game)
+}
+const land = (kind: KindKey, look: string): BiomeDef => ({ ...KINDS[kind], water: false, kind, look });
+const water = (name: string, yields: Yields): BiomeDef => ({ name, yields, water: true, kind: null, look: name, move: 1, defense: 0 });
+
 export const BIOMES = {
   // water
-  ocean:               { name: 'Deep ocean',           yields: y(1, 0, 0), water: true,  move: 1, defense: 0 },
-  shallowSea:          { name: 'Shallow sea',          yields: y(1, 0, 1), water: true,  move: 1, defense: 0 },
-  lake:                { name: 'Lake',                 yields: y(2, 0, 1), water: true,  move: 1, defense: 0 },
-  seaIce:              { name: 'Sea ice',              yields: y(0, 0, 0), water: true,  move: 1, defense: 0 },
+  ocean:               water('Deep ocean', y(1, 0, 0)),
+  shallowSea:          water('Shallow sea', y(1, 0, 1)),
+  lake:                water('Lake', y(2, 0, 1)),
+  seaIce:              water('Sea ice', y(0, 0, 0)),
   // cold
-  iceSheet:            { name: 'Ice sheet',            yields: y(0, 0, 0), water: false, move: 3, defense: 0 },
-  tundra:              { name: 'Tundra',               yields: y(1, 0, 0), water: false, move: 1, defense: 0 },
-  taiga:               { name: 'Boreal forest',        yields: y(1, 1, 0), water: false, move: 2, defense: 0.25 },
+  iceSheet:            land('ice', 'Ice sheet'),
+  tundra:              land('tundra', 'Tundra'),
+  taiga:               land('taiga', 'Taiga'),
   // temperate
-  coldDesert:          { name: 'Cold desert',          yields: y(0, 0, 0), water: false, move: 1, defense: 0 },
-  steppe:              { name: 'Steppe',               yields: y(1, 1, 0), water: false, move: 1, defense: 0 },
-  prairie:             { name: 'Prairie',              yields: y(2, 0, 0), water: false, move: 1, defense: 0 },
-  temperateForest:     { name: 'Temperate forest',     yields: y(1, 1, 0), water: false, move: 2, defense: 0.25 },
-  temperateRainforest: { name: 'Temperate rainforest', yields: y(1, 2, 0), water: false, move: 2, defense: 0.25 },
-  mediterranean:       { name: 'Mediterranean scrub',  yields: y(1, 1, 0), water: false, move: 1, defense: 0 },
+  coldDesert:          land('desert', 'Cool desert'),
+  steppe:              land('plains', 'Steppe'),
+  prairie:             land('grassland', 'Grassland'),
+  temperateForest:     land('forest', 'Forest'),
+  temperateRainforest: land('forest', 'Mossy rainforest'),
+  mediterranean:       land('plains', 'Scrub'),
   // tropical
-  hotDesert:           { name: 'Hot desert',           yields: y(0, 0, 0), water: false, move: 1, defense: 0 },
-  savanna:             { name: 'Savanna',              yields: y(1, 1, 0), water: false, move: 1, defense: 0 },
-  monsoonForest:       { name: 'Monsoon forest',       yields: y(1, 1, 0), water: false, move: 2, defense: 0.25 },
-  jungle:              { name: 'Jungle',               yields: y(1, 0, 0), water: false, move: 2, defense: 0.25 },
+  hotDesert:           land('desert', 'Hot desert'),
+  savanna:             land('plains', 'Savanna'),
+  monsoonForest:       land('jungle', 'Monsoon forest'),
+  jungle:              land('jungle', 'Rainforest'),
 } satisfies Record<string, BiomeDef>;
 export type BiomeKey = keyof typeof BIOMES;
 export const biomeDef = (k: BiomeKey): BiomeDef => BIOMES[k];
+export const kindOf = (k: BiomeKey): KindKey | null => (BIOMES[k] as BiomeDef).kind;
+
+// The looks of each kind of land. A kind that lies in both the hot and the
+// cool climates, and looks too different in the two to share a flora
+// (acacias and palms never under snow), has looks for each (`zone`); three
+// at most to a kind and zone. A continent shows one of them, another
+// continent another (mapgen.ts), so that with three continents a map shows
+// them all. A look is a biome and, where a biome has several, which of its
+// floras (floraData.ts, in this order).
+export type Zone = 'hot' | 'cool';
+export interface LookDef { readonly biome: BiomeKey; readonly zone?: Zone }
+const cool = (biome: BiomeKey): LookDef => ({ biome, zone: 'cool' }), hot = (biome: BiomeKey): LookDef => ({ biome, zone: 'hot' });
+export const KIND_LOOKS: Record<KindKey, readonly LookDef[]> = {
+  ice:       [{ biome: 'iceSheet' }],
+  tundra:    [{ biome: 'tundra' }, { biome: 'tundra' }],
+  taiga:     [{ biome: 'taiga' }, { biome: 'taiga' }],
+  grassland: [cool('prairie'), cool('prairie'), hot('prairie'), hot('prairie')],
+  plains:    [cool('steppe'), cool('mediterranean'), hot('savanna'), hot('savanna'), hot('savanna')],
+  forest:    [{ biome: 'temperateForest' }, { biome: 'temperateForest' }, { biome: 'temperateRainforest' }],
+  desert:    [cool('coldDesert'), cool('coldDesert'), hot('hotDesert'), hot('hotDesert'), hot('hotDesert')],
+  jungle:    [{ biome: 'jungle' }, { biome: 'monsoonForest' }],
+};
+// A kind's looks for a zone (indices into its list).
+export const zoneLooks = (kind: KindKey, zone: Zone): number[] =>
+  KIND_LOOKS[kind].flatMap((l, i) => (!l.zone || l.zone === zone ? [i] : []));
+// Which of its biome's floras a look is (0 or 1): its place among its kind's looks of the same biome.
+export const lookFlora = (kind: KindKey, look: number): number =>
+  KIND_LOOKS[kind].slice(0, look).filter((l) => l.biome === KIND_LOOKS[kind][look]!.biome).length;
 
 export interface ReliefDef {
   readonly name: string;
@@ -59,7 +109,7 @@ export interface ReliefDef {
 export const RELIEFS = {
   flat:      { name: 'Flat',      bonus: y(0, 0, 0), override: null,       move: 1, defense: 0 },
   hills:     { name: 'Hills',     bonus: y(0, 1, 0), override: null,       move: 2, defense: 0.5 },
-  mountains: { name: 'Mountains', bonus: y(0, 0, 0), override: y(0, 1, 0), move: 3, defense: 1.0 },
+  mountains: { name: 'Mountains', bonus: y(0, 0, 0), override: y(0, 0, 0), move: 3, defense: 1.0 },
 } satisfies Record<string, ReliefDef>;
 export type ReliefKey = keyof typeof RELIEFS;
 
@@ -71,14 +121,18 @@ export interface FeatureDef {
   readonly defense: number;
 }
 
+// Marsh, swamp and mangrove are one thing to the player, a Wetland, in three
+// looks: one line of rules. (A peat bog is its own: drained before it is worked, cities.ts.)
+const WETLAND: FeatureDef = { name: 'Wetland', yields: y(1, 0, 0), onWater: false, move: 3, defense: 0 };
 export const FEATURES = {
-  marsh:      { name: 'Marsh',      yields: y(1, 0, 0), onWater: false, move: 3, defense: -0.15 },
-  swamp:      { name: 'Swamp',      yields: y(1, 1, 0), onWater: false, move: 3, defense: 0.1 },
-  mangrove:   { name: 'Mangroves',  yields: y(1, 1, 0), onWater: false, move: 3, defense: 0.25 },
+  marsh:      WETLAND,
+  swamp:      WETLAND,
+  mangrove:   WETLAND,
   bog:        { name: 'Peat bog',   yields: y(0, 1, 0), onWater: false, move: 3, defense: 0 },
   floodplain: { name: 'Floodplain', yields: y(2, 0, 1), onWater: false, move: 1, defense: 0 },
-  oasis:      { name: 'Oasis',      yields: y(2, 0, 1), onWater: false, move: 1, defense: 0 },
-  volcano:    { name: 'Volcano',    yields: y(0, 2, 0), onWater: false, move: 3, defense: 0.5 },
+  oasis:      { name: 'Oasis',      yields: y(2, 0, 2), onWater: false, move: 1, defense: 0 },
+  // (A volcano is a mountain: no one crosses it and no one works it.)
+  volcano:    { name: 'Volcano',    yields: y(0, 0, 0), onWater: false, move: 3, defense: 0.5 },
   glacier:    { name: 'Glacier',    yields: y(0, 0, 0), onWater: false, move: 4, defense: 0.5 },
   reef:       { name: 'Coral reef', yields: y(1, 1, 1), onWater: true,  move: 1, defense: 0 },
   kelp:       { name: 'Kelp forest', yields: y(1, 1, 0), onWater: true, move: 1, defense: 0 },
@@ -117,7 +171,7 @@ export function terrainMoveCost(t: TileTerrain): number {
 export function terrainFireCost(t: TileTerrain): number {
   if (t.relief === 'mountains' || t.feature === 'volcano') return Infinity;
   const b = BIOMES[t.biome], wooded = !b.water && b.move >= 2 && b.defense > 0;
-  return t.relief === 'hills' || wooded || t.feature === 'mangrove' ? 2 : 1;
+  return t.relief === 'hills' || wooded ? 2 : 1;
 }
 
 export function terrainDefense(t: TileTerrain): number {
@@ -152,6 +206,7 @@ export const FEATURE_RULES: Record<FeatureKey, FeatureRule> = {
   // Peat builds up only where it is cool and wet enough that dead moss never rots.
   bog:        { biomes: ['tundra', 'taiga', 'temperateForest', 'temperateRainforest', 'prairie'], reliefs: ['flat'] },
   floodplain: { biomes: LAND_NO_ICE, reliefs: ['flat'] },
+  // (Palms by a pool: in a desert warm enough for them, never where it snows: mapgen.ts OASIS_MIN_TEMP.)
   oasis:      { biomes: ['hotDesert', 'coldDesert'], reliefs: ['flat'], waterNeighbor: 'forbidden' },
   volcano:    { biomes: ALL_LAND, reliefs: ['mountains'] },
   glacier:    { biomes: ALL_LAND, reliefs: ['mountains'] },

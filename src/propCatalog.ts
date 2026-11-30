@@ -39,7 +39,7 @@ export interface CatalogEntry {
 
 const UP = new THREE.Vector3(0, 1, 0);
 export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const TRUNK = 0x7a5a3c;
+const TRUNK = 0x7a5a3c, JUNGLE_TRUNK = 0x5a4634;
 
 export interface Tf { x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number; s?: number; sx?: number; sy?: number; sz?: number }
 export const tf = (o: Tf) => new THREE.Matrix4().compose(
@@ -318,15 +318,21 @@ export const CATALOG = {
   ] },
 
   // ---------- tropical ----------
-  jungleTree: { name: 'Jungle tree', layer: 'Canopy', leaf: 0x78bc34, water: wade(0.00025), build: (p) => [
-    cyl(0.001, 0.0006, 0.007, 4, TRUNK),
-    ico(0.0058, p.leaf, { y: 0.009, sy: 0.7 }),
-    oct(0.0036, p.leaf, { x: 0.0025, y: 0.0118, z: 0.001, sy: 0.75 }),
+  // (A rainforest's trees: a short thick trunk on buttress roots, most of
+  // it hidden under a crown wider than the tree is tall, of several lobes, so
+  // that crowns close over the floor: no bare pole, no parasol.)
+  jungleTree: { name: 'Jungle tree', layer: 'Canopy', leaf: 0x447a30, water: wade(0.00025), build: (p) => [
+    cyl(0.0016, 0.001, 0.0048, 4, JUNGLE_TRUNK),
+    tet(0.002, JUNGLE_TRUNK, { y: 0.0007, sx: 1.5, sz: 0.45 }),
+    ico(0.0062, p.leaf, { y: 0.0078, sx: 1.25, sz: 1.25, sy: 0.62 }),
+    oct(0.0044, p.leaf, { x: 0.0032, y: 0.0102, z: 0.0012, sy: 0.7 }),
+    oct(0.004, p.leaf, { x: -0.0028, y: 0.0098, z: -0.002, sy: 0.7 }),
   ] },
-  kapok: { name: 'Kapok emergent', layer: 'Canopy', leaf: 0x92c044, build: (p) => [
-    cyl(0.001, 0.0007, 0.0165, 4, 0x9a8a78),
-    tet(0.0022, 0x9a8a78, { y: 0.0008, sx: 1.4, sz: 0.4 }),
-    ico(0.0075, p.leaf, { y: 0.0168, sy: 0.3 }),
+  kapok: { name: 'Kapok emergent', layer: 'Canopy', leaf: 0x5a9a3c, build: (p) => [
+    cyl(0.0017, 0.001, 0.0125, 4, 0x8a7a66),
+    tet(0.0026, 0x8a7a66, { y: 0.001, sx: 1.5, sz: 0.45 }),
+    ico(0.0082, p.leaf, { y: 0.0152, sx: 1.2, sz: 1.2, sy: 0.55 }),
+    oct(0.0048, p.leaf, { x: 0.003, y: 0.0185, z: 0.001, sy: 0.7 }),
   ] },
   palm: { name: 'Palm', layer: 'Canopy', leaf: 0x5ea63c, build: (p) => [
     cyl(0.0007, 0.00045, 0.011, 4, 0x7a6040),

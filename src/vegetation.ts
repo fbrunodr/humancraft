@@ -27,7 +27,7 @@ import { isWaterKey, isWorldOcean } from './mapRules.ts';
 import { makePerlin, mulberry32, type Noise3, type Rng } from './rng.ts';
 import { CATALOG, CATALOG_KINDS, catalogEntry, type CatalogKind } from './propCatalog.ts';
 import {
-  BANK_CLIMATE, COASTS, FOREST_FRINGE, HILL_ROCKS, LAKE_SHORES, MOUNTAIN_SLOPES, RIVER_BANKS, WARM_COASTS,
+  BANK_CLIMATE, COASTS, FOREST_FRINGE, HILL_ROCKS, LAKE_SHORES, MOUNTAIN_SLOPES, RIVER_BANKS, WARM_COAST_TEMP,
   type Entry, type Tint,
 } from './floraData.ts';
 import { biomeVariant, featureVariant, type Flora } from './flora.ts';
@@ -93,6 +93,7 @@ export class Vegetation {
   private readonly plain: Mix[];      // per tile: the mix away from modifiers (mountains: the foot)
   private readonly slopes: (Mix | null)[]; // mountains: above the tree line
   private readonly forest: Uint8Array;
+  private readonly closed: Uint8Array; // 1 under a closed canopy (floraData.ts closed)
   private readonly nearSea: Uint8Array;
   private readonly nearLake: Uint8Array;
   private readonly treeTop: Float32Array;
@@ -106,7 +107,7 @@ export class Vegetation {
     const N = globe.tiles.length;
     this.noise = makePerlin(mulberry32(seed ^ 0x6e0e5));
     this.plain = []; this.slopes = [];
-    this.forest = new Uint8Array(N); this.nearSea = new Uint8Array(N); this.nearLake = new Uint8Array(N);
+    this.forest = new Uint8Array(N); this.closed = new Uint8Array(N); this.nearSea = new Uint8Array(N); this.nearLake = new Uint8Array(N);
     this.treeTop = new Float32Array(N); this.hillSpan = new Float32Array(N);
     for (let t = 0; t < N; t++) {
       const bv = biomeVariant(map, flora, t), fv = featureVariant(map, flora, t);
@@ -131,6 +132,7 @@ export class Vegetation {
       }
       mix = wooded(mix);
       this.plain.push(mix);
+      this.closed[t] = !fv && bv.closed ? 1 : 0;
       this.forest[t] = !mountain && mix.density >= 80 && canopyShare(mix.entries) >= 0.35 ? 1 : 0;
       const nbs = [t, ...globe.tiles[t].neighbors];
       this.nearSea[t] = nbs.some((n) => isWorldOcean(map.biome[n])) ? 1 : 0;
@@ -194,7 +196,8 @@ export class Vegetation {
       entries = RIVER_BANKS[BANK_CLIMATE[biome]];
     } else if (land && feature === null && !mountain && e.coast > 0 && e.coast < SHORE_BAND
       && shoreRoll < 0.6 * (1 - e.coast / SHORE_BAND) && (this.nearSea[u] || this.nearLake[u])) {
-      const warm = WARM_COASTS.has(biome) ? 'warm' : 'cool';
+      // (By the climate, not the biome: a desert's look is its continent's, hot or not.)
+      const warm = map.temperature[u] >= WARM_COAST_TEMP ? 'warm' : 'cool';
       if (this.nearSea[u] && biome !== 'tundra' && biome !== 'iceSheet') { entries = COASTS[warm]; leanBy = 'sea'; }
       else if (this.nearLake[u]) entries = LAKE_SHORES[warm];
     } else if (this.forest[u] && u === e.t && e.r > FRINGE_BAND) {
@@ -208,9 +211,12 @@ export class Vegetation {
     const f = 1 / (GROVE_SCALE * this.r0);
     const d = e.dir;
     let total = 0;
+    // (Under a closed canopy only the trees take turns: what grows beneath them never gathers into a clearing.)
+    const closed = this.closed[u] === 1;
     const w = entries.map(([k, s]) => {
       const j = this.kindIndex.get(k)! * 7.31;
-      const x = s * Math.exp(2.5 * this.noise.noise(d.x * f + j, d.y * f - j * 0.6, d.z * f + j * 1.7));
+      const n = this.noise.noise(d.x * f + j, d.y * f - j * 0.6, d.z * f + j * 1.7);
+      const x = s * Math.exp(2.5 * (closed && CATALOG[k].layer !== 'Canopy' ? Math.min(0, n) : n));
       total += x;
       return x;
     });

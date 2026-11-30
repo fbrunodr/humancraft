@@ -17,8 +17,8 @@ export interface PlacedResource extends ResourceSpot {
   readonly wander: number;     // a walker's (or fish's) circle round where it stands, on its land (or in its water): tile steps (rural/models.ts wanderIn)
 }
 
-// How many points round a walker's loop are checked.
-const WALK_CHECKS = 6;
+// How many points round a walker's loop are checked (as many as its test's: a painted border's bend slips between fewer).
+const WALK_CHECKS = 16;
 
 export function placeResource(g: Game, t: number, r: ResourceKey, look: ResourceLook, rand: () => number, sampleDir: DirSampler): PlacedResource[] {
   const tile = g.tiles[t]!, { e1, k } = tileFrame(g, t);

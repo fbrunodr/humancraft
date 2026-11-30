@@ -1,4 +1,3 @@
-import { floraLabel } from './flora.ts';
 import { unitDef, buildDef, isUnitKey, isWonder, BUILDINGS, WONDERS, type BuildKey } from './rules.ts';
 import { terrainName } from './terrain.ts';
 import { HUMAN, BUILDABLE, PILLAGE_GOLD, UNITS_PER_SOURCE, VICTORIES, FORT_TURNS, FORT_DEFENSE, type Game, type City, type Unit } from './game.ts';
@@ -605,8 +604,7 @@ export class UI {
     const y = g.tileYield(t);
     const name = terrainName(g.terrainAt(t));
     const owner = g.ownerOf(t);
-    const variant = floraLabel(g.map, g.flora, t);
-    const lines = [`<div class="tname"><span>${name}${variant ? ` <small>${esc(variant)}</small>` : ''}</span><span>${yieldStr(y.food, y.prod, y.gold)}</span></div>`];
+    const lines = [`<div class="tname"><span>${name}</span><span>${yieldStr(y.food, y.prod, y.gold)}</span></div>`];
     const tc = g.cityById.get(g.tileCity[t]);
     if (tc) {
       const u = g.use[t];

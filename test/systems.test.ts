@@ -326,7 +326,8 @@ describe('S7: luxuries and trade', () => {
     expect(g.hasResource(1, 'silk')).toBe(false);
     g = twoCivs('silk', 'wine');
     g.propose(deal(items('silk'), items('wine')));
-    g.resources[g.resources.indexOf('silk')] = null;
+    // (One of its own two: silk may lie wild elsewhere on the map.)
+    g.resources[g.resources.findIndex((r, t) => r === 'silk' && g.tileCity[t] >= 0)] = null;
     g.endTurn(); g.over = null;
     expect(g.deals.length).toBe(0);
     expect(g.events.some((e) => e.kind === 'tradeEnded')).toBe(true);
