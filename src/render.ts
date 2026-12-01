@@ -1551,8 +1551,8 @@ export class GlobeRenderer {
   // improvement's look (the farm, the pasture, the mine: cityProps.ts).
   private resourceProps(t: number): PlacedProp[] {
     const g = this.game, r = g.resourceFor(t, HUMAN);
-    // (A wonder standing there works it: none of its models shown.)
-    if (!r || g.use[t] === USE.center || g.wondersAt(t).length) return [];
+    // (The town standing there, or a wonder, works it: none of its models shown.)
+    if (!r || isTown(g.use[t]) || g.wondersAt(t).length) return [];
     const worked = g.ownerOf(t) >= 0 && g.builtAt(t) === RESOURCE_IMPROVEMENT[r] && !g.pillaged[t];
     const key = `${r}|${worked}`;
     const hit = this.resourceCache.get(t);
