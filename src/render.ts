@@ -2108,7 +2108,10 @@ export class GlobeRenderer {
       }
     }
     // Streets and squares inside towns (cityProps.ts lays them out).
-    for (const st of this.cityProps.streets()) this.drape(st.points, st.halfWidth, st.paved ? PAVED_RGB : DIRT_RGB, batches, at, lift, bridges, st.paved);
+    for (const st of this.cityProps.streets()) {
+      if (st.asphalt) this.drape(st.points, st.halfWidth, ASPHALT_RGB, batches, at, lift, bridges, true, ROAD_KIND.asphalt);
+      else this.drape(st.points, st.halfWidth, st.paved ? PAVED_RGB : DIRT_RGB, batches, at, lift, bridges, st.paved);
+    }
     for (const pv of this.cityProps.pavings()) {
       const n0 = batches.top.pos.length;
       this.pave(pv.points, pv.rgb ?? (pv.paved ? PAVED_RGB : DIRT_RGB), at, lift + (ROAD_LAYER + (pv.layer ?? 0) * PAINT_LAYER) * this.scale, batches.top.pos, batches.top.col, pv.exact);

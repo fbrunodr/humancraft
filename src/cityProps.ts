@@ -38,7 +38,7 @@ import { len as len2, sub as sub2, type Pt as Pt2 } from './town/geometry.ts';
 import { mulberry32, type Rng } from './rng.ts';
 import { dressCity, type DressEra } from './cityDress.ts';
 import { wearSalt, wornNear } from './rural/wear.ts';
-import { paintCity, CITY_CELL, GAP, UNIT } from './cityPainter.ts';
+import { paintCity, CITY_CELL } from './cityPainter.ts';
 
 // The ground at a spot of a tile (render.ts samples the terrain).
 export interface CitySpot {
@@ -68,6 +68,7 @@ export interface Street {
   points: THREE.Vector3[]; // unit directions along it
   halfWidth: number[];     // radians, per point (a street may widen where it crosses an edge)
   paved: boolean;
+  asphalt?: boolean;       // laid as a modern town's streets are
 }
 // A square, drawn by render.ts as paving on the ground (or a worked rural
 // area, in its ground colour).
@@ -593,8 +594,10 @@ export class CityProps {
     // (The tile each stands on: the one painted under it, or its stage's.)
     const tileUnder = (s: CitySpot, stage: number) => (s.owner !== undefined && placeOf.has(s.owner) ? s.owner : town[stage]!);
     // (The painter keeps them apart and off the water: each stands where painted.)
+    const standsOn: number[] = [];
     dressed.buildings.forEach((b, n) => {
       const s = this.sampleDir(toDir(b.at)), rand = mulberry32(mix(city.id, n + 1));
+      standsOn[n] = tileUnder(s, b.stage);
       if (wet(s)) return;
       const lot = this.standLot(b.model, s.dir, facing(s.dir, ahead(b.at, b.yaw)) + Math.PI / 2, b.hw, b.hd, unit * b.scale, rand, city.owner, [b.sx, b.sz]);
       put(tileUnder(s, b.stage), ...lot);
@@ -647,14 +650,39 @@ export class CityProps {
     }
     // Where the town starts again across a river, a road or its walls: a
     // street between the two (a bridge where it crosses water: render.ts
-    // drape; a gate where it crosses the walls), as wide as the town's own.
-    for (const [a, b] of P.links) {
+    // drape; a gate where it crosses the walls), as wide as a road between cities.
+    // (Drawn only where it crosses water, as its bridge; through the walls, the gate alone says it.)
+    const crossing = (a: Pt2, b: Pt2): { pts: Pt2[]; wet: boolean } | null => {
       const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (2 * STEP)));
       const pts = Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })).filter((p) => !inBuilding(p));
-      if (pts.length < 2) continue;
-      // (Drawn only where it crosses water, as its bridge; through the walls, the gate alone says it.)
-      if (pts.some((p) => wet(this.sampleDir(toDir(p))))) streets.push({ points: pts.map(toDir), halfWidth: pts.map(() => 0.5 * GAP * UNIT * unit), paved: era > 0 });
-      ways.push([pts[0]!, pts[pts.length - 1]!]);
+      if (pts.length < 2) return null;
+      const over = pts.some((p) => wet(this.sampleDir(toDir(p))));
+      if (over) streets.push({ points: pts.map(toDir), halfWidth: pts.map(() => ROAD_HALF_WIDTH * D), paved: era > 0, asphalt: dressEraOf(era) === 4 });
+      return { pts, wet: over };
+    };
+    const pairKey = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`), crossed = new Set<string>();
+    const under = (p: Pt2) => tileUnder(this.sampleDir(toDir(p)), 0);
+    for (const [a, b] of P.links) {
+      const c = crossing(a, b);
+      if (!c) continue;
+      ways.push([c.pts[0]!, c.pts[c.pts.length - 1]!]);
+      if (c.wet) crossed.add(pairKey(under(a), under(b)));
+    }
+    // And between every two of its tiles side by side with water between
+    // them: a crossing where their buildings stand nearest each other.
+    for (let i = 0; i < town.length; i++) for (let j = i + 1; j < town.length; j++) {
+      const ta = town[i]!, tb = town[j]!;
+      if (!g.tiles[ta]!.neighbors.includes(tb) || crossed.has(pairKey(ta, tb))) continue;
+      let best: [Pt2, Pt2] | null = null, bd = 0.6;
+      P.buildings.forEach((A, x) => {
+        if (standsOn[x] !== ta) return;
+        P.buildings.forEach((B, y) => {
+          if (standsOn[y] !== tb) return;
+          const d = Math.hypot(A.at.x - B.at.x, A.at.y - B.at.y);
+          if (d < bd) { bd = d; best = [A.at, B.at]; }
+        });
+      });
+      if (best) crossing(best[0], best[1]);
     }
 
     // Walls: a segment between each pair of the ring's points, a tower at
