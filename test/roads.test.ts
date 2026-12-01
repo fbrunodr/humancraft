@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/game.ts';
-import { USE } from '../src/cities.ts';
+import { USE, isTown } from '../src/cities.ts';
 import { linkCities, planRoads, roadLines, roadPiece } from '../src/roads.ts';
 import { stressWorld } from '../src/sandbox.ts';
 
@@ -80,8 +80,9 @@ describe('RD3: the roads as drawn', () => {
   });
   it('every road tile is drawn, and every city a road reaches is entered', () => {
     const near = (t: number) => lines.some((l) => l.points.some((p) => p.angleTo(g.tiles[t]!.center) < 0.5 * g.globe.avgEdgeAngle));
-    for (let t = 0; t < g.N; t++) if (g.road[t]) expect(near(t), `tile ${t}`).toBe(true);
+    // (But a town's own tiles: its streets are its road there, and the lines end at its sides.)
+    for (let t = 0; t < g.N; t++) if (g.road[t] && !isTown(g.use[t])) expect(near(t), `tile ${t}`).toBe(true);
     const entered = new Set(lines.flatMap((l) => l.ends.filter((e): e is number => e !== null)));
-    for (const c of g.cities) if (g.tiles[c.tile]!.neighbors.some((n) => g.road[n])) expect(entered.has(c.tile), c.name).toBe(true);
+    for (const c of g.cities) if (g.tiles[c.tile]!.neighbors.some((n) => g.road[n] && !isTown(g.use[n]))) expect(entered.has(c.tile), c.name).toBe(true);
   });
 });

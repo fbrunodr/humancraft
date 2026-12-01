@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ARCH_CIVS, type ArchCiv } from './architecture.ts';
 import { SITE_MODELS, type SiteModel } from './wonderModels.ts';
-import { wonderBeside } from './cities.ts';
+import { BOROUGH_AT, POP_MAX, boroughsFor, wonderBeside } from './cities.ts';
 import { corner, rhoOf, toFan, type Pt } from './town/geometry.ts';
 import { Game } from './game.ts';
 import { tileLook } from './look.ts';
@@ -96,21 +96,27 @@ const levelAt = (t: number, p: Pt, base: number) => {
 
 // ---------- one sample ----------
 
-interface Sample { civ: ArchCiv; era: DressEra; pop: number; wonders: SiteModel[]; walled: boolean; tile: number; seed: number }
+// (`wonders`: one to a tile of its town, the center's first; `tiles`: how many tiles the town has.)
+interface Sample { civ: ArchCiv; era: DressEra; pop: number; wonders: SiteModel[]; tiles: number; walled: boolean; tile: number; seed: number }
 const WATER = new THREE.Color(0x4f86a8);
 
 function drawSample(s: Sample, cx: number, cz: number): void {
   const t = s.tile, base = mesh.at(t, 0, 0, 0).ground;
   const to3 = (p: Pt, y: number) => new THREE.Vector3(cx + p.x, y, cz - p.y);
-  const level = (p: Pt) => levelAt(t, p, base);
+  // Its tiles: the center (the world's tile, as the game shapes it) and its
+  // boroughs side by side round it, their ground the center's edge carried
+  // on outward (a sample has one tile of the world under it).
+  const tiles: Pt[] = [{ x: 0, y: 0 }, ...Array.from({ length: s.tiles - 1 }, (_, j) => ({ x: Math.cos((j * Math.PI) / 3), y: Math.sin((j * Math.PI) / 3) }))];
+  const tileAt = (p: Pt): number => { let best = -1, bd = 1; tiles.forEach((c, i) => { const r = rhoOf(6, { x: p.x - c.x, y: p.y - c.y }); if (r <= bd) { bd = r; best = i; } }); return best; };
+  const level = (p: Pt) => { const r = rhoOf(6, p); return levelAt(t, r > 0.98 ? { x: (p.x * 0.98) / r, y: (p.y * 0.98) / r } : p, base); };
   const ground = (p: Pt) => level(p).ground;
   const wet = (p: Pt) => level(p).water !== null;
   const colour = new THREE.Color(looks[t]!.color);
   // The tile: a fan of fine triangles at its ground, its water above.
   const K = 24;
-  for (let j = 0; j < 6; j++) {
+  for (const c0 of tiles) for (let j = 0; j < 6; j++) {
     const A = corner(6, j), B = corner(6, j + 1);
-    const at = (a: number, b: number): Pt => ({ x: (A.x * a + B.x * b) / K, y: (A.y * a + B.y * b) / K });
+    const at = (a: number, b: number): Pt => ({ x: c0.x + (A.x * a + B.x * b) / K, y: c0.y + (A.y * a + B.y * b) / K });
     for (let a = 0; a < K; a++) for (let b = 0; a + b < K; b++) {
       const tris: [Pt, Pt, Pt][] = [[at(a, b), at(a + 1, b), at(a, b + 1)]];
       if (a + b + 1 < K) tris.push([at(a + 1, b), at(a + 1, b + 1), at(a, b + 1)]);
@@ -122,7 +128,9 @@ function drawSample(s: Sample, cx: number, cz: number): void {
     }
   }
   // The city.
-  const city = dressCity({ civ: s.civ, era: s.era, pop: s.pop, wonders: [s.wonders[0] ?? null], walled: s.walled, seed: s.seed, tiles: [{ x: 0, y: 0 }], fill: [Math.min(1, s.pop / 6)], land: (p) => (!wet(p) && rhoOf(6, p) <= 1 ? 0 : -1) });
+  const marks = [1, ...BOROUGH_AT, POP_MAX + 1], last = tiles.length - 1;
+  const city = dressCity({ civ: s.civ, era: s.era, pop: s.pop, wonders: tiles.map((_, i) => s.wonders[i] ?? null), walled: s.walled, seed: s.seed, tiles,
+    fill: tiles.map((_, i) => (i < last ? 1 : Math.min(1, (s.pop - marks[i]! + 1) / (marks[i + 1]! - marks[i]!)))), land: (p) => (wet(p) ? -1 : tileAt(p)) });
   const corners = (at: Pt, yaw: number, hw: number, hd: number): Pt[] => {
     const f = { x: Math.cos(yaw), y: Math.sin(yaw) }, side = { x: -f.y, y: f.x };
     return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ({ x: at.x + side.x * a! * hw + f.x * b! * hd, y: at.y + side.y * a! * hw + f.y * b! * hd }));
@@ -156,9 +164,9 @@ function drawSample(s: Sample, cx: number, cz: number): void {
     });
   }
   // Its label.
-  const lines = [`${s.civ} · ${DRESS_ERA_NAME[s.era]} · size ${s.pop}`, `tile ${t} · ${groundOf(t)}${s.walled ? ' · walled' : ''} · ${s.wonders.length ? `${s.wonders.length} wonder${s.wonders.length > 1 ? 's' : ''}` : 'no wonders'}`];
+  const lines = [`${s.civ} · ${DRESS_ERA_NAME[s.era]} · size ${s.pop} · ${s.tiles} tile${s.tiles > 1 ? 's' : ''}`, `tile ${t} · ${groundOf(t)}${s.walled ? ' · walled' : ''} · ${s.wonders.length ? `${s.wonders.length} wonder${s.wonders.length > 1 ? 's' : ''}` : 'no wonders'}`];
   const o = new WorldLabel(lines.map((text, i) => ({ text, bold: i === 0 })), 0.05);
-  o.position.set(cx, 0.03, cz + 0.58);
+  o.position.set(cx, 0.03, cz + 1.62);
   world.add(o);
 }
 
@@ -168,7 +176,8 @@ type Any<T> = T | 'any';
 const filters: { civ: Any<ArchCiv>; era: Any<DressEra>; ground: Any<Ground>; walls: Any<'yes' | 'no'> } = { civ: 'any', era: 'any', ground: 'any', walls: 'any' };
 let sheet = 1;
 // (A column for each count of wonders: none, then one more each column.)
-const COLS = 8, ROWS = 32, GAP = 1.25;
+// (Few to a sheet: a town of seven tiles is three across, and takes a moment to paint.)
+const COLS = 8, ROWS = 5, GAP = 3.5;
 const pick = <T>(r: Rng, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
 // The tiles a sheet takes, in order (the next sheet the next ones, round again).
 let pool: number[] = [];
@@ -179,12 +188,14 @@ const fillPool = () => {
 function sample(i: number): Sample {
   const r = mulberry32(sheet * 100003 + i * 7919);
   const era = filters.era === 'any' ? pick(r, [0, 1, 2, 3, 4] as const) : filters.era;
-  const nw = Math.min(MAX_WONDERS, i % COLS);
+  const nw = Math.min(MAX_WONDERS, i % COLS), pop = 1 + Math.floor(r() * POP_MAX);
   // (Wonders standing beside their city, on the sea or flat land, are not in it.)
   const kinds = SITE_MODELS.filter((m) => m !== 'scaffold' && !wonderBeside(m)), start = Math.floor(r() * kinds.length);
   return {
     civ: filters.civ === 'any' ? pick(r, ARCH_CIVS) : filters.civ,
-    era, pop: 1 + Math.floor(r() * 24),
+    era, pop,
+    // (As many tiles as its size has earned, and one at least for each of its wonders.)
+    tiles: Math.min(7, Math.max(1 + boroughsFor(pop), nw)),
     // (Each wonder once, as in the game; past the wonders there are, repeats.)
     wonders: Array.from({ length: nw }, (_, k) => (k === nw - 1 && r() < 0.2 ? 'scaffold' : kinds[(start + k) % kinds.length]!)),
     walled: filters.walls === 'any' ? r() < 0.35 : filters.walls === 'yes',

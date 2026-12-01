@@ -29,7 +29,7 @@
 // the grid its own way, so towns differ.
 
 import { mulberry32 } from './rng.ts';
-import { pointInPoly, type Pt } from './town/geometry.ts';
+import { pointInPoly, rhoOf, type Pt } from './town/geometry.ts';
 import { MAX_CITY_WONDERS } from './cities.ts';
 
 // A cell as the city is drawn (lot models' 0.0225 tile steps, drawn larger
@@ -117,6 +117,8 @@ const BREAK = 6;
 // The fewest buildings a stage with any land shows.
 const FEWEST = 3;
 const NEVER = 255;
+// How far out the center's own buildings stand (share of its inradius).
+const RIM = 0.92;
 // The largest piece of paving (units a side).
 const PAVE = 12;
 
@@ -166,7 +168,8 @@ export function paintCity(inp: PaintInput): Painting {
       const a = i + di, b = j + dj;
       s = Math.max(s, a >= 0 && b >= 0 && a < N && b < N ? raw[b * N + a]! : NEVER);
     }
-    since[j * N + i] = s;
+    // (Its center keeps within its own hexagon too, short of the rim: its walls stand round it on its own land.)
+    since[j * N + i] = s === 0 && rhoOf(6, toTile(i - H + 0.5, j - H + 0.5)) > RIM ? (stages > 1 ? 1 : NEVER) : s;
   }
   // Sums over the grid, to ask whether a rectangle is all allowed at once.
   const sums = (ok: (q: number) => boolean) => {

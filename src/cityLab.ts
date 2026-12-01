@@ -203,7 +203,7 @@ function renderTile(): void {
     const u = game.use[t];
     const k = game.builtAt(t);
     const ws = game.wondersAt(t);
-    const what = u === USE.center ? esc(c.name) : `${k ? `${IMPROVEMENTS[k].name}${game.pillaged[t] ? ' (burnt)' : ''}` : 'Wild'}${u === USE.rural ? ' (worked)' : ''} of ${esc(c.name)}`;
+    const what = u === USE.center ? esc(c.name) : u === USE.urban ? `Borough of ${esc(c.name)}${game.pillaged[t] ? ' (burnt)' : ''}` : ws.length ? `Wonder's grounds of ${esc(c.name)}` : `${k ? `${IMPROVEMENTS[k].name}${game.pillaged[t] ? ' (burnt)' : ''}` : 'Wild'}${u === USE.rural ? ' (worked)' : ''} of ${esc(c.name)}`;
     lines.push(`${what} ${u !== USE.wild || ws.length ? `<small>${yieldsStr(game.tileOutput(t))}</small>` : ''}`);
     if (ws.length) lines.push(ws.map((w) => `★ ${WONDERS[w].name}`).join(', '));
     if (u === USE.center) {

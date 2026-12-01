@@ -6,7 +6,7 @@
 import { TECH_KEYS, techDef } from './techs.ts';
 import { POLITICS_KEYS, politicsDef } from './politics.ts';
 import type { Game, City } from './game.ts';
-import { USE, WONDERS, WONDER_KEYS, BUILDING_KEYS, type BuildingKey, type WonderKey, type FocusKey, type EraIndex } from './cities.ts';
+import { USE, POP_MAX, WONDERS, WONDER_KEYS, BUILDING_KEYS, type BuildingKey, type WonderKey, type FocusKey, type EraIndex } from './cities.ts';
 import { domainOf, isUnitKey, unitDef, type UnitKey } from './rules.ts';
 
 export function foundCity(g: Game, tile: number, owner: number): City | null {
@@ -16,21 +16,20 @@ export function foundCity(g: Game, tile: number, owner: number): City | null {
   return c;
 }
 
-// Adds n citizens, placed by the governor (by the city's focus). Out of
-// room, it buys the governor's tile of the ring beyond (the lab pays).
+// Adds n citizens, placed by the governor (by the city's focus), its
+// boroughs founded as its size earns them. Out of land in reach, it buys
+// the governor's tile of the ring beyond (the lab pays); with no work left
+// it grows all the same, its new citizens without work (as in the game).
 export function grow(g: Game, c: City, n: number): number {
   let added = 0;
-  for (let i = 0; i < n; i++) {
-    while (!g.growthOptions(c).length) {
+  for (let i = 0; i < n && c.pop < POP_MAX; i++) {
+    if (!g.growthOptions(c).length) {
       const t = g.governorTileToBuy(c);
-      if (t === null) return added; // nowhere to go
-      g.players[c.owner]!.gold += g.tilePrice(c);
-      g.buyTile(c, t);
+      if (t !== null) { g.players[c.owner]!.gold += g.tilePrice(c); g.buyTile(c, t); }
     }
     c.pop++; c.idle++;
     g.autoBorough(c);
     g.autoPlace(c);
-    if (c.idle > 0) { c.idle--; c.pop--; break; }
     added++;
   }
   improveWorked(g, c);
@@ -138,10 +137,14 @@ export function buildPresets(g: Game, presets: readonly Preset[] = PRESETS): Bui
     const owner = pool[turn[p.era]++ % pool.length] ?? 0;
     setEra(g, owner, p.era);
     let best = -1, bestScore = -Infinity;
-    for (const t of order) {
-      if (!p.site(g, t) || !g.canFoundCity(t, owner) || used.some((u) => g.approxDist(u, t) < 8)) continue;
-      const s = g.siteScore(t);
-      if (s > bestScore) { best = t; bestScore = s; }
+    // (Far from the others; nearer them where a world has no such site far off.)
+    for (const apart of [8, 5, 3]) {
+      for (const t of order) {
+        if (!p.site(g, t) || !g.canFoundCity(t, owner) || used.some((u) => g.approxDist(u, t) < apart)) continue;
+        const s = g.siteScore(t);
+        if (s > bestScore) { best = t; bestScore = s; }
+      }
+      if (best >= 0) break;
     }
     if (best < 0) continue;
     const c = foundCity(g, best, owner);

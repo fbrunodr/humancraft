@@ -617,7 +617,7 @@ export class UI {
       // (Improved or not, worked or not, and what a worker would build there.)
       const land = b ? `${IMPROVEMENTS[b].name}${g.pillaged[t] ? ' (pillaged)' : ''}`
         : `Unimproved${k ? ` <small>(${IMPROVEMENTS[k].name.toLowerCase()}${g.underway[t] >= 0 ? `: being built, ${g.improveTurns(t)} turns left` : ' if improved'})</small>` : ''}`;
-      const what = u === USE.center ? esc(tc.name) : u === USE.urban ? `Borough of ${esc(tc.name)}${g.pillaged[t] ? ' (burnt)' : ''}` : `${land}${u === USE.rural ? ' · worked' : ''} of ${esc(tc.name)}`;
+      const what = u === USE.center ? esc(tc.name) : u === USE.urban ? `Borough of ${esc(tc.name)}${g.pillaged[t] ? ' (burnt)' : ''}` : g.wondersAt(t).length ? `Wonder's grounds of ${esc(tc.name)}` : `${land}${u === USE.rural ? ' · worked' : ''} of ${esc(tc.name)}`;
       lines.push(`${what}${u === USE.wild && !g.wondersAt(t).length ? '' : ` ${outStr(o)}`}`);
     }
     const res = g.resourceFor(t, HUMAN);

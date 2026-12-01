@@ -213,7 +213,8 @@ describe('L6: no building stands on a street or a road', () => {
     if (!b) { const geo = modelGeometry(kind); geo.computeBoundingBox(); b = geo.boundingBox!; box.set(kind, b); }
     return b;
   };
-  const FURNITURE = new Set<string>(['foundation']);
+  // (A wall's gate stands across the road it lets through: that is what it is for.)
+  const FURNITURE = new Set<string>(['foundation', 'wallGate']);
   for (let t = 0; t < g.N; t++) cp.place(t);
   const streets = [
     ...cp.streets().map((s) => ({ pts: s.points, hw: s.halfWidth })),

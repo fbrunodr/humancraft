@@ -730,12 +730,12 @@ export class CityProps {
         if (!standsAt('wallSegment', mid)) return;
         // Stretched to the gap between its ends (model length 0.01 at prop scale).
         const len = Math.max(0.3, Math.min(4, s.dir.angleTo(nx.dir) / (0.01 * HOUSE_SCALE * this.scale * PROP_SCALE)));
-        put(city.tile, ...settle((k) => this.stand('wallSegment', mid.dir, facing(mid.dir, nx.dir), HOUSE_SCALE * k, buildingEntry('wallSegment').leaf, rand, city.owner, len), false, false));
+        put(tileUnder(mid, 0), ...settle((k) => this.stand('wallSegment', mid.dir, facing(mid.dir, nx.dir), HOUSE_SCALE * k, buildingEntry('wallSegment').leaf, rand, city.owner, len), false, false));
       };
       ring.forEach((p, n) => {
         const s = this.sampleDir(toDir(p));
         if (n % 2 === 0 && n < ring.length - 1 && standsAt('wallTower', s) && !nearGate(p, gateHalf + towerR)) {
-          put(city.tile, ...settle((k) => this.stand('wallTower', s.dir, 0, HOUSE_SCALE * k, buildingEntry('wallTower').leaf, rand, city.owner), false, false));
+          put(tileUnder(s, 0), ...settle((k) => this.stand('wallTower', s.dir, 0, HOUSE_SCALE * k, buildingEntry('wallTower').leaf, rand, city.owner), false, false));
         }
         const q = ring[n + 1];
         if (!q) return;
@@ -754,7 +754,7 @@ export class CityProps {
       });
       for (const x of gates) {
         const at = this.sampleDir(toDir(x.at));
-        put(city.tile, ...this.stand('wallGate', at.dir, facing(at.dir, toDir(x.b)), gateSize, buildingEntry('wallGate').leaf, rand, city.owner, gateWide));
+        put(tileUnder(at, 0), ...this.stand('wallGate', at.dir, facing(at.dir, toDir(x.b)), gateSize, buildingEntry('wallGate').leaf, rand, city.owner, gateWide));
       }
     }
 
