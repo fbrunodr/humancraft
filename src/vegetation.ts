@@ -61,9 +61,10 @@ interface Mix { density: number; entries: Entry[] }
 
 export const FEATURE_SHARE = 0.8;
 const HILL_DENSITY = 0.8;
-// How many times the catalog's canopy trees a mix carries (the rest of it as it is): forests stand close, crown to crown.
-export const TREE_DENSITY = 1.5;
-const wooded = (m: Mix): Mix => {
+// How many times its listed canopy trees a mix carries (the rest of it as it is): a look's own (floraData.ts
+// `trees`, each set by eye: forests stand close, crown to crown, open country stays open), or this.
+export const TREE_DENSITY = 1;
+const wooded = (m: Mix, TREE_DENSITY: number): Mix => {
   const all = m.entries.reduce((a, e) => a + e[1], 0), trees = m.entries.reduce((a, e) => a + (CATALOG[e[0]].layer === 'Canopy' ? e[1] : 0), 0);
   if (all <= 0 || trees <= 0) return m;
   return { density: m.density * (1 + (TREE_DENSITY - 1) * trees / all), entries: m.entries.map(([k, sh, l, z]) => [k, CATALOG[k].layer === 'Canopy' ? sh * TREE_DENSITY : sh, l, z] as const) };
@@ -130,7 +131,7 @@ export class Vegetation {
         };
         this.hillSpan[t] = Math.max(1e-4, looks[t].height - base[t]);
       }
-      mix = wooded(mix);
+      mix = wooded(mix, (fv ?? bv).trees ?? TREE_DENSITY);
       this.plain.push(mix);
       this.closed[t] = !fv && bv.closed ? 1 : 0;
       this.forest[t] = !mountain && mix.density >= 80 && canopyShare(mix.entries) >= 0.35 ? 1 : 0;

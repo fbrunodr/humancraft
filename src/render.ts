@@ -96,7 +96,9 @@ const BEACH_SHY: ReadonlySet<CatalogKind> = new Set(['reeds', 'cattail', 'papyru
 // How many clumps of turf a tile of grass carries (placeTurf).
 const TURF = 300;
 // How much larger than the catalog's models the canopy's trees are drawn.
-const TREE_SCALE = 1;
+const TREE_SCALE = 1.5;
+// (But a tree whose model is already wide: a willow's skirt of fronds, half again an oak's crown across.)
+const TREE_KIND_SCALE: Partial<Record<CatalogKind, number>> = { willow: 0.65 };
 const HIDE_ABOVE = { Canopy: Infinity, Accent: Infinity, Understory: 1.6, Ground: 0.8 } as const;
 const PROP_CHUNKS = 48;
 // Trees are drawn with their far models (farGeometry) once under this many
@@ -1402,7 +1404,7 @@ export class GlobeRenderer {
               q.premultiply(new THREE.Quaternion().setFromAxisAngle(d.clone().cross(lean).normalize(), angle));
             }
             // (Trees stand tall over the land, as a maquette's do: TREE_SCALE.)
-            const size = (0.8 + 0.45 * sz) * prop.size * (CATALOG[prop.kind].layer === 'Canopy' ? TREE_SCALE : 1);
+            const size = (0.8 + 0.45 * sz) * prop.size * (CATALOG[prop.kind].layer === 'Canopy' ? TREE_SCALE * (TREE_KIND_SCALE[prop.kind] ?? 1) : 1);
             let stretch = 0.9 + 0.3 * tall;
             // Under water (kelp, coral): the top stays under the surface.
             if (catalogEntry(prop.kind).water?.kind === 'bed') {

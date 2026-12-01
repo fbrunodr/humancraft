@@ -21,6 +21,7 @@ export interface Variant {
   name: string;
   biomes?: readonly BiomeKey[];   // features: only over these biomes
   maxTemp?: number;               // °C (water and features: the first variant that fits is used)
+  trees?: number;                 // how many times its listed canopy trees it carries (vegetation.ts TREE_DENSITY)
   closed?: true;                  // a closed canopy: no grove of ferns or shrubs opens a clearing in it (vegetation.ts)
   density: number;
   mix: readonly Entry[];
@@ -39,7 +40,7 @@ const GOLDEN = 0xd0b060, GREEN_GRASS = 0x8ab04a, SPINIFEX = 0xc8a050;
 const FEATHER = 0xb8c088, LICHEN = 0xc0c8a0, DWARF_WILLOW = 0x7a9a5a, TWISTED = 0x7a8a40;
 const STUNTED = 0.6;
 
-type Extra = Partial<Pick<Variant, 'biomes' | 'maxTemp' | 'closed'>>;
+type Extra = Partial<Pick<Variant, 'biomes' | 'maxTemp' | 'closed' | 'trees'>>;
 const v = (name: string, density: number, mix: readonly Entry[], extra: Extra = {}): Variant =>
   ({ name, density, mix, ...extra });
 const none = (name: string): FloraSet => ({ variants: [v(name, 0, [])] });
@@ -58,8 +59,8 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
     v('Fell field', 45, [['heather', 5], ['grassTuft', 15], ['moss', 45, LICHEN], ['boulder', 30], ['tor', 5]]),
   ] },
   taiga: { variants: [
-    v('Dark spruce', 140, [['spruce', 50], ['fir', 20], ['birch', 4], ['berryBush', 4], ['moss', 12], ['snag', 4], ['fallenLog', 4], ['boulder', 2]]),
-    v('Birch fringe', 120, [['spruce', 25], ['pine', 5], ['birch', 35], ['berryBush', 8], ['shrub', 7], ['grassTuft', 10], ['moss', 2], ['fallenLog', 5], ['boulder', 3]]),
+    v('Dark spruce', 140, [['spruce', 50], ['fir', 20], ['birch', 4], ['berryBush', 4], ['moss', 12], ['snag', 4], ['fallenLog', 4], ['boulder', 2]], { trees: 1 }),
+    v('Birch fringe', 120, [['spruce', 25], ['pine', 5], ['birch', 35], ['berryBush', 8], ['shrub', 7], ['grassTuft', 10], ['moss', 2], ['fallenLog', 5], ['boulder', 3]], { trees: 1.5 }),
   ] },
   coldDesert: { variants: [
     v('Sagebrush', 45, [['juniper', 8], ['sagebrush', 55], ['grassTuft', 22, FEATHER], ['boulder', 15]]),
@@ -70,20 +71,20 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
   ] },
   // (The cool climates' two, then the hot climates' two: terrain.ts KIND_LOOKS.)
   prairie: { variants: [
-    v('Meadow', 115, [['oak', 4], ['beechMaple', 2], ['shrub', 9], ['grassTuft', 50], ['flowers', 31], ['boulder', 4]]),
+    v('Meadow', 115, [['oak', 4], ['beechMaple', 2], ['shrub', 9], ['grassTuft', 50], ['flowers', 31], ['boulder', 4]], { trees: 0.6 }),
     v('Pampas', 105, [['shrub', 5], ['pampasGrass', 30], ['grassTuft', 55], ['flowers', 7], ['boulder', 3]]),
-    v('Tallgrass', 105, [['palm', 6], ['fanPalm', 4], ['shrub', 8], ['tallGrass', 62, GREEN_GRASS], ['flowers', 15], ['boulder', 5]]),
-    v('Wooded grassland', 105, [['jungleTree', 5, MONSOON], ['bamboo', 4], ['shrub', 8], ['tallGrass', 65, GREEN_GRASS], ['flowers', 13], ['boulder', 5]]),
+    v('Tallgrass', 105, [['palm', 6], ['fanPalm', 4], ['shrub', 8], ['tallGrass', 62, GREEN_GRASS], ['flowers', 15], ['boulder', 5]], { trees: 0.6 }),
+    v('Wooded grassland', 105, [['jungleTree', 5, MONSOON], ['bamboo', 4], ['shrub', 8], ['tallGrass', 65, GREEN_GRASS], ['flowers', 13], ['boulder', 5]], { trees: 0.8 }),
   ] },
   temperateForest: { variants: [
-    v('Oak-beech', 140, [['oak', 30], ['beechMaple', 28], ['birch', 5], ['shrub', 10], ['berryBush', 2], ['fernClump', 12], ['flowers', 5], ['fallenLog', 5], ['boulder', 3]]),
-    v('Maple-birch', 140, [['beechMaple', 35, AUTUMN], ['birch', 18], ['pine', 10], ['spruce', 5], ['shrub', 8], ['berryBush', 3], ['fernClump', 10], ['fallenLog', 6], ['boulder', 5]]),
+    v('Oak-beech', 140, [['oak', 30], ['beechMaple', 28], ['birch', 5], ['shrub', 10], ['berryBush', 2], ['fernClump', 12], ['flowers', 5], ['fallenLog', 5], ['boulder', 3]], { trees: 2 }),
+    v('Maple-birch', 140, [['beechMaple', 35, AUTUMN], ['birch', 18], ['pine', 10], ['spruce', 5], ['shrub', 8], ['berryBush', 3], ['fernClump', 10], ['fallenLog', 6], ['boulder', 5]], { trees: 2 }),
   ] },
   temperateRainforest: { variants: [
-    v('Mossy rainforest', 190, [['giantCedar', 10], ['southernBeech', 10], ['beechMaple', 22, MOSS], ['treeFern', 14], ['bamboo', 8], ['fernClump', 20], ['moss', 8], ['fallenLog', 5], ['snag', 1], ['boulder', 2]]),
+    v('Mossy rainforest', 190, [['giantCedar', 10], ['southernBeech', 10], ['beechMaple', 22, MOSS], ['treeFern', 14], ['bamboo', 8], ['fernClump', 20], ['moss', 8], ['fallenLog', 5], ['snag', 1], ['boulder', 2]], { trees: 1.8 }),
   ] },
   mediterranean: { variants: [
-    v('Scrub', 105, [['olive', 20], ['cypress', 8], ['stonePine', 8], ['shrub', 38, LAUREL], ['flowers', 7], ['grassTuft', 8], ['boulder', 9], ['tor', 2]]),
+    v('Scrub', 105, [['olive', 20], ['cypress', 8], ['stonePine', 8], ['shrub', 38, LAUREL], ['flowers', 7], ['grassTuft', 8], ['boulder', 9], ['tor', 2]], { trees: 0.8 }),
   ] },
   hotDesert: { variants: [
     v('Dunes', 7, [['dryBush', 80], ['grassTuft', 20, SPINIFEX]]),
@@ -91,16 +92,16 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
     v('Succulent desert', 25, [['dragonTree', 8], ['euphorbia', 20], ['dryBush', 42], ['boulder', 20], ['tor', 10]]),
   ] },
   savanna: { variants: [
-    v('Savanna', 95, [['acacia', 22], ['baobab', 2], ['shrub', 9], ['tallGrass', 61, GOLDEN], ['termiteMound', 2], ['boulder', 3], ['tor', 1]]),
-    v('Cerrado', 95, [['beechMaple', 12, DRY], ['fanPalm', 8], ['shrub', 30, TWISTED], ['tallGrass', 45, GOLDEN], ['termiteMound', 3], ['boulder', 2]]),
-    v('Outback', 85, [['eucalyptus', 15], ['shrub', 15], ['tallGrass', 61, SPINIFEX], ['termiteMound', 4], ['boulder', 3], ['tor', 2]]),
+    v('Savanna', 95, [['acacia', 22], ['baobab', 2], ['shrub', 9], ['tallGrass', 61, GOLDEN], ['termiteMound', 2], ['boulder', 3], ['tor', 1]], { trees: 0.6 }),
+    v('Cerrado', 95, [['beechMaple', 12, DRY], ['fanPalm', 8], ['shrub', 30, TWISTED], ['tallGrass', 45, GOLDEN], ['termiteMound', 3], ['boulder', 2]], { trees: 0.6 }),
+    v('Outback', 85, [['eucalyptus', 15], ['shrub', 15], ['tallGrass', 61, SPINIFEX], ['termiteMound', 4], ['boulder', 3], ['tor', 2]], { trees: 0.7 }),
   ] },
   monsoonForest: { variants: [
-    v('Monsoon forest', 150, [['jungleTree', 40, MONSOON], ['beechMaple', 5, DRY], ['bamboo', 14], ['palm', 10], ['shrub', 13], ['tallGrass', 12], ['termiteMound', 1], ['fallenLog', 5]]),
+    v('Monsoon forest', 150, [['jungleTree', 40, MONSOON], ['beechMaple', 5, DRY], ['bamboo', 14], ['palm', 10], ['shrub', 13], ['tallGrass', 12], ['termiteMound', 1], ['fallenLog', 5]], { trees: 1.1 }),
   ] },
   jungle: { variants: [
     // (Three tiers: a dark skirt of ferns, shrubs and tree ferns; the canopy; an emergent here and there.)
-    v('Rainforest', 240, [['jungleTree', 54, RAINFOREST, 1.15], ['kapok', 4], ['palm', 8], ['treeFern', 7], ['shrub', 9, LAUREL], ['fernClump', 15], ['fallenLog', 3]], { closed: true }),
+    v('Rainforest', 240, [['jungleTree', 54, RAINFOREST], ['kapok', 4], ['palm', 8], ['treeFern', 7], ['shrub', 9, LAUREL], ['fernClump', 15], ['fallenLog', 3]], { closed: true, trees: 0.65 }),
   ] },
 };
 
@@ -111,8 +112,8 @@ export const FEATURE_FLORA: Record<FeatureKey, FloraSet> = {
     v('Temperate marsh', 105, [['reeds', 40], ['cattail', 25], ['grassTuft', 20], ['lilyPads', 10], ['willow', 5]]),
   ] },
   swamp: { variants: [
-    v('Swamp forest', 130, [['jungleTree', 30, RAINFOREST], ['fanPalm', 20], ['reeds', 15], ['lilyPads', 15], ['fernClump', 15], ['fallenLog', 5]], { biomes: ['jungle'] }),
-    v('Cypress swamp', 120, [['baldCypress', 40], ['reeds', 15], ['lilyPads', 15], ['fernClump', 10], ['stump', 10], ['snag', 5], ['fallenLog', 5]]),
+    v('Swamp forest', 130, [['jungleTree', 30, RAINFOREST], ['fanPalm', 20], ['reeds', 15], ['lilyPads', 15], ['fernClump', 15], ['fallenLog', 5]], { biomes: ['jungle'], trees: 0.8 }),
+    v('Cypress swamp', 120, [['baldCypress', 40], ['reeds', 15], ['lilyPads', 15], ['fernClump', 10], ['stump', 10], ['snag', 5], ['fallenLog', 5]], { trees: 1.2 }),
   ] },
   mangrove: { variants: [v('Mangrove', 120, [['mangrove', 75], ['reeds', 10], ['coconutPalm', 8], ['stump', 7]])] },
   // (A bog shows the land it lies in, as it would be once drained, cities.ts:
@@ -125,11 +126,11 @@ export const FEATURE_FLORA: Record<FeatureKey, FloraSet> = {
   ] },
   floodplain: { variants: [
     v('Gallery floodplain', 70, [['tallGrass', 35, GOLDEN], ['reeds', 25], ['palm', 20], ['shrub', 15], ['poplar', 5]],
-      { biomes: ['hotDesert', 'coldDesert', 'steppe', 'savanna', 'mediterranean'] }),
-    v('Green floodplain', 70, [['tallGrass', 35, GREEN_GRASS], ['willow', 15], ['reeds', 15], ['flowers', 15], ['poplar', 10], ['cattail', 10]]),
+      { biomes: ['hotDesert', 'coldDesert', 'steppe', 'savanna', 'mediterranean'], trees: 0.7 }),
+    v('Green floodplain', 70, [['tallGrass', 35, GREEN_GRASS], ['willow', 15], ['reeds', 15], ['flowers', 15], ['poplar', 10], ['cattail', 10]], { trees: 0.7 }),
   ] },
   oasis: { variants: [
-    v('Date palm oasis', 70, [['palm', 60], ['shrub', 15], ['reeds', 15], ['tallGrass', 10, GREEN_GRASS]]),
+    v('Date palm oasis', 70, [['palm', 60], ['shrub', 15], ['reeds', 15], ['tallGrass', 10, GREEN_GRASS]], { trees: 0.8 }),
   ] },
   // Mountain features: the mix of the slopes between the tree line and the
   // bare upper part (vegetation.ts).
