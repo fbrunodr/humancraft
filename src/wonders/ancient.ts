@@ -1,5 +1,5 @@
-// The Ancient era's wonders (wonderModels.ts), each on its 7 × 7 site, in
-// site units, the front +z. Those standing beside their city (the
+// The Ancient era's wonders (wonderModels.ts), each on its own site (kit.ts
+// SITE_MAX), in site units, the front +z. Those standing beside their city (the
 // Pyramids, Stonehenge, the Great Lighthouse) keep their own proportions;
 // those in it rise over the town (wonderModels.ts MIN_HEIGHT).
 
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { frustum, ring } from '../houseKit.ts';
 import {
   P, archPane, ball, box, bush, cone, cyl, drumC, figure, flat, pane,
-  peristyle, rnd, rod, shade, steppedPyramid, steps, templeRoof, H, islet, type G, type Models,
+  peristyle, rnd, rod, shade, steppedPyramid, steps, islet, type G, type Models,
   PAD_Y,
 } from './kit.ts';
 import type { GroundTree, WonderGrounds } from '../wonderModels.ts';
@@ -269,23 +269,24 @@ export function stonehenge(): G[] {
   const SARSEN = 0xa09a8c, BLUE = 0x7f8a94;
   const stone = (c: number) => shade(c, 0.88 + r() * 0.2);
   // The sarsen circle and its lintels (three lintels fallen, one upright down).
-  const R = 0.046, n = 30;
+  // (To the circle's 33 m across: uprights 4.1 m out of the ground, 2.1 m wide; the trilithons 6 to 7.3 m.)
+  const R = 0.046, n = 30, UP = 0.0135;
   const fallen = new Set([7, 8, 19, 20]);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, ry = -a + Math.PI / 2;
     if (i === 20) { out.push(...box(0.0062, 0.0048, 0.021, stone(SARSEN), { x: Math.cos(a) * (R + 0.012), y: 0, z: Math.sin(a) * (R + 0.012), ry: ry + 0.3 })); continue; }
-    out.push(...frustum(0.0064, 0.005, 0.0056, 0.0044, 0.021, stone(SARSEN), { x: Math.cos(a) * R, z: Math.sin(a) * R, ry }, stone(SARSEN)));
+    out.push(...frustum(0.0064, 0.005, 0.0056, 0.0044, UP, stone(SARSEN), { x: Math.cos(a) * R, z: Math.sin(a) * R, ry }, stone(SARSEN)));
     const b = a + Math.PI / n;
-    if (!fallen.has(i)) out.push(...box(0.0098, 0.0028, 0.0042, stone(SARSEN), { x: Math.cos(b) * R, y: 0.021, z: Math.sin(b) * R, ry: -b + Math.PI / 2 }).map((g) => g.translate(0, (i % 3) * 0.00012, 0)));
+    if (!fallen.has(i)) out.push(...box(0.0098, 0.0028, 0.0042, stone(SARSEN), { x: Math.cos(b) * R, y: UP, z: Math.sin(b) * R, ry: -b + Math.PI / 2 }).map((g) => g.translate(0, (i % 3) * 0.00012, 0)));
   }
   out.push(...box(0.0095, 0.0028, 0.0042, stone(SARSEN), { x: Math.cos(0.9) * (R + 0.008), y: 0, z: Math.sin(0.9) * (R + 0.008), ry: 0.4 }));
   // The bluestone circle.
   for (let i = 0; i < 40; i++) {
     const a = ((i + 0.3 * r()) / 40) * Math.PI * 2;
-    out.push(...frustum(0.003, 0.0024, 0.0024, 0.0018, 0.008 + r() * 0.004, stone(BLUE), { x: Math.cos(a) * 0.037, z: Math.sin(a) * 0.037, ry: -a + r() * 0.4 }));
+    out.push(...frustum(0.003, 0.0024, 0.0024, 0.0018, 0.0055 + r() * 0.003, stone(BLUE), { x: Math.cos(a) * 0.037, z: Math.sin(a) * 0.037, ry: -a + r() * 0.4 }));
   }
   // The trilithons: a horseshoe open to the avenue, the back one tallest.
-  const tri = [[-1.25, 0.024], [-0.62, 0.027], [0, 0.032], [0.62, 0.027], [1.25, 0.024]] as const;
+  const tri = [[-1.25, 0.0165], [-0.62, 0.018], [0, 0.021], [0.62, 0.018], [1.25, 0.0165]] as const;
   for (const [f, h] of tri) {
     const a = -Math.PI / 2 + f * 1.05, x = Math.cos(a) * 0.026, z = Math.sin(a) * 0.024, ry = -a + Math.PI / 2;
     const tx = Math.cos(ry), tz = -Math.sin(ry);
@@ -295,11 +296,11 @@ export function stonehenge(): G[] {
   // The bluestone horseshoe inside, the altar stone at its heart.
   for (let i = 0; i < 15; i++) {
     const a = Math.PI / 2 + Math.PI * (0.2 + (1.6 * i) / 14);
-    out.push(...box(0.0024, 0.009 + (Math.abs(i - 7) < 3 ? 0.003 : 0), 0.002, stone(BLUE), { x: Math.cos(a) * 0.016, z: Math.sin(a) * 0.0145, ry: -a }));
+    out.push(...box(0.0024, 0.0065 + (Math.abs(i - 7) < 3 ? 0.002 : 0), 0.002, stone(BLUE), { x: Math.cos(a) * 0.016, z: Math.sin(a) * 0.0145, ry: -a }));
   }
   out.push(...box(0.012, 0.0016, 0.0035, 0x8a7a6a, { z: -0.004 }));
   // The Heel Stone in the avenue, the Slaughter Stone lying at the entrance, the station stones.
-  out.push(...frustum(0.008, 0.007, 0.005, 0.004, 0.016, stone(SARSEN), { x: 0.004, z: 0.0735, ry: 0.4 }, stone(SARSEN)));
+  out.push(...frustum(0.008, 0.007, 0.005, 0.004, 0.014, stone(SARSEN), { x: 0.004, z: 0.0735, ry: 0.4 }, stone(SARSEN)));
   out.push(...box(0.0056, 0.002, 0.012, stone(SARSEN), { x: 0.002, z: 0.061, ry: 0.2 }));
   for (const [x, z] of [[-0.03, -0.05], [0.032, -0.048], [-0.031, 0.049], [0.03, 0.05]] as const) out.push(...box(0.0035, 0.004, 0.0028, stone(SARSEN), { x, z }));
   return out;
@@ -316,13 +317,15 @@ export function stonehenge(): G[] {
 // Its terraces' tiers (widths, each TIER tall, the stack set back GARDEN_DZ),
 // and the spots along each ledge where its plants stand: a tree (a palm,
 // a cypress, a round-headed tree) or flowering bushes (pick 3).
-const TIERS = [0.146, 0.118, 0.092, 0.068, 0.046], TIER = 0.022, GARDEN_DZ = -0.002;
+const TIERS = [0.16, 0.13, 0.101, 0.074, 0.049], TIER = 0.022, GARDEN_DZ = -0.006;
+// (Square in plan, as it is told: as deep as wide, the stair standing out before it.)
+const GARDEN_D = 1;
 // (Where the water runs down the front: inside every terrace's face it falls over.)
 const CASCADE = 0.022;
 function gardenSpots(i: number): { x: number; z: number; y: number; pick: number; k: number }[] {
-  const w = TIERS[i]!, d = w * 0.94, next = TIERS[i + 1];
+  const w = TIERS[i]!, d = w * GARDEN_D, next = TIERS[i + 1];
   if (next === undefined) return [];
-  const yl = (i + 1) * TIER, mid = (w + next) / 4, midD = (d + next * 0.94) / 4;
+  const yl = (i + 1) * TIER, mid = (w + next) / 4, midD = (d + next * GARDEN_D) / 4;
   const spots: [number, number][] = [];
   const nAlong = Math.max(3, Math.round(w / 0.016));
   for (let k = 0; k < nAlong; k++) {
@@ -347,14 +350,15 @@ export function hangingGardensGrounds(): WonderGrounds {
   trees.push({ x: 0.016, z: GARDEN_DZ + 0.012, y: yt, kind: 'palm', height: 0.022 }, { x: -0.016, z: GARDEN_DZ + 0.01, y: yt, kind: 'palm', height: 0.019 });
   return { trees };
 }
-export function hangingGardens(H: number): G[] {
+export function hangingGardens(): G[] {
   const r = rnd(5), out: G[] = [];
   const BRICK = 0xc49c66, DARK = 0x3d3026, SOIL = 0x6f8a3c, GLAZE = 0x2f5e9e, GOLD = 0xe2b84a;
-  out.push(flat(2 * H, 2 * H, 0xc8b48c, 0, 0, PAD_Y));
-  const tiers = TIERS, th = TIER, dz = GARDEN_DZ;
+  const tiers = TIERS, th = TIER, dz = GARDEN_DZ, half = GARDEN_D / 2;
+  // (Its paving: round the lowest terrace and under the foot of the stair.)
+  { const z0 = dz - tiers[0]! * half - 0.003, z1 = dz + tiers[0]! * half + 0.011 + 0.003; out.push(flat(tiers[0]! + 0.006, z1 - z0, 0xc8b48c, 0, (z0 + z1) / 2, PAD_Y)); }
   const flowers = [0xd77aa0, 0xe8c84a, 0xf0ece0, 0x9a6ac0, 0xe0703a];
   tiers.forEach((w, i) => {
-    const d = w * 0.94, y = i * th;
+    const d = w * GARDEN_D, y = i * th;
     out.push(...box(w, th, d, shade(BRICK, 1 - i * 0.015), { y, z: dz }, SOIL));
     out.push(ring(w, 0.0028, d, shade(BRICK, 1.08), { y: y + th, z: dz }));
     // The arcades on the front and sides (the front's middle left for the stair).
@@ -369,7 +373,7 @@ export function hangingGardens(H: number): G[] {
         out.push(...archPane(aw, ah - aw / 2, DARK, nx * o + tx * t, arcY, dz + nz * o + tz * t, ry));
       }
       // Vines hanging from the edge above, of every length.
-      const m = Math.floor(len / 0.0032);
+      const m = Math.floor(len / 0.0034);
       for (let k = 0; k < m; k++) {
         const t = -len / 2 + (k + 0.5) * (len / m);
         if (face === 0 && (Math.abs(t) < 0.008 || Math.abs(t - CASCADE) < 0.004)) continue;
@@ -393,8 +397,8 @@ export function hangingGardens(H: number): G[] {
     // (Each block runs back into the wall behind, so none shares its face.)
     for (let s = 0; s < n; s++) { const zf = z0 - s * run, zb = z1 - 0.0006; out.push(...box(hw * 2, rise * (s + 1) - 0.00015, zf - zb, shade(BRICK, 1.1), { y, z: (zf + zb) / 2 }, shade(BRICK, s % 2 ? 1.12 : 1.18))); }
   };
-  flight(dz + tiers[0]! * 0.47 + 0.011, dz + tiers[0]! * 0.47, 0, 0.007);
-  for (let i = 0; i < tiers.length - 1; i++) flight(dz + tiers[i]! * 0.47 - 0.0004, dz + tiers[i + 1]! * 0.47, (i + 1) * th, 0.006);
+  flight(dz + tiers[0]! * half + 0.011, dz + tiers[0]! * half, 0, 0.007);
+  for (let i = 0; i < tiers.length - 1; i++) flight(dz + tiers[i]! * half - 0.0004, dz + tiers[i + 1]! * half, (i + 1) * th, 0.006);
   // The pavilion on the top, its parapet stepped, a dome of reeds.
   const yt = tiers.length * th;
   out.push(...box(0.028, 0.012, 0.022, shade(BRICK, 1.08), { y: yt, z: dz - 0.004 }));
@@ -404,14 +408,14 @@ export function hangingGardens(H: number): G[] {
   // The water: lifted (by hidden screws) to a pool on the highest terrace
   // but one, running down the front from it in cascades, terrace by terrace.
   for (let i = 0; i < tiers.length - 1; i++) {
-    const d = tiers[i]! * 0.94, y = i * th;
+    const d = tiers[i]! * GARDEN_D, y = i * th;
     out.push(pane(0.004, th, 0x7fb4cc, CASCADE, y, dz + d / 2 + 0.0009));
     out.push(pane(0.0018, th, 0xd8eef4, CASCADE + 0.0004, y, dz + d / 2 + 0.0011));
     if (i > 0) out.push(flat(0.007, 0.006, WATER, CASCADE, dz + d / 2 + 0.0035, y + 0.0004));
   }
-  { const n = tiers.length - 1, d = tiers[n - 1]! * 0.94; out.push(flat(0.007, 0.006, WATER, CASCADE, dz + d / 2 - 0.0035, n * th + 0.0004)); }
+  { const n = tiers.length - 1, d = tiers[n - 1]! * GARDEN_D; out.push(flat(0.007, 0.006, WATER, CASCADE, dz + d / 2 - 0.0035, n * th + 0.0004)); }
   // At the foot, the band of blue glaze, golden beasts striding along it.
-  const w0 = tiers[0]!, d0 = w0 * 0.94;
+  const w0 = tiers[0]!, d0 = w0 * GARDEN_D;
   for (const [ry, len, o] of [[0, w0, d0 / 2], [Math.PI / 2, d0, w0 / 2], [-Math.PI / 2, d0, w0 / 2], [Math.PI, w0, d0 / 2]] as const) {
     const nx = Math.sin(ry), nz = Math.cos(ry), tx2 = Math.cos(ry), tz2 = -Math.sin(ry);
     out.push(pane(len, 0.0065, GLAZE, nx * (o + 0.0002), 0.0015, dz + nz * (o + 0.0002), ry));
@@ -427,57 +431,105 @@ export function hangingGardens(H: number): G[] {
 // ---------- Ephesus ----------
 
 // An Ionic column as kit.ts column draws it, in fewer triangles: open
-// drums, no hidden tops (the abacus's under the architrave), its carved
-// lower drum in `band`; the inner rows (`plain`), seen only between the
-// outer, with fewer sides and no volutes.
-function ephColumn(x: number, y: number, z: number, r: number, h: number, c: number, band?: number, plain = false): G[] {
+// drums and scrolls, no hidden tops (the abacus's under the architrave), its
+// carved lower drum in `band`; its scrolls' faces to the front and back, or
+// out to the flank (`flank`); the inner rows (`plain`), seen only between
+// the outer: a plinth, a shaft, its capital's block.
+function ephColumn(x: number, y: number, z: number, r: number, h: number, c: number, o: { band?: number; plain?: boolean; flank?: boolean } = {}): G[] {
   const out: G[] = [], cap = r * 1.25, base = r * 0.7, sh = h - base - cap;
   const tube = (r0: number, r1: number, hh: number, n: number, col: number, yy: number) => cyl(r0, r1, hh, n, col, { x, y: yy, z });
-  if (plain) out.push(ring(r * 2.7, r * 0.35, r * 2.7, shade(c, 0.95), { x, y, z }));
-  else out.push(...box(r * 2.7, r * 0.35, r * 2.7, shade(c, 0.95), { x, y, z }));
-  out.push(tube(r * (plain ? 1.18 : 1.32), r * 1.18, r * 0.35, 6, c, y + r * 0.35));
-  if (band !== undefined) {
+  if (o.plain) {
+    out.push(ring(r * 2.7, base, r * 2.7, shade(c, 0.95), { x, y, z }));
+    out.push(tube(r, r * 0.85, sh + cap * 0.78, 6, c, y + base));
+    out.push(ring(r * 2.2, cap * 0.22, r * 2.2, c, { x, y: y + base + sh + cap * 0.78, z }));
+    return out;
+  }
+  out.push(...box(r * 2.7, r * 0.35, r * 2.7, shade(c, 0.95), { x, y, z }));
+  out.push(tube(r * 1.32, r * 1.18, r * 0.35, 6, c, y + r * 0.35));
+  if (o.band !== undefined) {
     const bh = sh * 0.16;
-    out.push(tube(r * 1.04, r * 1.02, bh, 10, band, y + base));
-    out.push(tube(r, r * 0.85, sh - bh, 10, c, y + base + bh));
-  } else out.push(tube(r, r * 0.85, sh, plain ? 8 : 10, c, y + base));
+    out.push(tube(r * 1.04, r * 1.02, bh, 8, o.band, y + base));
+    out.push(tube(r, r * 0.85, sh - bh, 8, c, y + base + bh));
+  } else out.push(tube(r, r * 0.85, sh, 8, c, y + base));
   const yc = y + base + sh;
-  out.push(tube(r * 0.9, r * 1.05, cap * 0.35, plain ? 6 : 8, c, yc));
-  // The volutes: a scroll either side, rolled about the front-back axis.
-  if (!plain) for (const s of [-1, 1]) out.push(P(new THREE.CylinderGeometry(cap * 0.42, cap * 0.42, r * 1.9, 5).rotateX(Math.PI / 2), shade(c, 0.97), { x: x + s * r * 1.05, y: yc + cap * 0.48, z }));
-  out.push(ring(r * 2.3, cap * 0.22, r * 2.0, c, { x, y: yc + cap * 0.78, z }));
+  out.push(tube(r * 0.9, r * 1.05, cap * 0.35, 6, c, yc));
+  // The volutes: a scroll either side, rolled about the axis its faces look along.
+  for (const s of [-1, 1]) {
+    const g = new THREE.CylinderGeometry(cap * 0.42, cap * 0.42, r * 1.9, 5, 1, true).rotateX(Math.PI / 2);
+    if (o.flank) g.rotateY(Math.PI / 2);
+    out.push(P(g, shade(c, 0.97), { x: x + (o.flank ? 0 : s * r * 1.05), y: yc + cap * 0.48, z: z + (o.flank ? s * r * 1.05 : 0) }));
+  }
+  out.push(ring(o.flank ? r * 2.0 : r * 2.3, cap * 0.22, o.flank ? r * 2.3 : r * 2.0, c, { x, y: yc + cap * 0.78, z }));
   return out;
 }
 
-// The great temple of Artemis on its walled precinct: a stepped platform,
-// a double forest of Ionic columns (the outer ones with their carved lower
-// drums), the cella within; the entablature with its painted frieze, the
-// tiled roof with its pediments and acroteria.
+// The great temple of Artemis on its paved precinct, in its true plan (a
+// stylobate of 55 by 115 m, twice as long as wide and more): a stepped
+// platform, a double forest of Ionic columns, eight across the front and
+// twenty-one down each flank (the outer ones with their carved lower
+// drums), more in the deep porch before the cella's door; the entablature
+// with its painted frieze, the low tiled roof with its pediments and
+// acroteria.
 export function templeOfArtemis(): G[] {
   const out: G[] = [], C = MARBLE, PAINT = 0x3d5f8f, TILE = 0xb5603e, CARVED = 0xd8c8a8;
   // The precinct: a paved terrace.
-  out.push(...box(0.11, 0.012, 0.152, shade(C, 0.86), {}, 0xcfc4ae));
-  for (let i = 0; i < 18; i++) out.push(flat(0.11, 0.0003, shade(0xcfc4ae, 0.93), 0, -0.0755 + i * 0.0088, 0.01205));
-  const st = steps(0.088, 0.126, 4, 0.0035, 0.002, shade(C, 0.95), { y: 0.012, z: -0.008 }, shade(C, 1.02));
+  const TW = 0.128, TD = 0.25, TH = 0.007;
+  out.push(...box(TW, TH, TD, shade(C, 0.86), {}, 0xcfc4ae));
+  for (let i = 0; i < 24; i++) out.push(flat(TW, 0.0003, shade(0xcfc4ae, 0.93), 0, -TD / 2 + (i + 0.5) * (TD / 24), TH + 0.00005));
+  const zc = -0.003;
+  const st = steps(0.1189, 0.2329, 4, 0.0025, 0.0024, shade(C, 0.95), { y: TH, z: zc }, shade(C, 1.02));
   out.push(...st.parts);
-  const y = st.y, zc = -0.008, colH = 0.064, r = 0.0034;
-  const hw = st.w / 2 - 0.0045, hd = st.d / 2 - 0.0045;
-  // The outer colonnade (carved drums), the inner one, the cella within.
-  out.push(...peristyle(0, zc, hw, hd, 8, 12, (x, z) => ephColumn(x, y, z, r, colH, C, CARVED)));
-  const sx = (2 * hw) / 7, sz = (2 * hd) / 11;
-  out.push(...peristyle(0, zc, hw - sx, hd - sz, 6, 10, (x, z) => ephColumn(x, y, z, r * 0.95, colH, C, undefined, true)));
-  out.push(...box(0.03, colH, 0.07, shade(C, 0.96), { y, z: zc - 0.004 }));
-  out.push(pane(0.009, 0.03, 0x3a2e24, 0, y, zc - 0.004 + 0.0353));
+  const y = st.y, colH = 0.04, r = 0.0021;
+  const hw = st.w / 2 - 0.0034, hd = st.d / 2 - 0.0034, NX = 8, NZ = 21;
+  const sx = (2 * hw) / (NX - 1), sz = (2 * hd) / (NZ - 1);
+  // The outer colonnade (carved drums; the flanks' capitals facing out), the
+  // inner one, the porch's two rows more, the cella within.
+  out.push(...peristyle(0, zc, hw, hd, NX, NZ, (x, z) => ephColumn(x, y, z, r, colH, C, { band: CARVED, flank: Math.abs(Math.abs(z - zc) - hd) > 1e-6 })));
+  out.push(...peristyle(0, zc, hw - sx, hd - sz, NX - 2, NZ - 2, (x, z) => ephColumn(x, y, z, r * 0.95, colH, C, { plain: true })));
+  for (const k of [2, 3]) for (const f of [-1.5, -0.5, 0.5, 1.5]) out.push(...ephColumn(f * sx, y, zc + hd - k * sz, r * 0.95, colH, C, { plain: true }));
+  const cellaW = 2 * (hw - 2 * sx) + 2 * r, zBack = zc - hd + 2 * sz - r, zFront = zc + hd - 4 * sz + r;
+  out.push(...box(cellaW, colH, zFront - zBack, shade(C, 0.96), { y, z: (zFront + zBack) / 2 }));
+  out.push(pane(0.011, 0.027, 0x3a2e24, 0, y, zFront + 0.0003));
   // Her statue before the doorway, gilded.
-  out.push(...figure(0, zc + 0.036, 0.022, 0xd2a64a, { y, skin: 0x8a6a4a }));
-  // The entablature and the roof.
-  const roof = templeRoof(0, zc, st.w, st.d, y + colH, C, PAINT, TILE, 0x4a6c9a);
-  out.push(...roof.parts);
+  out.push(...figure(0, zFront + 0.0045, 0.015, 0xd2a64a, { y, skin: 0x8a6a4a }));
+
+  // The entablature: the architrave in two bands, the painted frieze, the cornice.
+  const W = st.w, D = st.d, y0 = y + colH, ah = 0.0036, fh = 0.0036, ch = 0.0022;
+  out.push(...box(W, ah / 2, D, shade(C, 0.97), { y: y0, z: zc }));
+  out.push(...box(W + 0.0006, ah / 2, D + 0.0006, C, { y: y0 + ah / 2, z: zc }));
+  out.push(...box(W + 0.0004, fh, D + 0.0004, PAINT, { y: y0 + ah, z: zc }));
+  out.push(...box(W + 0.005, ch, D + 0.005, C, { y: y0 + ah + fh, z: zc }, shade(C, 0.9)));
   // The frieze's figures: a procession in white on the blue.
-  const fy = y + colH + st.w * 0.045 + 0.0007, fo = st.w * 0.002 + 0.0003;
+  const fy = y0 + ah + 0.0006, fo = 0.0002 + 0.0003;
   for (const s of [-1, 1]) {
-    for (let k = 0; k < 30; k++) out.push(pane(0.0012, 0.0024, 0xf0ebe0, s * (st.w / 2 + fo), fy, zc - st.d / 2 + 0.003 + k * ((st.d - 0.006) / 29), s * Math.PI / 2));
-    for (let k = 0; k < 18; k++) out.push(pane(0.0012, 0.0024, 0xf0ebe0, -st.w / 2 + 0.003 + k * ((st.w - 0.006) / 17), fy, zc + s * (st.d / 2 + fo), s > 0 ? 0 : Math.PI));
+    for (let k = 0; k < 48; k++) out.push(pane(0.0012, 0.0024, 0xf0ebe0, s * (W / 2 + fo), fy, zc - D / 2 + 0.003 + k * ((D - 0.006) / 47), s * Math.PI / 2));
+    for (let k = 0; k < 18; k++) out.push(pane(0.0012, 0.0024, 0xf0ebe0, -W / 2 + 0.003 + k * ((W - 0.006) / 17), fy, zc + s * (D / 2 + fo), s > 0 ? 0 : Math.PI));
+  }
+  // The roof: two low slopes of tiles, their cover tiles in ridges down
+  // them, the ridge; a pediment at each end, its tympanum painted, raking
+  // cornices, acroteria at the apex and the corners.
+  const yr = y0 + ah + fh + ch, x0 = (W + 0.006) / 2, z0 = (D + 0.006) / 2, rh = x0 * 0.26;
+  const tri3 = (p: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g; };
+  out.push(P(tri3([
+    -x0, 0, -z0, -x0, 0, z0, 0, rh, z0, -x0, 0, -z0, 0, rh, z0, 0, rh, -z0,
+    x0, 0, z0, x0, 0, -z0, 0, rh, -z0, x0, 0, z0, 0, rh, -z0, 0, rh, z0,
+  ]), TILE, { y: yr, z: zc }));
+  const ribs: number[] = [], nr = 32, rwz = 0.0007, re = 0.0005;
+  for (let i = 0; i <= nr; i++) {
+    const z = -z0 + rwz + ((2 * z0 - 2 * rwz) * i) / nr;
+    for (const s of [-1, 1]) for (const t of [-1, 1]) ribs.push(s * x0, 0, z + t * rwz, 0, rh, z + t * rwz, 0, rh + re, z, s * x0, 0, z + t * rwz, 0, rh + re, z, s * x0, re, z);
+  }
+  out.push(P(tri3(ribs), shade(TILE, 0.82), { y: yr, z: zc }));
+  out.push(rod(new THREE.Vector3(0, yr + rh, zc - z0), new THREE.Vector3(0, yr + rh, zc + z0), 0.0009, shade(TILE, 0.75), 4));
+  for (const s of [-1, 1]) {
+    const zf = zc + s * (z0 - 0.0004);
+    out.push(P(tri3([-x0, 0, 0, x0, 0, 0, 0, rh, 0]), C, { y: yr, z: zf }));
+    out.push(P(tri3([-x0 * 0.78, rh * 0.1, 0, x0 * 0.78, rh * 0.1, 0, 0, rh * 0.86, 0]), 0x4a6c9a, { y: yr, z: zf + s * 0.0003 }));
+    for (const t of [-1, 1]) {
+      out.push(rod(new THREE.Vector3(t * x0, yr, zf + s * 0.0004), new THREE.Vector3(0, yr + rh, zf + s * 0.0004), 0.0012, C, 4));
+      out.push(P(new THREE.ConeGeometry(0.0021, 0.0046, 4).translate(0, 0.0023, 0), shade(C, 1.03), { x: t * x0, y: yr, z: zf, sz: 0.4 }));
+    }
+    out.push(P(new THREE.ConeGeometry(0.0031, 0.0072, 5).translate(0, 0.0036, 0), shade(C, 1.03), { y: yr + rh, z: zf, sz: 0.35 }));
   }
   return out;
 }
@@ -485,6 +537,12 @@ export const ANCIENT: Models<'pyramids' | 'greatLighthouse' | 'stonehenge' | 'ha
   pyramids,
   greatLighthouse: () => greatLighthouse(islet),
   stonehenge,
-  hangingGardens: () => hangingGardens(H),
+  hangingGardens,
   templeOfArtemis,
 };
+
+// How large each stands in a town: the longest side of its footprint (tile
+// steps; wonderModels.ts townSpan, TOWN_SPAN its default). A wonder small in
+// life stands small (a stave church by a cathedral), a vast one large.
+// (The Artemision, 115 m long, and the gardens, 120 m square: the largest a town holds.)
+export const ANCIENT_SPAN: Partial<Record<keyof typeof ANCIENT, number>> = { templeOfArtemis: 0.38, hangingGardens: 0.26 };

@@ -2,7 +2,8 @@
 // than drawn by hand, over its center tile and then, one after another in
 // the order they were founded, its boroughs (a `stage` each). Buildings are
 // rectangles of a grid (UNIT; SIZES): a building 10 or 13 units a side, a
-// wonder 32 × 32 (as large as one standing beside a city: one to a tile).
+// wonder its own footprint (asked for; as large as one standing beside a
+// city: one to a tile).
 // Guarantees (test/cityPainter.test.ts):
 //   1. no two buildings touch, not even at a corner: at least GAP apart;
 //   2. two buildings are joined when their facing sides are exactly GAP
@@ -47,10 +48,12 @@ export type Kind = 'building' | 'skyscraper' | 'wonder';
 export type Height = 1 | 2 | 3 | 4;
 export const HEIGHTS: readonly Height[] = [4, 3, 2, 1];
 // Each kind's rectangles (units, either way round), the first most often.
-// (A skyscraper takes a building's largest: cityDress.ts.)
+// (`skyscraper`: a large lot, laid out among the others at a fixed pace
+// whatever the era, LARGE below: a hall or a palace stands on it until the
+// Modern era raises a tower there. cityDress.ts.)
 export const SIZES: Record<Kind, readonly (readonly [number, number])[]> = {
   building: [[10, 10], [10, 13], [13, 10], [13, 13]],
-  skyscraper: [[13, 13]],
+  skyscraper: [[17, 17]],
   wonder: [[32, 32]],
 };
 
@@ -92,8 +95,8 @@ export interface PaintInput {
   readonly walled?: boolean;
   // How much of each stage stands (0 to 1 of what its land holds; 1 where not given).
   readonly fill?: readonly number[];
-  // The stages whose tile holds a wonder.
-  readonly wonders?: readonly number[];
+  // The wonders, each on its stage's tile: its footprint (units: `front` along its front, `depth` back from it).
+  readonly wonders?: readonly { readonly stage: number; readonly front: number; readonly depth: number }[];
 }
 
 export const ROAD = -2;
@@ -213,7 +216,8 @@ export function paintCity(inp: PaintInput): Painting {
   if (largestSize > 0) { mx /= largestSize; my /= largestSize; }
 
   // Taken: every building's rectangle grown by GAP (nothing may stand there: guarantee 1).
-  interface Lot { kind: 'building' | 'wonder'; stage: number; x0: number; y0: number; w: number; h: number; shut: boolean }
+  // (`along`: a wonder's front runs along x, its face then ±y; or along y.)
+  interface Lot { kind: 'building' | 'wonder'; stage: number; x0: number; y0: number; w: number; h: number; shut: boolean; along?: 'x' | 'y' }
   const taken = new Uint8Array(N * N), placed: Lot[] = [], links: [Lot, Lot][] = [];
   const clear = (x0: number, y0: number, w: number, h: number) => {
     for (let j = y0; j < y0 + h; j++) for (let i = x0; i < x0 + w; i++) if (taken[(j + H) * N + i + H]) return false;
@@ -260,18 +264,23 @@ export function paintCity(inp: PaintInput): Painting {
     const before = placed.length;
     if (stage > 0) { allowed = sums((q) => since[q]! <= stage); for (const p of placed) p.shut = false; }
     // Its wonder first: as near its tile's middle as it fits.
-    if (inp.wonders?.includes(stage)) {
-      const [w, h] = SIZES.wonder[0]!, m = gridOf(inp.tiles[stage]!);
-      const spot = start(w, h, 0, (cx, cy) => -Math.hypot(cx - m.x, cy - m.y));
-      if (spot) {
-        const lot: Lot = { kind: 'wonder', stage, x0: spot.x, y0: spot.y, w, h, shut: false };
-        if (spot.near && joins(spot.x, spot.y, w, h) === 0) links.push([lot, spot.near]);
+    const wonder = inp.wonders?.find((x) => x.stage === stage);
+    if (wonder) {
+      // (Either way round, whichever stands nearer the middle of its tile.)
+      const m = gridOf(inp.tiles[stage]!), near = (cx: number, cy: number) => -Math.hypot(cx - m.x, cy - m.y);
+      const ways = ([['x', wonder.front, wonder.depth], ['y', wonder.depth, wonder.front]] as const).flatMap(([along, w, h]) => { const spot = start(w, h, 0, near); return spot ? [{ along, w, h, spot, d: Math.hypot(spot.x + w / 2 - m.x, spot.y + h / 2 - m.y) }] : []; });
+      const best = ways.sort((a, b) => a.d - b.d)[0];
+      if (best) {
+        const lot: Lot = { kind: 'wonder', stage, x0: best.spot.x, y0: best.spot.y, w: best.w, h: best.h, shut: false, along: best.along };
+        if (best.spot.near && joins(lot.x0, lot.y0, lot.w, lot.h) === 0) links.push([lot, best.spot.near]);
         take(lot);
       }
     }
-    for (;;) {
-      // (A size drawn for it, the first most often; another if that one finds no room.)
-      const sizes = SIZES.building, first = r() < 0.4 ? 0 : 1 + Math.floor(r() * (sizes.length - 1)), jitter = r();
+    for (let k = 0; ; k++) {
+      // (A size drawn for it, the first most often; another if that one finds no room.
+      // A large lot in its turn: more of them in the center, the first few dozen buildings.)
+      const large = placed.length > 0 && (stage === 0 ? k < 26 && k % 4 === 2 : k % 8 === 4);
+      const sizes = large ? [...SIZES.skyscraper, ...SIZES.building] : SIZES.building, first = large ? 0 : r() < 0.4 ? 0 : 1 + Math.floor(r() * (sizes.length - 1)), jitter = r();
       let done = false;
       for (const p of placed) if (!p.shut && !hasRoom(p)) p.shut = true;
       for (const [w, h] of [sizes[first]!, ...sizes.filter((_, i) => i !== first)]) {
@@ -410,9 +419,14 @@ export function paintCity(inp: PaintInput): Painting {
     for (const q of shown) {
       if (q === p || !joined(p.x0, p.y0, p.x0 + p.w, p.y0 + p.h, q.x0, q.y0, q.x0 + q.w, q.y0 + q.h)) continue;
       const mq = middle(q), rq = rel(q), d = Math.hypot(rq.x, rq.y);
-      if (d < fd) { fd = d; face = { x: Math.abs(mq.x - m.x) > Math.abs(mq.y - m.y) ? Math.sign(mq.x - m.x) : 0, y: Math.abs(mq.x - m.x) > Math.abs(mq.y - m.y) ? 0 : Math.sign(mq.y - m.y) }; }
+      const f = { x: Math.abs(mq.x - m.x) > Math.abs(mq.y - m.y) ? Math.sign(mq.x - m.x) : 0, y: Math.abs(mq.x - m.x) > Math.abs(mq.y - m.y) ? 0 : Math.sign(mq.y - m.y) };
+      // (A wonder's front is one of its two sides of that length: it faces a neighbour there, or none.)
+      if (p.along && (p.along === 'x' ? f.y === 0 : f.x === 0)) continue;
+      if (d < fd) { fd = d; face = f; }
     }
     const rr = rel(p);
+    // (With none: a building faces out; a wonder in toward the middle of the town.)
+    if (p.along) face ??= p.along === 'x' ? { x: 0, y: -Math.sign(rr.y) || 1 } : { x: -Math.sign(rr.x) || 1, y: 0 };
     face ??= Math.abs(rr.x) > Math.abs(rr.y) ? { x: Math.sign(rr.x) || 1, y: 0 } : { x: 0, y: Math.sign(rr.y) || 1 };
     const dir = { x: face.x * u.x + face.y * v.x, y: face.x * u.y + face.y * v.y };
     return {

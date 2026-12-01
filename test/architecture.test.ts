@@ -75,8 +75,8 @@ describe('AR5: no faces fight for the same pixels', () => {
 const TRI_CAP_EXCEPT: Partial<Record<string, number>> = { eiffelTower: 12000, stBasils: 14000, neuschwanstein: 9000, sagradaFamilia: 15000, burjKhalifa: 8000, cern: 8000, sydneyOperaHouse: 15000 };
 
 describe('AR7: wonders on their site', () => {
-  it('every wonder (and the scaffolding) builds within its 7×7 site, stands up, keeps within 7500 triangles (showpieces, yet of a piece with the town; a few not yet brought down allowed more), and has no faces fighting', async () => {
-    const { SITE_HALF, SITE_MODELS, groundsBox, wonderGeometry, wonderGrounds, wonderModelKind } = await import('../src/wonderModels.ts');
+  it('every wonder (and the scaffolding) builds within its site (no farther than SITE_MAX from its middle, on no more ground than a square site and a half), stands up, keeps within 7500 triangles (showpieces, yet of a piece with the town; a few not yet brought down allowed more), and has no faces fighting', async () => {
+    const { SITE_HALF, SITE_MAX, SITE_MODELS, groundsBox, wonderGeometry, wonderGrounds, wonderModelKind } = await import('../src/wonderModels.ts');
     const { CRAG_DEPTH, ISLET_DEPTH } = await import('../src/wonders/kit.ts');
     const { WONDERS } = await import('../src/cities.ts');
     const bad: string[] = [];
@@ -84,7 +84,9 @@ describe('AR7: wonders on their site', () => {
       const k = wonderModelKind(m), g = wonderGeometry(k);
       g.computeBoundingBox();
       const b = g.boundingBox!;
-      if (Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) > SITE_HALF + 1e-6) bad.push(`${k}: off its site (${Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z).toFixed(4)} > ${SITE_HALF})`);
+      const hx = Math.max(b.max.x, -b.min.x), hz = Math.max(b.max.z, -b.min.z);
+      if (Math.max(hx, hz) > SITE_MAX + 1e-6) bad.push(`${k}: off its site (${Math.max(hx, hz).toFixed(4)} > ${SITE_MAX})`);
+      if (hx * hz > 1.5 * SITE_HALF * SITE_HALF + 1e-9) bad.push(`${k}: on too much ground (${(hx * hz / (SITE_HALF * SITE_HALF)).toFixed(2)} square sites)`);
       // (A wonder on the sea: its islet's rock goes on down to the sea floor.)
       // (A wonder that digs into the ground: down to its deepest sink's floor.)
       const dug = Math.max(0, ...(wonderGrounds(m)?.sinks ?? []).map((sk) => sk.depth));
@@ -92,7 +94,7 @@ describe('AR7: wonders on their site', () => {
       const beside = m === 'scaffold' ? undefined : WONDERS[m].beside;
       const floor = beside === 'sea' ? -0.002 - ISLET_DEPTH : beside === 'land' ? -0.002 - Math.max(dug, CRAG_DEPTH) : -0.002 - dug;
       // (Its grounds within its site too.)
-      if (Math.max(...groundsBox(m)) > SITE_HALF + 1e-6) bad.push(`${k}: grounds off its site`);
+      if (Math.max(...groundsBox(m)) > SITE_MAX + 1e-6) bad.push(`${k}: grounds off its site`);
       // (One dug into the ground need not rise over it: the Terracotta Army's pits.)
       if ((b.max.y < 0.02 && dug === 0) || b.min.y < floor) bad.push(`${k}: height ${b.min.y.toFixed(4)}..${b.max.y.toFixed(4)}`);
       if (triangles(g) > (TRI_CAP_EXCEPT[m] ?? 7500)) bad.push(`${k}: ${triangles(g)} triangles`);

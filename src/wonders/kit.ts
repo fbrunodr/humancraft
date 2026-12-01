@@ -19,6 +19,8 @@ export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 // A wonder's site: a square of 7 × 7 cells, SITE_HALF from its middle to
 // each side; H, the most a wonder spreads from the middle (room to spare).
 export const SITE_HALF = (7 * CELL) / 2; // 0.07875
+// The farthest any wonder reaches from its site's middle, along its front or its depth: a long one's half length (12 cells).
+export const SITE_MAX = (12 * CELL) / 2; // 0.135
 export const H = SITE_HALF * 0.94;
 
 // A small deterministic random source for a model's irregularity (the

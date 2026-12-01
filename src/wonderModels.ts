@@ -1,6 +1,9 @@
-// Wonders, each built on a square of 7 × 7 cells (SITE_HALF) and never
-// stretched: each fills the square with room to spare, its front +z. A
-// painted city scales it to its rectangle (cityDress.ts). Scaffolding
+// Wonders, each built in its own true proportions about the middle of its
+// site, its front +z, and never stretched: a site of about 7 × 7 cells
+// (SITE_HALF) for a square one, longer one way for a long one (a
+// cathedral's nave), never past SITE_MAX from the middle. A painted city
+// gives each a rectangle of its own shape, as large as the wonder stands
+// in a town (townSpan; cityDress.ts). Scaffolding
 // stands there while one is built. (Machu Picchu stands on a mountain top
 // instead: buildingCatalog.ts.) The models themselves are in wonders/, one
 // file per era, from a shared kit (wonders/kit.ts): wonders are the game's
@@ -15,18 +18,23 @@ import type { WonderKey } from './cities.ts';
 import type { G } from './houseKit.ts';
 import { scaffold } from './wonders/kit.ts';
 import { UNIT } from './cityPainter.ts';
-import { ANCIENT } from './wonders/ancient.ts';
-import { CLASSICAL } from './wonders/classical.ts';
-import { MEDIEVAL } from './wonders/medieval.ts';
-import { RENAISSANCE } from './wonders/renaissance.ts';
+import { ANCIENT, ANCIENT_SPAN } from './wonders/ancient.ts';
+import { CLASSICAL, CLASSICAL_SPAN } from './wonders/classical.ts';
+import { MEDIEVAL, MEDIEVAL_SPAN } from './wonders/medieval.ts';
+import { RENAISSANCE, RENAISSANCE_SPAN } from './wonders/renaissance.ts';
 import { terracottaGrounds } from './wonders/classicalA.ts';
 import { hangingGardensGrounds } from './wonders/ancient.ts';
 import type { CatalogKind } from './propCatalog.ts';
-import { INDUSTRIAL } from './wonders/industrial.ts';
-import { MODERN } from './wonders/modern.ts';
-import { INFORMATION, fastUnderside } from './wonders/information.ts';
+import { INDUSTRIAL, INDUSTRIAL_SPAN } from './wonders/industrial.ts';
+import { MODERN, MODERN_SPAN } from './wonders/modern.ts';
+import { INFORMATION, INFORMATION_SPAN, fastUnderside } from './wonders/information.ts';
 
-export { SITE_HALF } from './wonders/kit.ts';
+export { SITE_HALF, SITE_MAX } from './wonders/kit.ts';
+// How large a wonder stands in a town: the longest side of its footprint
+// (tile steps), its own (the era files' spans) or TOWN_SPAN; never over SPAN_MAX.
+export const TOWN_SPAN = 0.222, SPAN_MAX = 0.42, SPAN_MIN = 0.09;
+const SPANS: Partial<Record<SiteModel, number>> = { ...ANCIENT_SPAN, ...CLASSICAL_SPAN, ...MEDIEVAL_SPAN, ...RENAISSANCE_SPAN, ...INDUSTRIAL_SPAN, ...MODERN_SPAN, ...INFORMATION_SPAN };
+export const townSpan = (m: SiteModel): number => Math.min(SPAN_MAX, Math.max(SPAN_MIN, SPANS[m] ?? TOWN_SPAN));
 // What stands on a site: a wonder, or the scaffolding of one being built.
 export type SiteModel = Exclude<WonderKey, 'machuPicchu'> | 'scaffold';
 // (A wonder drawn in pieces: `wonder|<model>#<piece>` each, wonderPieces.)
@@ -45,7 +53,7 @@ export const MIN_HEIGHT = 0.14;
 const CITY_HALF = 0.95 * 8 * UNIT; // (a city fits a site's pad to its rectangle, 16 units at most)
 const LAND_HALF: Partial<Record<SiteModel, number>> = {
   pyramids: 2 * CITY_HALF, fastTelescope: 1.8 * CITY_HALF, terracottaArmy: 1.6 * CITY_HALF,
-  neuschwanstein: 2 * CITY_HALF, petra: 1.5 * CITY_HALF, stonehenge: 1.95 * CITY_HALF, cristoRedentor: 1.35 * CITY_HALF, launchComplex39: 1.4 * CITY_HALF,
+  neuschwanstein: 3 * CITY_HALF, petra: 1.5 * CITY_HALF, stonehenge: 1.95 * CITY_HALF, cristoRedentor: 1.35 * CITY_HALF, launchComplex39: 1.4 * CITY_HALF,
 };
 const SEA_SCALE: Partial<Record<SiteModel, number>> = { greatLighthouse: 1, colossus: 0.9, statueOfLiberty: 1 };
 // Wonders that stand beside a city on the bare ground, with no base: sunk

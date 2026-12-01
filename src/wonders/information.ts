@@ -1,10 +1,10 @@
-// The Information era's wonders (wonderModels.ts), each on its 7 × 7 site, in
-// site units (kit.ts), the front +z.
+// The Information era's wonders (wonderModels.ts), each on its own site (a
+// tower's nearly square, a campus's long), in site units (kit.ts), the front +z.
 
 import * as THREE from 'three';
 import { prism } from '../houseKit.ts';
 import {
-  CRAG_DEPTH, P, V, box, cone, cyl, drumC, flat, pane, rod, shade, type G, type Models,
+  CRAG_DEPTH, PAD_Y, P, V, box, cone, cyl, drumC, flat, pane, rod, shade, type G, type Models,
 } from './kit.ts';
 
 const PAVING = 0xd8d2c4;
@@ -46,11 +46,12 @@ function rodO(a: THREE.Vector3, b: THREE.Vector3, r: number, c: number, n = 3): 
 // tower, each a little narrower at each setback: glass in two tones between
 // stainless fins, a steel band round every tier, steel terraces at the
 // setbacks. Above the last wings the core rises on alone, ringed, to the
-// spire and its needle. Its podium, and a plain pad the size of its site.
+// spire and its needle. Its podium, and a plain pad fitted round its Y (the
+// tower in the middle of it, a margin's width all round).
 function burjKhalifa(): G[] {
-  const out: G[] = [flat(0.152, 0.152, PAVING, 0, 0, 0.0003)];
+  const out: G[] = [flat(0.142, 0.13, PAVING, 0, 0, PAD_Y)];
   const GLASS = 0x8ea6ba, STEEL = 0xd2d8de, FIN = 0xe6eaee;
-  const cx = 0, cz = 0.009;
+  const cx = 0, cz = 0.0128;
   const dirs = [[0, -1], [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)], [-Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)]] as const;
   // The podium: a low Y a little wider than the tower's foot, its terrace steel-grey.
   const yP = 0.005;
@@ -240,68 +241,90 @@ function fastTelescope(): G[] {
 
 // ---------- Geneva ----------
 
-// CERN: the Globe of Science and Innovation, a sphere of wooden arches;
-// beside it the hall of a detector, its front and half its roof cut away to
-// show it (the eight great toroid coils round its barrel, the muon
-// chambers, its end wheels), a crane above; the collider's ring traced
-// across the ground behind. (On a plain pad the size of its site.)
+// CERN: the Globe of Science and Innovation, a wooden dome two thirds of a
+// sphere (forty metres across, twenty-seven high); beside it the long hall
+// of a detector, its front and half its roof cut away to show it: the
+// detector lying along the hall, nearly twice as long as it is across (the
+// eight great toroid coils round its barrel, tied to one another, the muon
+// chambers in three lengths, its end wheels), a crane across the hall above
+// it; the collider's ring traced across the ground behind. (On a plain pad
+// the length of the campus.)
 function cern(): G[] {
-  const out: G[] = [flat(0.148, 0.148, PAVING, 0, 0, 0.0003)];
+  const out: G[] = [flat(0.266, 0.124, PAVING, 0, 0, PAD_Y)];
   const WOOD = 0xa36a3c, WOOD2 = 0x7a4c2a, CONCRETE = 0xd6d2c8, RING = 0x9aa6ae;
   // The collider's ring: an arc of a great circle across the back of the site.
-  const C = V(0.0, 0, 0.46), R = 0.528;
-  out.push(P(new THREE.RingGeometry(R - 0.0022, R + 0.0022, 24, 1, Math.PI / 2 - 0.142, 0.284).rotateX(-Math.PI / 2), RING, { x: C.x, y: 0.0006, z: C.z }));
-  // The Globe: a sphere of wooden arches, the meridian ribs and rings over its shell, its door.
-  const gx = -0.034, gz = 0.012, gr = 0.038, gy = gr * 0.82;
-  out.push(P(new THREE.SphereGeometry(gr, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.81), WOOD, { x: gx, y: gy, z: gz }));
+  const C = V(0.0, 0, 0.472), R = 0.528, half = Math.asin(0.13 / R);
+  out.push(P(new THREE.RingGeometry(R - 0.0022, R + 0.0022, 40, 1, Math.PI / 2 - half, 2 * half).rotateX(-Math.PI / 2), RING, { x: C.x, y: PAD_Y + 0.0004, z: C.z }));
+  // The Globe: a dome of wooden arches, the meridian ribs and rings over its shell, its door.
+  const gx = -0.089, gz = 0.008, gr = 0.042, sunk = 0.35, gy = gr * sunk;
+  out.push(P(new THREE.SphereGeometry(gr, 28, 14, 0, Math.PI * 2, 0, Math.acos(-sunk) + 0.01), WOOD, { x: gx, y: gy, z: gz }));
   const onGlobe = (lat: number, lon: number, k = 1.015) => V(gx + Math.cos(lat) * Math.cos(lon) * gr * k, gy + Math.sin(lat) * gr * k, gz + Math.cos(lat) * Math.sin(lon) * gr * k);
-  const latMin = -Math.asin(0.82) + 0.02;
+  const latMin = -Math.asin(sunk) + 0.02;
   for (let m = 0; m < 24; m++) {
     const lon = (m / 24) * Math.PI * 2;
-    for (let i = 0; i < 10; i++) {
-      const l0 = latMin + ((Math.PI / 2 - latMin) * i) / 10, l1 = latMin + ((Math.PI / 2 - latMin) * (i + 1)) / 10;
+    for (let i = 0; i < 8; i++) {
+      const l0 = latMin + ((Math.PI / 2 - latMin) * i) / 8, l1 = latMin + ((Math.PI / 2 - latMin) * (i + 1)) / 8;
       out.push(rodO(onGlobe(l0, lon), onGlobe(l1, lon), 0.0008, WOOD2));
     }
   }
-  for (const lat of [-0.4, 0.05, 0.45, 0.85, 1.2]) {
+  for (const lat of [-0.18, 0.14, 0.48, 0.84, 1.2]) {
     for (let m = 0; m < 28; m++) out.push(rodO(onGlobe(lat, (m / 28) * Math.PI * 2), onGlobe(lat, ((m + 1) / 28) * Math.PI * 2), 0.0007, WOOD2));
   }
-  out.push(...box(0.011, 0.012, 0.01, 0x3a2a20, { x: gx, z: gz + gr * 0.74 }));
-  out.push(pane(0.009, 0.0112, 0xb07a4a, gx, 0, gz + gr * 0.74 + 0.0052));
-  // The detector hall, its front and half its roof cut away: the detector inside.
-  const hx = 0.04, hz = 0.008, hw = 0.064, hd = 0.07, hh = 0.098;
-  out.push(flat(hw - 0.003, hd - 0.003, 0x9a9a92, hx, hz, 0.0009));
-  out.push(...box(hw - 0.003, hh, 0.0024, CONCRETE, { x: hx, z: hz - hd / 2 }));
+  out.push(...box(0.012, 0.0125, 0.01, 0x3a2a20, { x: gx, z: gz + gr * 0.98 }));
+  out.push(pane(0.0098, 0.0115, 0xb07a4a, gx, 0, gz + gr * 0.98 + 0.0052));
+  // The detector hall, long as the detector in it, its front and half its roof cut away.
+  const hx = 0.048, hz = 0.01, hw = 0.156, hd = 0.08, hh = 0.098, cut = -hd * 0.08, low = hh * 0.3;
+  out.push(flat(hw - 0.003, hd - 0.003, 0x9a9a92, hx, hz, PAD_Y + 0.0006));
+  out.push(...box(hw - 0.004, hh + 0.001, 0.0024, CONCRETE, { x: hx, z: hz - hd / 2 }));
+  // (An end wall's height along the hall's depth: whole under the roof, then cut away on a slant toward the front.)
+  const wallY = (z: number) => (z <= cut ? hh : hh - ((hh - low) * (z - cut)) / (hd / 2 - cut));
   for (const s of [-1, 1]) {
     const side = new THREE.BufferGeometry();
-    // (Each end wall cut away on a slant toward the front.)
-    side.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -hd / 2, 0, 0, hd / 2, 0, hh * 0.3, hd / 2, 0, 0, -hd / 2, 0, hh * 0.3, hd / 2, 0, hh, -hd / 2], 3));
+    side.setAttribute('position', new THREE.Float32BufferAttribute([
+      0, 0, -hd / 2, 0, 0, cut, 0, hh, cut, 0, 0, -hd / 2, 0, hh, cut, 0, hh, -hd / 2,
+      0, 0, cut, 0, 0, hd / 2, 0, low, hd / 2, 0, 0, cut, 0, low, hd / 2, 0, hh, cut,
+    ], 3));
     out.push(P(side, shade(CONCRETE, 0.95), { x: hx + s * hw / 2, z: hz }));
-    for (let i = 1; i < 6; i++) out.push(rod(V(hx + s * (hw / 2 + 0.0006), 0, hz - hd / 2 + (i * hd) / 6), V(hx + s * (hw / 2 + 0.0006), hh * (0.3 + 0.7 * (1 - i / 6)), hz - hd / 2 + (i * hd) / 6), 0.0008, shade(CONCRETE, 0.85), 4));
+    for (let i = 1; i < 7; i++) {
+      const z = -hd / 2 + (i * hd) / 7;
+      out.push(rod(V(hx + s * (hw / 2 + 0.0006), 0, hz + z), V(hx + s * (hw / 2 + 0.0006), wallY(z), hz + z), 0.0008, shade(CONCRETE, 0.85), 4));
+    }
   }
-  out.push(...box(hw - 0.003, 0.002, hd * 0.42, shade(CONCRETE, 0.85), { x: hx, y: hh, z: hz - hd * 0.29 }));
-  for (let i = 0; i < 7; i++) {
-    const x = hx - hw / 2 + 0.003 + i * ((hw - 0.006) / 6);
-    out.push(rod(V(x, hh, hz - hd * 0.08), V(x, hh * 0.3 + 0.002, hz + hd / 2 - 0.001), 0.0007, 0x8a8a84, 4));
+  out.push(...box(hw - 0.003, 0.002, hd / 2 + cut, shade(CONCRETE, 0.85), { x: hx, y: hh, z: hz + (cut - hd / 2) / 2 }));
+  // (The buttresses up its back, the bared rafters of the roof cut away.)
+  for (let i = 0; i < 15; i++) {
+    const x = hx - hw / 2 + 0.003 + i * ((hw - 0.006) / 14);
+    out.push(rod(V(x, hh, hz + cut), V(x, low + 0.002, hz + hd / 2 - 0.001), 0.0007, 0x8a8a84, 4));
+    if (i % 2 === 0) out.push(rod(V(x, 0, hz - hd / 2 - 0.0018), V(x, hh, hz - hd / 2 - 0.0018), 0.0008, shade(CONCRETE, 0.85), 4));
   }
-  // The overhead crane on its rails.
-  for (const s of [-1, 1]) out.push(rod(V(hx + s * (hw / 2 - 0.003), hh - 0.012, hz - hd * 0.45), V(hx + s * (hw / 2 - 0.003), hh - 0.012, hz + hd * 0.2), 0.0009, 0xe0b020, 4));
-  out.push(...box(hw - 0.008, 0.003, 0.005, 0xe0b020, { x: hx, y: hh - 0.017, z: hz - 0.01 }));
-  out.push(rod(V(hx, hh - 0.017, hz - 0.01), V(hx, hh - 0.03, hz - 0.01), 0.0003, 0x2a2a2a, 3));
+  // The overhead crane: its rails down the hall's length under the roof, its bridge across between them.
+  const railY = hh - 0.012, rz0 = hz - hd / 2 + 0.004, rz1 = hz + cut - 0.002, craneX = hx + 0.036;
+  for (const z of [rz0, rz1]) out.push(rod(V(hx - hw / 2 + 0.001, railY, z), V(hx + hw / 2 - 0.001, railY, z), 0.0009, 0xe0b020, 4));
+  out.push(...box(0.006, 0.003, rz1 - rz0 + 0.002, 0xe0b020, { x: craneX, y: railY - 0.0005, z: (rz0 + rz1) / 2 }));
+  out.push(...box(0.004, 0.0022, 0.004, 0x8a6a10, { x: craneX, y: railY - 0.0026, z: hz - 0.006 }));
+  out.push(rod(V(craneX, railY - 0.0026, hz - 0.006), V(craneX, railY - 0.008, hz - 0.006), 0.0003, 0x2a2a2a, 3));
   // The detector: its barrel along x, eight toroid coils round it, the muon chambers, the end wheels.
-  const ax = V(hx, 0.042, hz), Rt = 0.03, l = 0.022;
+  const ax = V(hx, PAD_Y + 0.042, hz), Rt = 0.03, l = 0.058;
   out.push(P(new THREE.CylinderGeometry(0.014, 0.014, 2 * l - 0.002, 20).rotateZ(Math.PI / 2), 0x5a6a7a, { x: ax.x, y: ax.y, z: ax.z }));
   out.push(P(new THREE.CylinderGeometry(0.009, 0.009, 2 * l + 0.0015, 16).rotateZ(Math.PI / 2), 0xc08030, { x: ax.x, y: ax.y, z: ax.z }));
+  // (The calorimeter's bands round the barrel.)
+  for (const f of [-0.62, -0.2, 0.2, 0.62]) out.push(P(new THREE.CylinderGeometry(0.0146, 0.0146, 0.003, 20, 1, true).rotateZ(Math.PI / 2), 0x8a98a6, { x: ax.x + f * l, y: ax.y, z: ax.z }));
+  const p = (t: number, s: number, rr: number) => V(ax.x + s, ax.y + Math.cos(t) * rr, ax.z + Math.sin(t) * rr);
   for (let k = 0; k < 8; k++) {
-    const t = (k / 8) * Math.PI * 2 + Math.PI / 8, cy = Math.cos(t), cz2 = Math.sin(t);
-    const p = (s: number, rr: number) => V(ax.x + s, ax.y + cy * rr, ax.z + cz2 * rr);
+    const t = (k / 8) * Math.PI * 2 + Math.PI / 8, t2 = t + Math.PI / 4;
     const r0 = 0.0158, r1 = Rt;
-    for (const [a1, b1] of [[p(-l, r0), p(l, r0)], [p(-l, r1), p(l, r1)], [p(-l, r0), p(-l, r1)], [p(l, r0), p(l, r1)]] as const) out.push(rod(a1, b1, 0.0024, 0xb8c0c8, 6));
-    out.push(rod(p(-l * 0.4, r1), p(-l * 0.4, Rt + 0.004), 0.001, 0x6a6a6a, 4), rod(p(l * 0.4, r1), p(l * 0.4, Rt + 0.004), 0.001, 0x6a6a6a, 4));
+    for (const [a1, b1] of [[p(t, -l, r0), p(t, l, r0)], [p(t, -l, r1), p(t, l, r1)], [p(t, -l, r0), p(t, -l, r1)], [p(t, l, r0), p(t, l, r1)]] as const) out.push(rod(a1, b1, 0.0024, 0xb8c0c8, 6));
+    for (const f of [-0.72, -0.25, 0.25, 0.72]) {
+      // (A coil's ribs between its two runs, its struts out to the chambers; the ties to the next coil.)
+      out.push(rodO(p(t, l * f, r0), p(t, l * f, r1), 0.0011, 0xa4acb4, 4));
+      out.push(rodO(p(t, l * f, r1), p(t, l * f, Rt + 0.0045), 0.001, 0x6a6a6a, 4));
+    }
+    for (const f of [-0.92, -0.48, 0, 0.48, 0.92]) out.push(rodO(p(t, l * f, r1), p(t2, l * f, r1), 0.0008, 0x8c949c, 3));
   }
+  const seg = (2 * l + 0.004 - 2 * 0.0016) / 3;
   for (let k = 0; k < 16; k++) {
     const t = (k / 16) * Math.PI * 2;
-    out.push(P(new THREE.BoxGeometry(2 * l + 0.004, 0.0024, 0.009), 0x3a6ab0, { x: ax.x, y: ax.y + Math.cos(t) * (Rt + 0.0055), z: ax.z + Math.sin(t) * (Rt + 0.0055), rx: t }));
+    for (let j = -1; j <= 1; j++) out.push(P(new THREE.BoxGeometry(seg, 0.0024, 0.009), j ? 0x3a6ab0 : 0x4474ba, { x: ax.x + j * (seg + 0.0016), y: ax.y + Math.cos(t) * (Rt + 0.0055), z: ax.z + Math.sin(t) * (Rt + 0.0055), rx: t }));
   }
   for (const s of [-1, 1]) {
     out.push(P(new THREE.CylinderGeometry(0.032, 0.032, 0.0024, 20).rotateZ(Math.PI / 2), 0x9aa8b6, { x: ax.x + s * (l + 0.0045), y: ax.y, z: ax.z }));
@@ -309,9 +332,10 @@ function cern(): G[] {
       const t = (k / 12) * Math.PI * 2;
       out.push(rod(V(ax.x + s * (l + 0.006), ax.y, ax.z), V(ax.x + s * (l + 0.006), ax.y + Math.cos(t) * 0.031, ax.z + Math.sin(t) * 0.031), 0.0008, 0x3a6ab0, 3));
     }
+    out.push(P(new THREE.CylinderGeometry(0.006, 0.006, 0.002, 12).rotateZ(Math.PI / 2), 0xc08030, { x: ax.x + s * (l + 0.0067), y: ax.y, z: ax.z }));
   }
-  // Its cradle.
-  for (const s of [-1, 1]) out.push(...box(0.008, ax.y - 0.0345, 0.05, 0x6a6a64, { x: ax.x + s * 0.016, y: 0.0009, z: ax.z }));
+  // Its cradles.
+  for (const f of [-0.78, -0.26, 0.26, 0.78]) out.push(...box(0.008, ax.y - 0.0345 - PAD_Y - 0.0006, 0.05, 0x6a6a64, { x: ax.x + f * l, y: PAD_Y + 0.0006, z: ax.z }));
   return out;
 }
 
@@ -434,7 +458,7 @@ function launchComplex39(): G[] {
   }
   out.push(rodO(V(-0.06, 0.003, -0.056), V(-0.06, 0.003, -0.04), 0.0007, SILVER), rodO(V(-0.058, 0.003, 0.049), V(-0.058, 0.003, 0.04), 0.0007, SILVER));
   // ---- The crawlerway: two gravel lanes and their verge between, ramp foot to the VAB's door. ----
-  const GRAVEL = 0xc4b9a4, rampFoot = PX + hzh + rl, vabX = 0.036;
+  const GRAVEL = 0xc4b9a4, rampFoot = PX + hzh + rl, vabX = 0.02;
   for (const s of [-1, 1]) {
     const zc = PZ + s * 0.0085;
     out.push(flat(vabX - rampFoot + 0.004, 0.009, GRAVEL, (vabX + rampFoot) / 2, zc, 0.0004));
@@ -451,8 +475,8 @@ function launchComplex39(): G[] {
   const faces = [
     { n: [-1, 0], c: [v0, vzc], w: vz1 - vz0, k: 7, skip: (t: number) => Math.abs(t - (PZ - vzc)) < 0.0175 },
     { n: [1, 0], c: [v1, vzc], w: vz1 - vz0, k: 7, skip: (t: number) => Math.abs(-t - (PZ - vzc)) < 0.0175 },
-    { n: [0, 1], c: [vx, vz1], w: v1 - v0, k: 5, skip: (t: number) => t > -0.019 && t < 0.02 },
-    { n: [0, -1], c: [vx, vz0], w: v1 - v0, k: 5, skip: () => false },
+    { n: [0, 1], c: [vx, vz1], w: v1 - v0, k: 7, skip: (t: number) => t > -0.019 && t < 0.02 },
+    { n: [0, -1], c: [vx, vz0], w: v1 - v0, k: 7, skip: () => false },
   ] as const;
   for (const f of faces) {
     const ry = Math.atan2(f.n[0], f.n[1]), px = f.n[1], pz = -f.n[0], e = 0.0002;
@@ -545,3 +569,11 @@ function launchComplex39(): G[] {
 }
 
 export const INFORMATION: Models<'burjKhalifa' | 'fastTelescope' | 'cern' | 'launchComplex39'> = { burjKhalifa, fastTelescope, cern, launchComplex39 };
+
+// How large each stands in a town: the longest side of its footprint (tile
+// steps; wonderModels.ts townSpan, TOWN_SPAN its default). A wonder small in
+// life stands small (a stave church by a cathedral), a vast one large.
+// (The Burj Khalifa's is its foot: about a town tower's width there, it rises
+// to some 0.84 of a tile step, well over twice a town skyscraper. CERN, a low
+// campus, as broad as a wonder may be.)
+export const INFORMATION_SPAN: Partial<Record<keyof typeof INFORMATION, number>> = { burjKhalifa: 0.116, cern: 0.38 };

@@ -5,7 +5,7 @@
 // never under one.
 
 import { describe, it, expect } from 'vitest';
-import { paintCity, gapBetween, joined, GAP, UNIT, SIZES, ROAD, type Painting, type PaintInput } from '../src/cityPainter.ts';
+import { paintCity, gapBetween, joined, GAP, UNIT, ROAD, type Painting, type PaintInput } from '../src/cityPainter.ts';
 import { heightsOf } from '../src/cityDress.ts';
 import { rhoOf, type Pt } from '../src/town/geometry.ts';
 
@@ -25,7 +25,7 @@ const CASES: Case[] = [];
 for (let seed = 1; seed <= 12; seed++) {
   const n = 1 + (seed % 7), tiles = tilesOf(n);
   for (const dry of [open, river, lake]) {
-    CASES.push({ seed, tiles, dry, land: (p) => (dry(p) ? hexOf(tiles, p) : -1), fill: tiles.map((_, i) => (i < n - 1 ? 1 : (seed % 6 + 1) / 6)), wonders: tiles.flatMap((_, i) => ((seed + i) % 3 === 0 ? [i] : [])), walled: seed % 4 === 0 });
+    CASES.push({ seed, tiles, dry, land: (p) => (dry(p) ? hexOf(tiles, p) : -1), fill: tiles.map((_, i) => (i < n - 1 ? 1 : (seed % 6 + 1) / 6)), wonders: tiles.flatMap((_, i) => ((seed + i) % 3 === 0 ? [{ stage: i, front: 20 + ((seed * 7 + i * 5) % 20), depth: 20 + ((seed * 3 + i * 11) % 20) }] : [])), walled: seed % 4 === 0 });
   }
 }
 const paint = CASES.map((c) => ({ c, p: paintCity(c) }));
@@ -79,13 +79,16 @@ describe('CP1: buildings', () => {
     }
   });
 
-  it('a tile\'s wonder stands on that tile\'s land, of a wonder\'s size', () => {
+  it('a tile\'s wonder stands on that tile\'s land, on its own footprint', () => {
     for (const { c, p } of paint) {
       const ws = p.buildings.filter((b) => b.kind === 'wonder');
       expect(ws.length).toBeLessThanOrEqual(c.wonders!.length);
       for (const w of ws) {
-        expect(c.wonders).toContain(w.stage);
-        expect([w.x1 - w.x0, w.y1 - w.y0]).toEqual([...SIZES.wonder[0]!]);
+        const asked = c.wonders!.find((x) => x.stage === w.stage)!;
+        expect(asked).toBeDefined();
+        // (Its own footprint, its front along the side it faces.)
+        expect([w.front, w.depth]).toEqual([asked.front, asked.depth]);
+        expect([w.x1 - w.x0, w.y1 - w.y0].sort()).toEqual([asked.front, asked.depth].sort());
         expect(c.land(w.at)).toBeGreaterThanOrEqual(0);
       }
       // (On open land every wonder asked for finds its place.)

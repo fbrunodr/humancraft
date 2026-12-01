@@ -1,24 +1,23 @@
 // Classical wonders (classical.ts): Petra, the Colossus, the Mausoleum,
-// the Statue of Zeus and the Temple of Solomon, each on its 7 × 7 site, in
-// site units (kit.ts), the front +z.
+// the Statue of Zeus and the Temple of Solomon, each on its own site (the
+// long ones in their true plans), in site units (kit.ts), the front +z.
 
 import * as THREE from 'three';
 import {
-  P, V, archPane, ball, box, column, cone, cyl, drumC, figure, flat, islet, pane, peristyle, rnd, rod,
-  shade, statue, steps, H, type G,
+  P, V, archPane, ball, box, cone, cyl, drumC, figure, flat, islet, pane, peristyle, rnd, rod,
+  shade, statue, steps, type G,
 } from './kit.ts';
 import { COLOSSUS, ZEUS } from './statues.ts';
 
 const MARBLE = 0xe6e0d2, GOLD = 0xd8b040, BRONZE = 0xa8783e;
 
-// A wonder in a city stands on a plain pad over its whole site (which fixes
-// the city's fit: a city cell is then about 0.039 site units), the monument
-// on it scaled by k to its height.
+// A wonder in a city stands on a plain pad, w × d, just wider than its own
+// footprint, the monument on it scaled by k (in all three, alike).
 const PAD = 0.003;
-function onPad(parts: G[], k: number): G[] {
+function onPad(parts: G[], k: number, w: number, d: number): G[] {
   const m = new THREE.Matrix4().makeTranslation(0, PAD, 0).multiply(new THREE.Matrix4().makeScale(k, k, k));
   for (const g of parts) g.applyMatrix4(m);
-  return [...box(2 * H, PAD, 2 * H, 0xcfc6b2, {}, 0xd6cdb9), ...parts];
+  return [...box(w, PAD, d, 0xcfc6b2, {}, 0xd6cdb9), ...parts];
 }
 
 // ---------- animals and figures of their own ----------
@@ -292,80 +291,94 @@ export function mausoleum(): G[] {
   out.push(...box(0.01, 0.006, 0.007, shade(C, 0.92), { y: yq + 0.002, z: -0.006 }));
   for (const s of [-1, 1]) out.push(P(new THREE.TorusGeometry(0.0035, 0.0006, 3, 10).rotateY(Math.PI / 2), shade(C, 0.85), { x: s * 0.0055, y: yq + 0.0035, z: -0.007 }));
   out.push(...figure(-0.002, -0.006, 0.013, 0xe8e0cc, { y: yq + 0.004, skin: 0xe2d6c0, arm: 0.6 }), ...figure(0.0025, -0.007, 0.012, 0xe2d6c0, { y: yq + 0.004, skin: 0xe2d6c0 }));
-  return onPad(out, 1.19);
+  return onPad(out, 1.19, 0.098 * 1.19 + 0.008, 0.114 * 1.19 + 0.008);
 }
 
 // ---------- Olympia ----------
 
 // Zeus enthroned in gold and ivory, brought out into the open: the temple's
-// Doric colonnade standing roofless round him on its platform, its frieze
-// of triglyphs and painted metopes; the god on his ebony and gold throne,
-// Victory in his right hand, his sceptre and eagle in his left, an olive
-// wreath on his head; the pool of oil before him; olive trees and pilgrims.
+// Doric colonnade standing roofless round him on its platform, in its true
+// plan (six columns by thirteen, the platform 1 : 2.3), its frieze of
+// triglyphs and painted metopes; the god far down it on his ebony and gold
+// throne, Victory in his right hand, his sceptre and eagle in his left, an
+// olive wreath on his head; before him the dark pavement and the pool of oil.
 export function statueOfZeus(): G[] {
-  const out: G[] = [], C = 0xe2d8c4;
-  const st = steps(0.1, 0.13, 3, 0.004, 0.0025, shade(C, 0.95), { z: -0.004 }, shade(C, 1.02));
+  const out: G[] = [], C = 0xe2d8c4, W = 0.108, D = 0.2367;
+  const st = steps(W, D, 3, 0.004, 0.0025, shade(C, 0.95), {}, shade(C, 1.02));
   out.push(...st.parts);
-  const y = st.y, zc = -0.004, colH = 0.052, hw = st.w / 2 - 0.0042, hd = st.d / 2 - 0.0042;
-  out.push(...peristyle(0, zc, hw, hd, 6, 8, (x, z) => column(x, y, z, 0.0036, colH, C, 'doric')));
+  const y = st.y, zc = 0, colH = 0.042, hw = st.w / 2 - 0.0052, hd = st.d / 2 - 0.0052;
+  out.push(...peristyle(0, zc, hw, hd, 6, 13, (x, z) => doricLite(x, y, z, 0.0039, colH, C)));
+  // (The floor's joints, across the front of the house.)
+  for (let j = 8; j < 12; j++) out.push(flat(st.w - 0.022, 0.0003, shade(C, 0.86), 0, zc - hd + (j * 2 * hd) / 12, y + 0.00015));
   // The entablature, a ring with no roof: architrave, frieze, cornice.
   const ye = y + colH, beams = (h: number, c: number, yy: number, grow: number) => {
     const t = 0.0085 + grow;
     out.push(...box(2 * hw + t, h, t, c, { y: yy, z: zc + hd }), ...box(2 * hw + t, h, t, c, { y: yy, z: zc - hd }));
     out.push(...box(t, h, 2 * hd - t + 0.0002, c, { x: hw, y: yy, z: zc }), ...box(t, h, 2 * hd - t + 0.0002, c, { x: -hw, y: yy, z: zc }));
   };
-  beams(0.004, C, ye, 0);
-  beams(0.0048, shade(C, 0.97), ye + 0.004, 0.0004);
-  beams(0.0022, shade(C, 1.02), ye + 0.0088, 0.0026);
-  beams(0.0014, shade(C, 1.05), ye + 0.011, 0.0018); // the sima
+  const AH = 0.005, FH = 0.0056;
+  beams(AH, C, ye, 0);
+  beams(FH, shade(C, 0.97), ye + AH, 0.0004);
+  beams(0.0024, shade(C, 1.02), ye + AH + FH, 0.0026);
+  beams(0.0014, shade(C, 1.05), ye + AH + FH + 0.0024, 0.0018); // the sima
   // The gilded shields Mummius hung on the east architrave.
-  for (let k = 0; k < 10; k++) out.push(P(new THREE.CircleGeometry(0.0013, 7), GOLD, { x: -hw + 0.0034 + (k * (2 * hw - 0.0068)) / 9, y: ye + 0.002, z: zc + hd + 0.00425 + 0.0002 }));
-  // The dark Eleusinian pavement before the god.
-  out.push(flat(0.032, 0.042, 0x3a3836, 0, zc + 0.008, y + 0.0001));
-  // Triglyphs (dark blue) and metopes (painted red) along the frieze's outer faces.
-  const fy = ye + 0.004, fo = 0.0085 / 2 + 0.0002 + 0.0002;
+  for (let k = 0; k < 10; k++) out.push(P(new THREE.CircleGeometry(0.0015, 7), GOLD, { x: -hw + 0.0034 + (k * (2 * hw - 0.0068)) / 9, y: ye + AH / 2, z: zc + hd + 0.00425 + 0.0002 }));
+  // Triglyphs (dark blue) and metopes (painted red) along the frieze's outer
+  // faces: a triglyph over each column and one between.
+  const fy = ye + AH, fo = 0.0085 / 2 + 0.0002 + 0.0002;
   for (const [s, ry] of [[1, 0], [-1, Math.PI]] as const) {
-    const m = 14;
+    const m = 10, bay = (2 * hw) / m;
     for (let k = 0; k <= m; k++) {
-      const x = -hw - 0.004 + (k * (2 * hw + 0.008)) / m;
-      out.push(pane(0.0016, 0.0048, 0x2f4a78, x, fy, zc + s * (hd + fo), ry));
-      for (const g of [-1, 1]) out.push(pane(0.00028, 0.004, 0x1c2c48, x + s * g * 0.00027, fy + 0.0004, zc + s * (hd + fo + 0.0001), ry));
-      if (k < m) out.push(pane(0.0026, 0.0034, 0xb0503a, x + (2 * hw + 0.008) / m / 2, fy + 0.0007, zc + s * (hd + fo), ry));
+      const x = -hw + k * bay;
+      out.push(pane(0.0034, FH, 0x2f4a78, x, fy, zc + s * (hd + fo), ry));
+      if (s > 0) for (const g of [-1, 1]) out.push(pane(0.0005, FH - 0.001, 0x1c2c48, x + g * 0.0007, fy + 0.0005, zc + s * (hd + fo + 0.0001), ry));
+      if (k < m) out.push(pane(0.0044, FH - 0.0014, 0xb0503a, x + bay / 2, fy + 0.0007, zc + s * (hd + fo), ry));
     }
   }
   for (const [s, ry] of [[1, Math.PI / 2], [-1, -Math.PI / 2]] as const) {
-    const m = 18;
+    const m = 24, bay = (2 * hd) / m;
     for (let k = 0; k <= m; k++) {
-      const z = zc - hd - 0.004 + (k * (2 * hd + 0.008)) / m;
-      out.push(pane(0.0016, 0.0048, 0x2f4a78, s * (hw + fo), fy, z, ry));
-      if (k < m) out.push(pane(0.0026, 0.0034, 0xb0503a, s * (hw + fo), fy + 0.0007, z + (2 * hd + 0.008) / m / 2, ry));
+      const z = zc - hd + k * bay;
+      out.push(pane(0.0034, FH, 0x2f4a78, s * (hw + fo), fy, z, ry));
+      if (k < m) out.push(pane(0.0046, FH - 0.0014, 0xb0503a, s * (hw + fo), fy + 0.0007, z + bay / 2, ry));
     }
   }
-  // Gilded acroteria at the corners, a Victory over the front.
-  // (Gilded tripod cauldrons at the corners, as at Olympia.)
-  const ya = ye + 0.0124;
+  // Gilded tripod cauldrons at the corners, as at Olympia; a Victory over the front.
+  const ya = ye + AH + FH + 0.0038;
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
     const x = sx * hw, z = zc + sz * hd;
     for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; out.push(rod(V(x + Math.cos(a) * 0.0019, ya, z + Math.sin(a) * 0.0019), V(x + Math.cos(a) * 0.0011, ya + 0.0042, z + Math.sin(a) * 0.0011), 0.00025, shade(GOLD, 0.8), 3)); }
     out.push(ball(0.0022, GOLD, { x, y: ya + 0.0046, z, sy: 0.75 }));
   }
   out.push(...figure(0, zc + hd, 0.01, GOLD, { y: ya, skin: GOLD, arm: 1 }));
-  // The pool of olive oil before the god, its white rim.
-  out.push(flat(0.022, 0.024, 0xf2ece0, 0, zc + 0.014, y + 0.0002), flat(0.018, 0.02, 0xa89a5a, 0, zc + 0.014, y + 0.0004));
-  for (const [w, d, x, z] of [[0.022, 0.002, 0, 0.012], [0.022, 0.002, 0, -0.012], [0.002, 0.02, 0.01, 0], [0.002, 0.02, -0.01, 0]] as const) out.push(...box(w, 0.0012, d, 0xf2ece0, { x, y, z: zc + 0.014 + z }, 0xf6f2ea));
-  // The god on his throne (its base and footstool carved with him).
-  const zt = zc - 0.026;
-  out.push(statue(ZEUS, 0.085, 0xd8c08a, { y, z: zt }));
-  return onPad(out, 1.04);
+  // The god on his throne (its base and footstool carved with him), two
+  // thirds of the way down the house, as he sat in its inner room.
+  const SH = 0.075, zt = zc - hd + 0.052, zo = zt + SH * 0.378 + 0.005 + 0.025;
+  out.push(statue(ZEUS, SH, 0xd8c08a, { y, z: zt }));
+  // The dark Eleusinian pavement before him; on it the pool of olive oil, its white rim.
+  out.push(flat(0.04, 0.05, 0x3a3836, 0, zo, y + 0.0001));
+  out.push(flat(0.026, 0.028, 0xf2ece0, 0, zo, y + 0.0002), flat(0.022, 0.024, 0xa89a5a, 0, zo, y + 0.0004));
+  for (const [w, d, x, z] of [[0.026, 0.002, 0, 0.013], [0.026, 0.002, 0, -0.013], [0.002, 0.024, 0.012, 0], [0.002, 0.024, -0.012, 0]] as const) out.push(...box(w, 0.0012, d, 0xf2ece0, { x, y, z: zo + z }, 0xf6f2ea));
+  return onPad(out, 1, W + 0.01, D + 0.01);
+}
+// A lighter Doric column (the kit's, its shaft and echinus eight-sided: there are thirty-four).
+function doricLite(x: number, y: number, z: number, r: number, h: number, c: number): G[] {
+  const cap = r * 1.1, sh = h - cap;
+  return [
+    cyl(r, r * 0.85, sh, 8, c, { x, y, z }),
+    cyl(r * 0.85, r * 1.2, cap * 0.55, 8, c, { x, y: y + sh, z }),
+    ...box(r * 2.5, cap * 0.45, r * 2.5, c, { x, y: y + sh + cap * 0.55, z }),
+  ];
 }
 
 // ---------- Jerusalem ----------
 
-// The First Temple after the Book of Kings, not to its measure but to its
-// character, filling its square: a terrace of hewn stone climbed by a broad
-// stair, its court walled in three courses of stone and one of cedar beams,
-// a gate in front. On a podium the house of white stone, its side chambers
-// stepping in by storey, narrow lattice windows high in the walls above
+// The First Temple after the Book of Kings, in its plan: a long terrace of
+// hewn stone climbed by a broad stair, its court walled in three courses of
+// stone and one of cedar beams, a gate in front. On a podium the long house
+// of white stone (three times as long as it is broad, half as high as it is
+// long and a little more), its three storeys of side chambers stepping in,
+// reaching half its height, narrow lattice windows high in the walls above
 // them, a cedar roof crested in gold; before it the tall porch, its great
 // cedar doors overlaid with gold and carved with palms and cherubim under a
 // winged sun, its registers of lattice windows between gilded bands, a
@@ -375,63 +388,64 @@ export function statueOfZeus(): G[] {
 // twelve oxen, the ten lavers on their wheeled stands.
 export function templeOfSolomon(): G[] {
   const out: G[] = [], S = 0xe8dcc0, CEDAR = 0x8a5a3a, DARK = 0x2e2620, PAVE = 0xe0d4b8;
-  const T = 0.01, front = 0.05;
+  const T = 0.01, HX = 0.068, HZ = 0.133, front = 0.105;
   // The terrace and its stair, the court's paving.
-  out.push(...box(2 * H, T, H + front, shade(S, 0.84), { z: (front - H) / 2 }, PAVE));
+  out.push(...box(2 * HX, T, HZ + front, shade(S, 0.84), { z: (front - HZ) / 2 }, PAVE));
   for (let i = 0; i < 4; i++) {
-    const d = H - front - i * 0.006;
-    out.push(...box(2 * H, (i + 1) * 0.002, d, shade(S, 0.84), { z: front + d / 2 }, shade(PAVE, 0.97)));
+    const d = HZ - front - i * 0.006;
+    out.push(...box(2 * HX, (i + 1) * 0.002, d, shade(S, 0.84), { z: front + d / 2 }, shade(PAVE, 0.97)));
   }
-  for (let i = 0; i < 6; i++) out.push(flat(2 * H - 0.012, 0.0003, shade(PAVE, 0.92), 0, front - 0.006 - i * 0.0062, T + 0.00005));
+  for (let i = 0; i < 8; i++) out.push(flat(2 * HX - 0.012, 0.0003, shade(PAVE, 0.92), 0, front - 0.006 - i * 0.0075, T + 0.00005));
   // The court's walls: three courses of stone and one of cedar; the gate's towers and lintel.
   const wall = (x: number, z: number, w: number, d: number, top = 0.026) => {
     for (let k = 0; k < 3; k++) out.push(...box(w, 0.0075, d, shade(S, 0.9 + k * 0.03), { x, y: T + k * 0.0075, z }));
     out.push(...box(w + 0.0006, top - 0.0225, d + 0.0006, CEDAR, { x, y: T + 0.0225, z }, shade(CEDAR, 1.1)));
   };
-  const wi = H - 0.0025;
-  wall(-wi, (front - 0.0025 - H) / 2 + 0.00125, 0.005, H + front - 0.0025);
-  wall(wi, (front - 0.0025 - H) / 2 + 0.00125, 0.005, H + front - 0.0025);
-  wall(0, -wi, 2 * H - 0.01, 0.005);
+  const wi = HX - 0.0025;
+  wall(-wi, (front - HZ) / 2, 0.005, HZ + front - 0.0025);
+  wall(wi, (front - HZ) / 2, 0.005, HZ + front - 0.0025);
+  wall(0, -(HZ - 0.0025), 2 * HX - 0.01, 0.005);
   for (const s of [-1, 1]) wall(s * (0.034 + (wi - 0.0025 - 0.034) / 2), front - 0.0025, wi - 0.0025 - 0.034, 0.005);
+  const GT = 0.044;
   for (const s of [-1, 1]) {
-    out.push(...box(0.012, 0.05, 0.009, shade(S, 0.95), { x: s * 0.028, y: T, z: front - 0.0025 }, shade(S, 0.9)));
-    out.push(...tsGorge(0.012, 0.009, 0.016, 0.013, 0.004, shade(S, 1.03), T + 0.05, front - 0.0025, s * 0.028));
-    out.push(...box(0.0164, 0.002, 0.0134, GOLD, { x: s * 0.028, y: T + 0.054, z: front - 0.0025 }, CEDAR));
-    out.push(...tsMerlon(s * 0.028, T + 0.056, front - 0.0025, 0.007, GOLD));
+    out.push(...box(0.012, GT, 0.009, shade(S, 0.95), { x: s * 0.028, y: T, z: front - 0.0025 }, shade(S, 0.9)));
+    out.push(...tsGorge(0.012, 0.009, 0.016, 0.013, 0.004, shade(S, 1.03), T + GT, front - 0.0025, s * 0.028));
+    out.push(...box(0.0164, 0.002, 0.0134, GOLD, { x: s * 0.028, y: T + GT + 0.004, z: front - 0.0025 }, CEDAR));
+    out.push(...tsMerlon(s * 0.028, T + GT + 0.006, front - 0.0025, 0.007, GOLD));
   }
   // The podium the house stands on, its steps up to the porch.
-  const zb = -0.068, zp0 = -0.014, zp1 = 0.008, P0 = 0.006, Y0 = T + P0;
+  const zb = -0.116, zp0 = 0.014, zp1 = 0.036, P0 = 0.006, Y0 = T + P0;
   out.push(...box(0.094, P0, zp1 + 0.004 - zb + 0.003, shade(S, 0.9), { z: (zp1 + 0.004 + zb - 0.003) / 2 }, shade(PAVE, 1.02)));
   out.push(...steps(0.03, 0.012, 3, P0 / 3, 0.0018, shade(S, 0.92), { y: T, z: zp1 + 0.004 + 0.006 }, shade(PAVE, 1.02)).parts);
-  // The side chambers: two storeys round the house, the upper stepping in, a cedar ledge, small windows.
-  const hw = 0.052, SH = 0.03;
-  for (let k = 0; k < 2; k++) {
+  // The side chambers: three storeys round the house, each stepping in, a cedar ledge, small windows.
+  const hw = 0.052, SH = 0.015;
+  for (let k = 0; k < 3; k++) {
     // (Their fronts run on into the porch.)
-    const w = 0.084 - k * 0.006, zbk = zb + k * 0.003, d = zp0 + 0.003 - zbk, y = Y0 + k * SH;
+    const w = 0.084 - k * 0.005, zbk = zb + k * 0.0025, d = zp0 + 0.003 - zbk, y = Y0 + k * SH;
     out.push(...box(w, SH, d, shade(S, 0.97 - k * 0.012), { y, z: zbk + d / 2 }, shade(CEDAR, 0.95)));
     out.push(...box(w + 0.002, 0.0025, d + 0.0005, CEDAR, { y: y + SH - 0.002, z: zbk + d / 2 - 0.001 }, shade(CEDAR, 1.1)));
-    out.push(...box(w + 0.0012, 0.0012, d + 0.0012, shade(S, 1.04), { y: y + 0.0075, z: zbk + d / 2 }));
-    for (const s of [-1, 1]) for (let j = 0; j < 7; j++) out.push(pane(0.0028, 0.0085, DARK, s * (w / 2 + 0.0002), y + 0.009, zbk + 0.004 + (j * (d - 0.008)) / 6, (s * Math.PI) / 2));
-    for (let j = 0; j < 7; j++) out.push(pane(0.0028, 0.0085, DARK, -w / 2 + 0.006 + (j * (w - 0.012)) / 6, y + 0.009, zbk - 0.0002, Math.PI));
+    out.push(...box(w + 0.0012, 0.001, d + 0.0012, shade(S, 1.04), { y: y + 0.0035, z: zbk + d / 2 }));
+    for (const s of [-1, 1]) for (let j = 0; j < 12; j++) out.push(pane(0.0024, 0.0056, DARK, s * (w / 2 + 0.0002), y + 0.0055, zbk + 0.005 + (j * (d - 0.01)) / 11, (s * Math.PI) / 2));
+    for (let j = 0; j < 7; j++) out.push(pane(0.0024, 0.0056, DARK, -w / 2 + 0.006 + (j * (w - 0.012)) / 6, y + 0.0055, zbk - 0.0002, Math.PI));
   }
   // The house rising above them: its narrow lattice windows, the cedar roof, the gilded cresting.
-  const hh = 0.125, hd = zp0 - (zb + 0.007);
+  const hh = 0.088, WY = Y0 + 0.054, WH = 0.02, hd = zp0 - (zb + 0.0075);
   out.push(...box(hw, hh, hd + 0.002, S, { y: Y0, z: zp0 - hd / 2 + 0.001 }, shade(CEDAR, 0.9)));
-  for (const s of [-1, 1]) for (let j = 0; j < 6; j++) {
-    const z = zp0 - hd + 0.005 + (j * (hd - 0.01)) / 5;
-    out.push(pane(0.0026, 0.03, DARK, s * (hw / 2 + 0.0002), Y0 + 0.07, z, (s * Math.PI) / 2));
-    for (const t of [-0.0007, 0.0007]) out.push(pane(0.0004, 0.03, 0xc8a050, s * (hw / 2 + 0.0004), Y0 + 0.07, z + t, (s * Math.PI) / 2));
-    out.push(...box(0.0034, 0.0016, 0.0044, shade(S, 1.04), { x: s * (hw / 2 + 0.0004), y: Y0 + 0.1, z }));
+  for (const s of [-1, 1]) for (let j = 0; j < 10; j++) {
+    const z = zp0 - hd + 0.007 + (j * (hd - 0.014)) / 9;
+    out.push(pane(0.0026, WH, DARK, s * (hw / 2 + 0.0002), WY, z, (s * Math.PI) / 2));
+    for (const t of [-0.0007, 0.0007]) out.push(pane(0.0004, WH, 0xc8a050, s * (hw / 2 + 0.0004), WY, z + t, (s * Math.PI) / 2));
+    out.push(...box(0.0034, 0.0016, 0.0044, shade(S, 1.04), { x: s * (hw / 2 + 0.0004), y: WY + WH, z }));
   }
-  for (let j = 0; j < 3; j++) out.push(pane(0.0026, 0.03, DARK, -0.014 + j * 0.014, Y0 + 0.07, zp0 - hd - 0.0002, Math.PI));
+  for (let j = 0; j < 3; j++) out.push(pane(0.0026, WH, DARK, -0.014 + j * 0.014, WY, zp0 - hd - 0.0002, Math.PI));
   // (A sill course under the windows, a cornice under the cedar roof.)
-  out.push(...box(hw + 0.0016, 0.0014, hd + 0.0036, shade(S, 1.05), { y: Y0 + 0.0682, z: zp0 - hd / 2 + 0.001 }));
+  out.push(...box(hw + 0.0016, 0.0014, hd + 0.0036, shade(S, 1.05), { y: WY - 0.0018, z: zp0 - hd / 2 + 0.001 }));
   out.push(...box(hw + 0.0018, 0.00276, hd + 0.0038, shade(S, 0.95), { y: Y0 + hh - 0.0028, z: zp0 - hd / 2 + 0.001 }, shade(S, 0.9)));
   out.push(...box(hw + 0.003, 0.0035, hd + 0.003, CEDAR, { y: Y0 + hh, z: zp0 - hd / 2 }, shade(CEDAR, 1.08)));
-  for (const s of [-1, 1]) for (let j = 0; j < 9; j++) out.push(...tsMerlon(s * (hw / 2 - 0.0005), Y0 + hh + 0.0035, zp0 - hd + 0.002 + (j * (hd - 0.004)) / 8, 0.004, GOLD));
+  for (const s of [-1, 1]) for (let j = 0; j < 15; j++) out.push(...tsMerlon(s * (hw / 2 - 0.0005), Y0 + hh + 0.0035, zp0 - hd + 0.002 + (j * (hd - 0.004)) / 14, 0.004, GOLD));
   for (let j = 0; j < 7; j++) out.push(...tsMerlon(-hw / 2 + 0.003 + (j * (hw - 0.006)) / 6, Y0 + hh + 0.0035, zp0 - hd + 0.0005, 0.004, GOLD));
   // The porch: a tall front, corner pilasters with their volute capitals.
-  const pw = 0.074, PH = 0.182, pd = zp1 - zp0, zpc = (zp0 + zp1) / 2, zf = zp1;
+  const pw = 0.066, PH = 0.12, pd = zp1 - zp0, zpc = (zp0 + zp1) / 2, zf = zp1;
   out.push(...box(pw + 0.004, 0.005, pd + 0.004, shade(S, 0.93), { y: Y0, z: zpc }));
   out.push(...box(pw, PH, pd, shade(S, 1.02), { y: Y0 + 0.005, z: zpc }));
   for (const s of [-1, 1]) {
@@ -442,35 +456,35 @@ export function templeOfSolomon(): G[] {
     out.push(...box(0.0095, 0.0018, 0.0058, shade(S, 1.05), { x, y: yc + 0.0042, z: zf + 0.0015 }));
   }
   // Its registers: gilded bands; three tall lattice windows; a row of slits; a frieze of golden flowers.
-  for (const yb of [0.088, 0.13, 0.16]) out.push(...box(pw + 0.0012, 0.0024, pd + 0.0012, GOLD, { y: Y0 + yb, z: zpc }));
+  for (const yb of [0.062, 0.091, 0.109]) out.push(...box(pw + 0.0012, 0.0024, pd + 0.0012, GOLD, { y: Y0 + yb, z: zpc }));
   for (const s of [-1, 1]) {
-    out.push(...archPane(0.006, 0.026, DARK, s * (pw / 2 + 0.0002), Y0 + 0.096, zpc, (s * Math.PI) / 2));
-    for (const t of [-0.0035, 0.0035]) out.push(pane(0.0022, 0.019, DARK, s * (pw / 2 + 0.0002), Y0 + 0.137, zpc + t, (s * Math.PI) / 2));
+    out.push(...archPane(0.006, 0.016, DARK, s * (pw / 2 + 0.0002), Y0 + 0.068, zpc, (s * Math.PI) / 2));
+    for (const t of [-0.0035, 0.0035]) out.push(pane(0.0022, 0.0105, DARK, s * (pw / 2 + 0.0002), Y0 + 0.0965, zpc + t, (s * Math.PI) / 2));
   }
-  for (let j = 0; j < 5; j++) out.push(pane(0.0024, 0.019, DARK, -0.016 + j * 0.008, Y0 + 0.137, zp0 - 0.0002, Math.PI));
-  for (const x of [-0.019, 0, 0.019]) {
-    out.push(...archPane(0.009, 0.026, DARK, x, Y0 + 0.096, zf + 0.0002));
-    for (let k = 0; k < 4; k++) out.push(pane(0.0005, 0.0285, 0xc8a050, x - 0.0033 + k * 0.0022, Y0 + 0.096, zf + 0.0004));
-    for (let k = 0; k < 4; k++) out.push(pane(0.009, 0.0005, 0xc8a050, x, Y0 + 0.101 + k * 0.006, zf + 0.0004));
+  for (let j = 0; j < 5; j++) out.push(pane(0.0022, 0.0105, DARK, -0.014 + j * 0.007, Y0 + 0.0965, zp0 - 0.0002, Math.PI));
+  for (const x of [-0.017, 0, 0.017]) {
+    out.push(...archPane(0.008, 0.016, DARK, x, Y0 + 0.068, zf + 0.0002));
+    for (let k = 0; k < 4; k++) out.push(pane(0.0005, 0.0182, 0xc8a050, x - 0.003 + k * 0.002, Y0 + 0.068, zf + 0.0004));
+    for (let k = 0; k < 4; k++) out.push(pane(0.008, 0.0005, 0xc8a050, x, Y0 + 0.0715 + k * 0.0038, zf + 0.0004));
   }
-  for (let j = 0; j < 7; j++) out.push(pane(0.0024, 0.019, DARK, -0.024 + j * 0.008, Y0 + 0.137, zf + 0.0002));
-  for (let j = 0; j < 9; j++) out.push(P(new THREE.CircleGeometry(0.0019, 8), GOLD, { x: -0.026 + j * 0.0065, y: Y0 + 0.172, z: zf + 0.0003 }));
+  for (let j = 0; j < 7; j++) out.push(pane(0.0022, 0.0105, DARK, -0.021 + j * 0.007, Y0 + 0.0965, zf + 0.0002));
+  for (let j = 0; j < 9; j++) out.push(P(new THREE.CircleGeometry(0.0018, 8), GOLD, { x: -0.0224 + j * 0.0056, y: Y0 + 0.1158, z: zf + 0.0003 }));
   // The doorway: a deep stepped frame, the cedar doors overlaid with gold, palms and cherubim, the winged sun.
-  const dw = 0.028, dh = 0.062, yd = Y0 + 0.005;
+  const dw = 0.022, dh = 0.04, yd = Y0 + 0.005;
   out.push(...box(dw + 0.014, dh + 0.008, 0.003, shade(S, 0.95), { y: yd, z: zf + 0.0015 }, shade(S, 0.92)));
   out.push(pane(dw + 0.008, dh + 0.004, shade(S, 0.86), 0, yd, zf + 0.0032));
   out.push(pane(dw, dh, CEDAR, 0, yd, zf + 0.0034));
   for (const s of [-1, 1]) {
     const xl = (s * dw) / 4;
     out.push(pane(dw / 2 - 0.003, dh - 0.006, GOLD, xl, yd + 0.003, zf + 0.0036));
-    out.push(pane(0.0006, dh - 0.03, shade(GOLD, 0.7), xl, yd + 0.006, zf + 0.0038));
-    for (let k = 0; k < 4; k++) for (const t of [-1, 1]) out.push(P(new THREE.PlaneGeometry(0.0005, 0.0045).translate(0, 0.00225, 0), shade(GOLD, 0.7), { x: xl, y: yd + 0.014 + k * 0.004, z: zf + 0.0038, rz: t * 0.75 }));
-    out.push(P(new THREE.CircleGeometry(0.0022, 8), shade(GOLD, 0.75), { x: xl, y: yd + dh - 0.012, z: zf + 0.0038 }));
-    for (const t of [-1, 1]) out.push(P(new THREE.PlaneGeometry(0.004, 0.0012), shade(GOLD, 0.75), { x: xl + t * 0.0028, y: yd + dh - 0.0105, z: zf + 0.0038, rz: t * 0.4 }));
+    out.push(pane(0.0006, dh - 0.021, shade(GOLD, 0.7), xl, yd + 0.006, zf + 0.0038));
+    for (let k = 0; k < 4; k++) for (const t of [-1, 1]) out.push(P(new THREE.PlaneGeometry(0.0005, 0.0038).translate(0, 0.0019, 0), shade(GOLD, 0.7), { x: xl, y: yd + 0.01 + k * 0.0035, z: zf + 0.0038, rz: t * 0.75 }));
+    out.push(P(new THREE.CircleGeometry(0.0019, 8), shade(GOLD, 0.75), { x: xl, y: yd + dh - 0.011, z: zf + 0.0038 }));
+    for (const t of [-1, 1]) out.push(P(new THREE.PlaneGeometry(0.003, 0.001), shade(GOLD, 0.75), { x: xl + t * 0.0022, y: yd + dh - 0.0097, z: zf + 0.0038, rz: t * 0.4 }));
   }
   out.push(pane(0.0005, dh, shade(CEDAR, 0.6), 0, yd, zf + 0.004));
-  out.push(P(new THREE.CircleGeometry(0.0035, 12), GOLD, { y: yd + dh + 0.008, z: zf + 0.0002 }));
-  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) out.push(P(new THREE.PlaneGeometry(0.012 - k * 0.002, 0.0012), GOLD, { x: s * (0.0095 - k * 0.0008), y: yd + dh + 0.0085 + k * 0.0016, z: zf + 0.0002, rz: s * 0.12 }));
+  out.push(P(new THREE.CircleGeometry(0.003, 12), GOLD, { y: yd + dh + 0.0118, z: zf + 0.0002 }));
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) out.push(P(new THREE.PlaneGeometry(0.01 - k * 0.002, 0.001), GOLD, { x: s * (0.0082 - k * 0.0008), y: yd + dh + 0.0112 + k * 0.0013, z: zf + 0.0002, rz: s * 0.12 }));
   // The gorge cornice and the golden cresting.
   const yt = Y0 + 0.005 + PH;
   out.push(...tsGorge(pw, pd, pw + 0.008, pd + 0.008, 0.007, shade(S, 1.04), yt, zpc));
@@ -479,11 +493,11 @@ export function templeOfSolomon(): G[] {
   for (const s of [-1, 1]) for (let j = 1; j < 4; j++) out.push(...tsMerlon(s * (pw / 2 + 0.002), yt + 0.0095, zp1 + 0.002 - (j * (pd + 0.004)) / 3, 0.0055, GOLD));
   // Jachin and Boaz: bronze shafts on stone bases; capitals of lily work hung with chains and pomegranates.
   for (const s of [-1, 1]) {
-    const x = s * 0.024, z = 0.019, yb = T;
+    const x = s * 0.025, z = zp1 + 0.011, yb = T;
     out.push(...box(0.014, 0.004, 0.014, shade(S, 0.9), { x, y: yb, z }, shade(S, 0.95)));
     out.push(drumC(0.0065, 0.0058, 0.004, 14, shade(BRONZE, 0.85), { x, y: yb + 0.004, z }));
-    out.push(cyl(0.0052, 0.0048, 0.07, 14, BRONZE, { x, y: yb + 0.008, z }));
-    const yc = yb + 0.078;
+    out.push(cyl(0.0052, 0.0048, 0.046, 14, BRONZE, { x, y: yb + 0.008, z }));
+    const yc = yb + 0.054;
     out.push(cyl(0.0048, 0.0078, 0.009, 14, shade(BRONZE, 1.08), { x, y: yc, z }));
     out.push(P(new THREE.TorusGeometry(0.0072, 0.0009, 3, 14).rotateX(Math.PI / 2), shade(BRONZE, 0.85), { x, y: yc + 0.0035, z }));
     out.push(P(new THREE.TorusGeometry(0.0079, 0.0009, 3, 14).rotateX(Math.PI / 2), shade(BRONZE, 0.85), { x, y: yc + 0.0085, z }));
@@ -500,7 +514,7 @@ export function templeOfSolomon(): G[] {
     out.push(ball(0.0034, shade(BRONZE, 1.25), { x, y: yc + 0.0175, z, sy: 1.4 }));
   }
   // The bronze altar: its ledge, horns at its corners, a ramp, its fire and smoke.
-  const xa = -0.041, za = 0.031;
+  const xa = -0.041, za = 0.076;
   out.push(...box(0.022, 0.012, 0.022, shade(BRONZE, 0.9), { x: xa, y: T, z: za }, 0x5a4030));
   out.push(...box(0.025, 0.0016, 0.025, BRONZE, { x: xa, y: T + 0.006, z: za }, shade(BRONZE, 1.05)));
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) out.push(cone(0.0017, 0.005, 4, BRONZE, { x: xa + x * 0.0095, y: T + 0.012, z: za + z * 0.0095 }));
@@ -508,7 +522,7 @@ export function templeOfSolomon(): G[] {
   out.push(ball(0.0045, 0xf0a040, { x: xa, y: T + 0.0145, z: za }, 1), ball(0.003, 0xffe08a, { x: xa, y: T + 0.0175, z: za }));
   for (let k = 0; k < 3; k++) out.push(ball(0.0022 + k * 0.0006, shade(0xe2ded8, 1 - k * 0.03), { x: xa + k * 0.0014, y: T + 0.02 + k * 0.0045, z: za - k * 0.001 }, 1));
   // The bronze Sea on its twelve oxen, three looking each way.
-  const sx = 0.041, sz = 0.031, yo = T;
+  const sx = 0.041, sz = 0.076, yo = T;
   for (let q = 0; q < 4; q++) {
     const a = (q * Math.PI) / 2;
     for (const t of [-1, 0, 1]) {
@@ -523,7 +537,7 @@ export function templeOfSolomon(): G[] {
   for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; out.push(P(new THREE.OctahedronGeometry(0.0008), shade(BRONZE, 1.2), { x: sx + Math.cos(a) * R * 0.86, y: yS + 0.0045, z: sz + Math.sin(a) * R * 0.86, ry: a })); }
   out.push(P(new THREE.CircleGeometry(R - 0.0007, 20).rotateX(-Math.PI / 2), 0x6f9aa8, { x: sx, y: yS + 0.0065, z: sz }));
   // The ten lavers on their wheeled stands, five along each side of the house.
-  for (const s of [-1, 1]) for (let j = 0; j < 5; j++) out.push(...tsLaver(s * 0.057, -0.058 + j * 0.0105, T));
+  for (const s of [-1, 1]) for (let j = 0; j < 5; j++) out.push(...tsLaver(s * 0.057, zb + 0.012 + j * 0.026, T));
   return out;
 }
 // A stepped merlon (as on Phoenician walls), s wide, standing at x, y, z.

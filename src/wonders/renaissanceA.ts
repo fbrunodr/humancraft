@@ -1,7 +1,7 @@
 // Four of the Renaissance era's wonders (renaissance.ts): the Taj Mahal,
 // St Basil's Cathedral, Himeji Castle and the Forbidden City, each the
-// monument alone on a plain pad filling its 7 × 7 site (in a city 1 cell
-// is about 0.039 site units), in site units (kit.ts), the front +z.
+// monument alone on a plain pad of its own shape (square, or long for the
+// palace), each in its true proportions, in site units (kit.ts), the front +z.
 
 import * as THREE from 'three';
 import { chamfered, frustum, gable, ring } from '../houseKit.ts';
@@ -57,22 +57,24 @@ const TAJ = { WM: 0xf3eee4, WM2: 0xe2dccd, BACK: 0xd8d0c1, SOFT: 0xe9e2d4, GREY:
 // its lotus crown and the tall gilded finial with the crescent; four
 // chhatris round it. The four minarets at the plinth's corners, three
 // balconies each, ringed in dark inlay, a chhatri on top, each leaning
-// slightly outward. (Built small, then drawn up to fill its site and stand
-// about five cells tall, a little more up than across, so the dome keeps
-// the real one's proportions: stretch.)
+// slightly outward. Its true proportions: the plinth a square 1.67 times
+// the tomb's width, the dome a little over half the tomb's width, the
+// minarets three quarters of it tall. (Built small, then drawn up evenly:
+// stretch.)
+const TAJ_S = 2.18;
 export function tajMahal(): G[] {
   const out: G[] = [];
   const { WM, WM2, GREY, INLAY, GOLD } = TAJ;
   const FACES = [0, 1, 2, 3].map((f) => (f * Math.PI) / 2);
   // The plinth: a core, its four arcaded walls, base course and cornice; an
   // inlaid border on its top.
-  const ph = 0.0055, pw = 0.066, pT = 0.001, ptop = ph + 0.0001;
+  const ph = 0.0055, pw = 0.0765, pT = 0.001, ptop = ph + 0.0001;
   out.push(...box(pw - 2 * pT, ph, pw - 2 * pT, TAJ.BACK, {}, WM2));
   out.push(...box(pw + 0.0008, 0.0006, pw + 0.0008, WM2));
   out.push(...box(pw + 0.0008, 0.0005, pw + 0.0008, WM, { y: ph - 0.0004 }, WM2));
-  const bays = Array.from({ length: 7 }, (_, i) => ({ t: -pw / 2 + 0.005 + (i * (pw - 0.01)) / 6, y: 0.0011, w: 0.0028, h: 0.0012, backed: false, door: false, frame: false }));
+  const bays = Array.from({ length: 9 }, (_, i) => ({ t: -pw / 2 + 0.0085 + (i * (pw - 0.017)) / 8, y: 0.0011, w: 0.0028, h: 0.0012, backed: false, door: false, frame: false }));
   for (const ry of FACES) out.push(...nicheWall(pw, ph - 0.0004, pT, bays, 0, 0, pw / 2, ry, 0, 0, 2));
-  for (const hs of [0.0262, 0.0302]) for (const s of [-1, 1]) {
+  for (const hs of [0.0268, 0.0322]) for (const s of [-1, 1]) {
     out.push(flat(2 * hs + 0.0004, 0.0004, GREY, 0, s * hs, ptop + 0.00005), flat(0.0004, 2 * hs - 0.0004, GREY, s * hs, 0, ptop + 0.00005));
   }
 
@@ -132,34 +134,34 @@ export function tajMahal(): G[] {
 
   // The drum on its base course, its blind arcade under a cornice.
   const dy = by + bh;
-  out.push(lathe([[0.0137, 0], [0.0137, 0.0013], [0.0128, 0.0013]], 20, WM2, { y: dy }), cyl(0.0128, 0.0128, 0.0068, 20, WM, { y: dy + 0.0013 }), lathe([[0.0128, 0], [0.0135, 0.0002], [0.0133, 0.0006], [0.0128, 0.0006]], 20, WM, { y: dy + 0.0079 }));
+  out.push(lathe([[0.0106, 0], [0.0106, 0.0013], [0.0098, 0.0013]], 20, WM2, { y: dy }), cyl(0.0098, 0.0098, 0.0068, 20, WM, { y: dy + 0.0013 }), lathe([[0.0098, 0], [0.0104, 0.0002], [0.0102, 0.0006], [0.0098, 0.0006]], 20, WM, { y: dy + 0.0079 }));
   for (let i = 0; i < 12; i++) {
     const ry = (i / 12) * Math.PI * 2;
-    const [x1, z1] = onFace(0, 0, 0.01302, ry, 0), [x2, z2] = onFace(0, 0, 0.01309, ry, 0);
-    out.push(pointed(0.0027, 0.0034, TAJ.BACK, x1, dy + 0.0017, z1, ry, 2), pointed(0.0011, 0.0022, TAJ.DOOR, x2, dy + 0.0019, z2, ry, 1));
+    const [x1, z1] = onFace(0, 0, 0.01002, ry, 0), [x2, z2] = onFace(0, 0, 0.01009, ry, 0);
+    out.push(pointed(0.0021, 0.0037, TAJ.BACK, x1, dy + 0.0017, z1, ry, 2), pointed(0.0009, 0.0024, TAJ.DOOR, x2, dy + 0.0019, z2, ry, 1));
   }
-  // The onion dome (as tall as it is wide, on its drum), its lotus crown,
-  // the gilded finial and its crescent.
-  const top = dy + 0.0085, DH = 0.0275, ky = DH / 0.0213, ft = top + DH - 0.0008;
-  out.push(lathe(([[0.0128, 0], [0.0155, 0.0033], [0.0166, 0.007], [0.0158, 0.0105], [0.0128, 0.0143], [0.0083, 0.0174], [0.0039, 0.0196], [0.0014, 0.0207], [0, 0.0213]] as const).map(([r, h]) => [r, h * ky] as const), 20, WM, { y: top }));
-  out.push(lathe([[0, 0], [0.0032, 0.0004], [0.0024, 0.0012], [0.001, 0.0016]], 8, WM2, { y: ft }));
+  // The onion dome (a little over half the tomb's width, nearly as tall as
+  // it is wide, on its drum), its lotus crown, the gilded finial and its crescent.
+  const top = dy + 0.0085, DH = 0.0222, ky = DH / 0.0213, kr = 0.0098 / 0.0128, ft = top + DH - 0.0008;
+  out.push(lathe(([[0.0128, 0], [0.0155, 0.0033], [0.0166, 0.007], [0.0158, 0.0105], [0.0128, 0.0143], [0.0083, 0.0174], [0.0039, 0.0196], [0.0014, 0.0207], [0, 0.0213]] as const).map(([r, h]) => [r * kr, h * ky] as const), 20, WM, { y: top }));
+  out.push(lathe([[0, 0], [0.0027, 0.0004], [0.002, 0.0012], [0.001, 0.0016]], 8, WM2, { y: ft }));
   for (let i = 0; i < 6; i++) {
     const t = (i / 6) * Math.PI * 2;
-    out.push(P(new THREE.OctahedronGeometry(0.0009), WM2, { x: Math.sin(t) * 0.0027, y: ft - 0.0002, z: Math.cos(t) * 0.0027, ry: t, sx: 0.55, sy: 0.35, sz: 1.15 }));
+    out.push(P(new THREE.OctahedronGeometry(0.0009), WM2, { x: Math.sin(t) * 0.0023, y: ft - 0.0002, z: Math.cos(t) * 0.0023, ry: t, sx: 0.55, sy: 0.35, sz: 1.0 }));
   }
   out.push(lathe([[0.0005, 0], [0.0011, 0.0008], [0.0004, 0.0015], [0.0009, 0.0023], [0.0003, 0.0029], [0.0005, 0.0035], [0.0002, 0.004]], 6, GOLD, { y: ft + 0.0004 }));
   out.push(cyl(0.00024, 0.0002, 0.0041, 4, GOLD, { y: ft + 0.0043 }), cone(0.00016, 0.003, 4, GOLD, { y: ft + 0.0084 }));
   for (const [yy, rr] of [[0.0063, 0.0005], [0.0077, 0.00035]] as const) out.push(ball(rr, GOLD, { y: ft + yy }));
   out.push(P(new THREE.TorusGeometry(0.0013, 0.00024, 3, 6, Math.PI * 1.4).rotateZ(0.8 * Math.PI), GOLD, { y: ft + 0.0097 }));
   // The four chhatris round the dome.
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) out.push(...chhatri(sx * 0.0165, sz * 0.0165, dy + 0.0002, 0.0045, WM, WM2, GOLD));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) out.push(...chhatri(sx * 0.0146, sz * 0.0146, dy + 0.0002, 0.0043, WM, WM2, GOLD));
   // The minarets, each leaning a little outward.
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
     const x = sx * (pw / 2 - 0.0035), z = sz * (pw / 2 - 0.0035), y = by;
     const m = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationAxis(V(sz, 0, -sx).normalize(), 0.035)).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z));
     out.push(...minaret(x, z, y).map((g) => g.applyMatrix4(m)));
   }
-  return [flat(2 * H, 2 * H, 0xd8d0c0, 0, 0, PAD_Y), ...stretch(out, 2.18, 2.4)];
+  return [flat(2 * TAJ_S * (pw / 2 + 0.002), 2 * TAJ_S * (pw / 2 + 0.002), 0xd8d0c0, 0, 0, PAD_Y), ...stretch(out, TAJ_S, TAJ_S)];
 }
 // A pointed arch's outline (as pointed()), w wide, its sides h high, its
 // bottom middle at (x, y), traced into p.
@@ -268,16 +270,16 @@ function guldasta(x: number, z: number, y: number, h: number, r: number): G[] {
 // stages, each ringed with dark inlay, a balcony on corbels over each,
 // a chhatri on top.
 function minaret(x: number, z: number, y: number): G[] {
-  const out: G[] = [lathe([[0.0038, 0], [0.0035, 0.0024], [0.0029, 0.0024]], 8, TAJ.WM2, { x, y, z })];
+  const out: G[] = [lathe([[0.0032, 0], [0.003, 0.0024], [0.0024, 0.0024]], 8, TAJ.WM2, { x, y, z })];
   let yy = y + 0.0024;
-  for (const [r0, r1, h] of [[0.0029, 0.0027, 0.0128], [0.0026, 0.0024, 0.0108], [0.0023, 0.0021, 0.0088]] as const) {
+  for (const [r0, r1, h] of [[0.0024, 0.0022, 0.0092], [0.0021, 0.002, 0.0077], [0.0019, 0.0017, 0.0062]] as const) {
     out.push(cyl(r0, r1, h, 8, TAJ.WM, { x, y: yy, z }));
     { const rf = (r0 + r1) / 2 + 0.00006; out.push(cyl(rf, rf, 0.00028, 8, TAJ.INLAY, { x, y: yy + h * 0.5, z })); }
     yy += h;
     // The balcony: its corbelled underside and parapet.
-    out.push(lathe([[r1, 0], [r1 + 0.0016, 0.0009], [r1 + 0.0016, 0.0019]], 8, TAJ.WM2, { x, y: yy - 0.0002, z }));
+    out.push(lathe([[r1, 0], [r1 + 0.0014, 0.0008], [r1 + 0.0014, 0.0017]], 8, TAJ.WM2, { x, y: yy - 0.0002, z }));
   }
-  out.push(...chhatri(x, z, yy + 0.0007, 0.0032, TAJ.WM, TAJ.WM2, TAJ.GOLD, 6));
+  out.push(...chhatri(x, z, yy + 0.0007, 0.0027, TAJ.WM, TAJ.WM2, TAJ.GOLD, 6));
   return out;
 }
 // A chhatri (a domed kiosk), r wide, standing on y: its platform, n slim
@@ -312,26 +314,28 @@ function chhatri(x: number, z: number, y: number, r: number, c: number, c2: numb
 // its tiers of kokoshnik gables, its drum and its onion dome, striped,
 // twisted, scaled and checked in its own colours, a gilded cross on each;
 // the arcaded gallery round them in red brick and white stone, a town
-// storey high. (Drawn up to fill its site and stand about five and a half
-// cells tall: stretch.)
+// storey high. Its true proportions: the gallery a regular octagon close
+// round the chapels, the whole about one and a half times as tall as it is
+// wide. (Built small, then drawn up evenly: stretch; U, its heights' measure.)
+const SB_S = 1.38;
 export function stBasils(): G[] {
   const out: G[] = [];
   const BRICK = 0xa8452f, TRIM = 0xefe9dd, DARK = 0x3a2a24, GOLD = 0xd8b048;
-  const cz = 0, gy = 0.0205;
-  // The gallery: an octagon a storey high on its basement, its white
+  const U = 1.18, cz = 0, gy = 0.0205 * U;
+  // The gallery: a regular octagon a storey high on its basement, its white
   // cornice, the terrace on top: small basement windows under a white
-  // band, the open arcade over it.
-  out.push(...chamfered(0.104, gy, 0.1, 0.28, BRICK, { z: cz }, shade(BRICK, 0.82)));
-  out.push(...chamfered(0.1052, 0.0012, 0.1012, 0.28, TRIM, { y: gy - 0.0014, z: cz }));
-  out.push(...chamfered(0.1052, 0.0009, 0.1012, 0.28, TRIM, { y: 0.0072, z: cz }));
-  out.push(...chamfered(0.1046, 0.0012, 0.1006, 0.28, shade(BRICK, 0.8), { y: 0.0001, z: cz }));
+  // band, the open arcade over it, on all eight sides.
+  const GW = 0.096, CUT = 1 / (2 + Math.SQRT2);
+  out.push(...chamfered(GW, gy, GW, CUT, BRICK, { z: cz }, shade(BRICK, 0.82)));
+  out.push(...chamfered(GW + 0.0012, 0.0014, GW + 0.0012, CUT, TRIM, { y: gy - 0.0016, z: cz }));
+  out.push(...chamfered(GW + 0.0012, 0.001, GW + 0.0012, CUT, TRIM, { y: 0.0072 * U, z: cz }));
+  out.push(...chamfered(GW + 0.0006, 0.0014, GW + 0.0006, CUT, shade(BRICK, 0.8), { y: 0.0001, z: cz }));
   for (let f = 0; f < 8; f++) {
-    const ry = (f * Math.PI) / 4, axis = f % 2 === 0, d = axis ? (f % 4 === 0 ? 0.05 : 0.052) : 0.0517 * 0.98;
-    const len = axis ? 0.042 : 0.04, n = 5;
+    const ry = (f * Math.PI) / 4, len = 0.036, n = 5;
     for (let i = 0; i < n; i++) {
-      const t = -len / 2 + (i + 0.5) * (len / n), [x, z] = onFace(0, cz, d + 0.0003, ry, t);
-      out.push(...archTop(0.0044, 0.0062, TRIM, x, 0.0094, z, ry), ...archTop(0.0032, 0.0058, DARK, ...sh(x, z, ry, 0.0002, 0.0096), ry));
-      out.push(...archTop(0.0024, 0.0018, TRIM, x, 0.0026, z, ry), ...archTop(0.0014, 0.0015, DARK, ...sh(x, z, ry, 0.0002, 0.0028), ry));
+      const t = -len / 2 + (i + 0.5) * (len / n), [x, z] = onFace(0, cz, GW / 2 + 0.0003, ry, t);
+      out.push(...archTop(0.0044, 0.0062 * U, TRIM, x, 0.0094 * U, z, ry), ...archTop(0.0032, 0.0058 * U, DARK, ...sh(x, z, ry, 0.0002, 0.0096 * U), ry));
+      out.push(...archTop(0.0024, 0.0018 * U, TRIM, x, 0.0026 * U, z, ry), ...archTop(0.0014, 0.0015 * U, DARK, ...sh(x, z, ry, 0.0002, 0.0028 * U), ry));
     }
   }
   // The chapels.
@@ -341,25 +345,25 @@ export function stBasils(): G[] {
   ];
   // Great chapels on the axes, lesser between; the front one first.
   const axes = [[0, 0.032], [0.032, 0], [0, -0.032], [-0.032, 0]] as const;
-  axes.forEach(([x, z], i) => out.push(...chapel(x, cz + z, gy - 0.0003, 0.02, 0.029, 0.0055, 0.011, 0.0092, 0.0175, schemes[i]!, BRICK, TRIM, DARK, GOLD)));
+  axes.forEach(([x, z], i) => out.push(...chapel(x, cz + z, gy - 0.0003, 0.02, 0.029 * U, 0.0055, 0.011 * U, 0.0092, 0.0175 * U, schemes[i]!, BRICK, TRIM, DARK, GOLD)));
   const diag = [[0.0235, 0.0235], [0.0235, -0.0235], [-0.0235, -0.0235], [-0.0235, 0.0235]] as const;
-  diag.forEach(([x, z], i) => out.push(...chapel(x, cz + z, gy - 0.0003, 0.0132, 0.023, 0.0039, 0.008, 0.0064, 0.012, schemes[4 + i]!, BRICK, TRIM, DARK, GOLD)));
+  diag.forEach(([x, z], i) => out.push(...chapel(x, cz + z, gy - 0.0003, 0.0132, 0.023 * U, 0.0039, 0.008 * U, 0.0064, 0.012 * U, schemes[4 + i]!, BRICK, TRIM, DARK, GOLD)));
   // The central chapel: its octagon, tiers of gables, the tented spire and its little dome.
-  const cw = 0.026, ch = 0.044;
+  const cw = 0.026, ch = 0.044 * U;
   out.push(...chamfered(cw, ch + 0.0003, cw, 0.29, BRICK, { y: gy - 0.0003, z: cz }));
-  for (const yy of [0.013, 0.028, ch - 0.0012]) out.push(...chamfered(cw + 0.001, 0.0011, cw + 0.001, 0.29, TRIM, { y: gy + yy, z: cz }));
+  for (const yy of [0.013 * U, 0.028 * U, ch - 0.0012]) out.push(...chamfered(cw + 0.001, 0.0011, cw + 0.001, 0.29, TRIM, { y: gy + yy, z: cz }));
   for (let f = 0; f < 8; f++) {
     const ry = (f * Math.PI) / 4, [x, z] = onFace(0, cz, cw / 2 + 0.0003, ry, 0);
-    out.push(...archTop(0.0032, 0.0075, TRIM, x, gy + 0.0165, z, ry), ...archTop(0.0019, 0.0065, DARK, ...sh(x, z, ry, 0.0002, gy + 0.0172), ry));
-    for (const t of [-0.0035, 0.0035]) { const [x2, z2] = onFace(0, cz, cw / 2 + 0.0003, ry, t); out.push(...archTop(0.0022, 0.0038, TRIM, x2, gy + 0.0315, z2, ry)); }
+    out.push(...archTop(0.0032, 0.0075 * U, TRIM, x, gy + 0.0165 * U, z, ry), ...archTop(0.0019, 0.0065 * U, DARK, ...sh(x, z, ry, 0.0002, gy + 0.0172 * U), ry));
+    for (const t of [-0.0035, 0.0035]) { const [x2, z2] = onFace(0, cz, cw / 2 + 0.0003, ry, t); out.push(...archTop(0.0022, 0.0038 * U, TRIM, x2, gy + 0.0315 * U, z2, ry)); }
   }
   let y = gy + ch;
-  out.push(...kokoshniks(0, cz, y, cw, 8, TRIM, BRICK), ...kokoshniks(0, cz, y + 0.0032, cw * 0.82, 8, TRIM, BRICK, Math.PI / 8));
-  out.push(octFrustum(cw * 0.98, cw * 0.62, 0.0065, BRICK, 0, y, cz));
-  y += 0.0065;
-  out.push(...chamfered(cw * 0.62, 0.0035, cw * 0.62, 0.29, TRIM, { y, z: cz }));
-  y += 0.0035;
-  const tent = 0.034;
+  out.push(...kokoshniks(0, cz, y, cw, 8, TRIM, BRICK), ...kokoshniks(0, cz, y + 0.0032 * U, cw * 0.82, 8, TRIM, BRICK, Math.PI / 8));
+  out.push(octFrustum(cw * 0.98, cw * 0.62, 0.0065 * U, BRICK, 0, y, cz));
+  y += 0.0065 * U;
+  out.push(...chamfered(cw * 0.62, 0.0035 * U, cw * 0.62, 0.29, TRIM, { y, z: cz }));
+  y += 0.0035 * U;
+  const tent = 0.034 * U;
   out.push(P(new THREE.ConeGeometry(cw * 0.33, tent, 8, 1, true).translate(0, tent / 2, 0).rotateY(Math.PI / 8), 0xe8dfcc, { y, z: cz }));
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8 + Math.PI / 8, rr = cw * 0.33 / Math.cos(Math.PI / 8) * Math.cos(Math.PI / 8);
@@ -371,10 +375,10 @@ export function stBasils(): G[] {
     out.push(ball(0.0006, 0xd8b048, { x: Math.cos(a) * rr, y: y + tent * f, z: cz + Math.sin(a) * rr }));
   }
   y += tent;
-  out.push(drumC(0.0022, 0.0022, 0.004, 8, BRICK, { y: y - 0.002, z: cz }));
-  out.push(...striped(0.0042, 0.008, [GOLD, shade(GOLD, 0.85)], 10, 0.6, false, 0, y + 0.002, cz));
-  out.push(...cross(0, y + 0.01, cz, 0.006, GOLD));
-  return [flat(2 * H, 2 * H, 0xa8a296, 0, 0, PAD_Y), ...stretch(out, 1.38, 1.79)];
+  out.push(drumC(0.0022, 0.0022, 0.004 * U, 8, BRICK, { y: y - 0.002 * U, z: cz }));
+  out.push(...striped(0.0042, 0.008 * U, [GOLD, shade(GOLD, 0.85)], 10, 0.6, false, 0, y + 0.002 * U, cz));
+  out.push(...cross(0, y + 0.01 * U, cz, 0.006 * U, GOLD));
+  return [flat(2 * SB_S * (GW / 2 + 0.003), 2 * SB_S * (GW / 2 + 0.003), 0xa8a296, 0, 0, PAD_Y), ...stretch(out, SB_S, SB_S)];
 }
 // (A spot nudged out from a face, for what lies on what lies on it.)
 const shift = (x: number, z: number, ry: number, d: number): [number, number] => [x + Math.sin(ry) * d, z + Math.cos(ry) * d];
@@ -392,7 +396,7 @@ function archTop(w: number, h: number, c: number, x: number, y: number, z: numbe
 // back into the chapel (in `inner`, the wall's colour), its front edged by a
 // white arch (c).
 function kokoshniks(x: number, z: number, y: number, w: number, n: number, c: number, inner: number, turn = 0): G[] {
-  const out: G[] = [], side = w * 0.42, R = side / 2, k = 1.25, depth = w * 0.32, S = 6;
+  const out: G[] = [], side = w * 0.42, R = side / 2, k = 1.45, depth = w * 0.32, S = 6;
   // (Its front and its rounded top, open behind and below: those are inside the chapel.)
   const arc = Array.from({ length: S + 1 }, (_, j) => { const a = Math.PI - (j / S) * Math.PI; return [Math.cos(a) * R, Math.sin(a) * R * k] as const; });
   const p: number[] = [];
@@ -491,28 +495,30 @@ const HJ = { WHITE: 0xf3f1ea, EAVE: 0xe0ddd4, ROOF: 0x5a646e, EDGE: 0x454c54, RI
 // the hips mortared white), its triangular gables (chidori-hafu) and curved
 // ones (kara-hafu) with gilded ornaments, golden fish on the ridge; its
 // three lesser keeps round a court, joined to it by two-storey corridors.
-// (Drawn up to fill its site and stand about five cells tall: stretch.)
+// Its true proportions: the great keep broad (about 1.4 times as tall as it
+// is long, over its base), twice the lesser keeps' size. (Built small, then
+// drawn up evenly: stretch.)
 export function himejiCastle(): G[] {
   const out: G[] = [];
   // The terrace of battered stone, gravel on top.
-  const tw = 0.1, td = 0.086, th = 0.012;
-  out.push(...battered(0, 0, 0, tw - 0.006, td - 0.006, th, 0.003, 4, HJ.STONE, HJ.GRAVEL));
+  const tw = 0.1, td = 0.086, th = 0.0175;
+  out.push(...battered(0, 0, 0, tw - 0.006, td - 0.006, th, 0.004, 4, HJ.STONE, HJ.GRAVEL));
   const top = th, iw = tw - 0.006, id = td - 0.006, X = iw / 2 - 0.002, Z = id / 2 - 0.002;
   // Its walls, the gate in the front one, the corner turrets.
   out.push(...dobei(-X, Z, -0.0085, Z, top), ...dobei(0.0085, Z, X, Z, top), ...dobei(-X, -Z, -X, Z, top), ...dobei(X, -Z, X, Z, top), ...dobei(-X, -Z, X, -Z, top));
   out.push(...gate(0, Z, top));
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) out.push(...turret(sx * (X - 0.0035), sz * (Z - 0.0032), top, sx * sz > 0 ? 0 : Math.PI / 2));
   // The great keep: five storeys, a roof over each, the gables on them.
-  out.push(...keep(0.014, 0.008, top, [[0.034, 0.028, 0.009], [0.03, 0.024, 0.0075], [0.026, 0.021, 0.0072], [0.022, 0.018, 0.0066], [0.017, 0.014, 0.0072]], [
+  out.push(...keep(0.017, 0.007, top, [[0.04, 0.031, 0.0072], [0.035, 0.027, 0.006], [0.03, 0.023, 0.0058], [0.025, 0.019, 0.0054], [0.019, 0.015, 0.006]], [
     { front: 'pair', side: 'one' }, { front: 'big', side: 'none' }, { front: 'kara', side: 'pair' }, { front: 'pair', side: 'kara' },
   ], true));
   // The lesser keeps, the corridors joining them to it and each other.
-  out.push(...keep(-0.026, 0.012, top, [[0.02, 0.017, 0.0075], [0.016, 0.014, 0.0066], [0.012, 0.011, 0.0066]], [{ front: 'one', side: 'one' }, { front: 'kara', side: 'none' }], false));
-  out.push(...keep(-0.026, -0.022, top, [[0.018, 0.016, 0.0072], [0.014, 0.012, 0.0064], [0.011, 0.01, 0.0062]], [{ front: 'one', side: 'none' }, { front: 'none', side: 'one' }], false));
-  out.push(...keep(0.016, -0.028, top, [[0.018, 0.016, 0.0072], [0.014, 0.012, 0.0064], [0.011, 0.01, 0.0062]], [{ front: 'big', side: 'none' }, { front: 'one', side: 'none' }], false));
-  out.push(...corridor(-0.026, 0.003, -0.026, -0.013, top), ...corridor(-0.017, -0.024, 0.007, -0.027, top));
-  out.push(...corridor(0.016, -0.019, 0.016, -0.006, top), ...corridor(-0.016, 0.012, -0.003, 0.012, top));
-  return [flat(2 * H, 2 * H, 0xcfc8b8, 0, 0, PAD_Y), ...stretch(out, 1.44, 2.1)];
+  out.push(...keep(-0.027, 0.012, top, [[0.02, 0.017, 0.006], [0.016, 0.014, 0.0052], [0.012, 0.011, 0.0052]], [{ front: 'one', side: 'one' }, { front: 'kara', side: 'none' }], false));
+  out.push(...keep(-0.027, -0.022, top, [[0.018, 0.016, 0.0058], [0.014, 0.012, 0.005], [0.011, 0.01, 0.005]], [{ front: 'one', side: 'none' }, { front: 'none', side: 'one' }], false));
+  out.push(...keep(0.018, -0.027, top, [[0.018, 0.016, 0.0058], [0.014, 0.012, 0.005], [0.011, 0.01, 0.005]], [{ front: 'big', side: 'none' }, { front: 'one', side: 'none' }], false));
+  out.push(...corridor(-0.027, 0.0035, -0.027, -0.014, top), ...corridor(-0.018, -0.0235, 0.009, -0.0262, top));
+  out.push(...corridor(0.018, -0.019, 0.018, -0.0085, top), ...corridor(-0.017, 0.012, -0.003, 0.012, top));
+  return [flat(2 * H, 2 * H, 0xcfc8b8, 0, 0, PAD_Y), ...stretch(out, 1.44, 1.44)];
 }
 // A base of stone w × d at its top, h high, its faces' curved batter
 // (musha-gaeshi: flaring out at the foot, upright at the top) B wide; in n
@@ -652,8 +658,8 @@ function storey(x: number, z: number, y: number, w: number, d: number, h: number
     const f = ry + fr, n = Math.max(1, Math.floor(len / 0.0042));
     for (let k = 0; k < n; k++) {
       const t = -len / 2 + (k + 0.5) * (len / n), [fx, fz] = onFace(x, z, o + 0.0002, f, t);
-      if (framed) { const [gx, gz] = onFace(x, z, o + 0.0001, f, t); out.push(pane(0.0021, 0.0022, HJ.FRAME, gx, y + h * 0.42 - 0.0003, gz, f)); }
-      out.push(pane(0.0015, 0.0016, HJ.WIN, fx, y + h * 0.42, fz, f));
+      if (framed) { const [gx, gz] = onFace(x, z, o + 0.0001, f, t); out.push(pane(0.0021, 0.0027, HJ.FRAME, gx, y + h * 0.42 - 0.00035, gz, f)); }
+      out.push(pane(0.0015, 0.002, HJ.WIN, fx, y + h * 0.42, fz, f));
     }
   }
   return out;
@@ -665,9 +671,9 @@ function gables(x: number, z: number, y: number, w: number, d: number, rh: numbe
   const out: G[] = [];
   for (const [kind, len, o, f] of [[front, w, d / 2, 0], [front, w, d / 2, Math.PI], [side, d, w / 2, Math.PI / 2], [side, d, w / 2, -Math.PI / 2]] as const) {
     const put = (t: number, gw: number, gh: number, yy: number) => { const [fx, fz] = onFace(x, z, o, f, t); out.push(...chidori(fx, fz, yy, gw, gh, f)); };
-    if (kind === 'one') put(0, 0.0075, 0.0042, y + rh * 0.12);
-    else if (kind === 'pair') for (const t of [-1, 1]) put(t * len * 0.24, 0.0062, 0.0036, y + rh * 0.15);
-    else if (kind === 'big') put(0, Math.min(0.012, len * 0.5), 0.0058, y + rh * 0.05);
+    if (kind === 'one') put(0, 0.0075, 0.0038, y + rh * 0.12);
+    else if (kind === 'pair') for (const t of [-1, 1]) put(t * len * 0.24, 0.0062, 0.0033, y + rh * 0.15);
+    else if (kind === 'big') put(0, Math.min(0.014, len * 0.5), 0.0055, y + rh * 0.05);
     else if (kind === 'kara') { const [fx, fz] = onFace(x, z, o + 0.0006, f, 0); out.push(...karaHafu(fx, fz, y + rh * 0.08, 0.0095, f)); }
   }
   return out;
@@ -678,8 +684,8 @@ function gables(x: number, z: number, y: number, w: number, d: number, rh: numbe
 function keep(x: number, z: number, y: number, storeys: readonly (readonly [number, number, number])[], roofs: readonly { front: Gables; side: Gables }[], main: boolean): G[] {
   const out: G[] = [];
   const [w0, d0] = storeys[0]!;
-  const sb = 0.006 + w0 * 0.25;
-  out.push(...battered(x, z, y, w0 + 0.001, d0 + 0.001, sb, 0.0025, main ? 5 : 3, HJ.STONE, shade(HJ.STONE, 1.1)));
+  const sb = 0.0085 + w0 * 0.28;
+  out.push(...battered(x, z, y, w0 + 0.001, d0 + 0.001, sb, main ? 0.0035 : 0.0028, main ? 5 : 3, HJ.STONE, shade(HJ.STONE, 1.1)));
   let yy = y + sb;
   storeys.forEach(([w, d, h], i) => {
     const next = storeys[i + 1];
@@ -687,14 +693,14 @@ function keep(x: number, z: number, y: number, storeys: readonly (readonly [numb
     yy += h;
     const ov = 0.0038;
     if (next) {
-      const rh = 0.0042, g = roofs[i] ?? { front: 'none', side: 'none' };
+      const rh = main ? 0.004 : 0.0036, g = roofs[i] ?? { front: 'none', side: 'none' };
       out.push(...hRoof(x, z, yy, w + ov * 2, d + ov * 2, next[0], next[1], rh));
       out.push(...gables(x, z, yy, w + ov * 0.6, d + ov * 0.6, rh, g.front, g.side));
       yy += rh;
     } else {
       // The top: a hipped skirt, the gabled roof over it, its ridge and fish.
-      out.push(...hRoof(x, z, yy, w + ov * 2, d + ov * 2, w * 0.92, d * 0.64, 0.0035, 0, false));
-      const gy = yy + 0.0035, gh = 0.0062;
+      out.push(...hRoof(x, z, yy, w + ov * 2, d + ov * 2, w * 0.92, d * 0.64, 0.0032, 0, false));
+      const gy = yy + 0.0032, gh = d * 0.4;
       out.push(...gable(w * 0.95, d * 0.66, gh, HJ.ROOF, { x, y: gy, z }, false, HJ.WHITE));
       for (const s of [-1, 1]) {
         out.push(rib(V(x + s * w * 0.475, gy + 0.0002, z + d * 0.33), V(x + s * w * 0.475, gy + gh + 0.0002, z), 0.0003, HJ.EDGE), rib(V(x + s * w * 0.475, gy + 0.0002, z - d * 0.33), V(x + s * w * 0.475, gy + gh + 0.0002, z), 0.0003, HJ.EDGE));
@@ -713,41 +719,41 @@ function keep(x: number, z: number, y: number, storeys: readonly (readonly [numb
 // white, under its little tiled roof, loopholes (square and triangular) on
 // its outer face.
 function dobei(x0: number, z0: number, x1: number, z1: number, y: number): G[] {
-  const l = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0), x = (x0 + x1) / 2, z = (z0 + z1) / 2, wh = 0.0036;
-  const out: G[] = [...run(x0, z0, x1, z1, 0.0012, wh, HJ.WHITE, y), ...gable(0.0026, l + 0.0008, 0.0011, HJ.ROOF, { x, y: y + wh, z, ry }, true, HJ.EDGE)];
+  const l = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0), x = (x0 + x1) / 2, z = (z0 + z1) / 2, wh = 0.0048;
+  const out: G[] = [...run(x0, z0, x1, z1, 0.0012, wh, HJ.WHITE, y), ...gable(0.0026, l + 0.0008, 0.0015, HJ.ROOF, { x, y: y + wh, z, ry }, true, HJ.EDGE)];
   // (Its outer face: the side away from the castle's middle.)
   const nx = Math.cos(ry), nz = -Math.sin(ry), s = nx * x + nz * z > 0 ? 1 : -1, n = Math.floor(l / 0.0045);
   for (let i = 0; i < n; i++) {
     const t = -l / 2 + (i + 0.5) * (l / n), px = x + Math.sin(ry) * t + s * nx * 0.00062, pz = z + Math.cos(ry) * t + s * nz * 0.00062, f = ry + (s > 0 ? Math.PI / 2 : -Math.PI / 2);
-    if (i % 2) out.push(pane(0.0006, 0.0006, HJ.WIN, px, y + 0.0018, pz, f));
-    else out.push(P(new THREE.CircleGeometry(0.00045, 3).rotateZ(Math.PI / 2), HJ.WIN, { x: px, y: y + 0.0021, z: pz, ry: f }));
+    if (i % 2) out.push(pane(0.0006, 0.0008, HJ.WIN, px, y + 0.0024, pz, f));
+    else out.push(P(new THREE.CircleGeometry(0.0005, 3).rotateZ(Math.PI / 2), HJ.WIN, { x: px, y: y + 0.0028, z: pz, ry: f }));
   }
   return out;
 }
 // The front gate: stone piers either side of the dark gateway, the white
 // gatehouse over it under its roof, a gable to the front.
 function gate(x: number, z: number, y: number): G[] {
-  const w = 0.017, d = 0.0065, ph = 0.0036;
+  const w = 0.017, d = 0.0065, ph = 0.0048, bh = 0.0058;
   const out: G[] = [];
   for (const s of [-1, 1]) out.push(...battered(x + s * (w / 2 - 0.0022), z, y, 0.0036, d - 0.001, ph, 0.0004, 1, HJ.STONE, HJ.STONE));
   out.push(pane(w - 0.0088, ph, HJ.WIN, x, y, z + d / 2 - 0.0012));
-  out.push(...box(w, 0.0048, d, HJ.WHITE, { x, y: y + ph, z }));
-  out.push(pane(w - 0.0088, 0.0006, 0x6a4a34, x, y + ph - 0.0006, z + d / 2 - 0.00115));
-  for (const t of [-0.0045, 0, 0.0045]) out.push(pane(0.0015, 0.0012, HJ.WIN, x + t, y + ph + 0.0018, z + d / 2 + 0.0001));
-  out.push(...hRoof(x, z, y + ph + 0.0048, w + 0.006, d + 0.006, w * 0.6, 0.0006, 0.0048));
-  out.push(...chidori(x, z + d / 2 + 0.0018, y + ph + 0.0052, 0.007, 0.0036, 0));
+  out.push(...box(w, bh, d, HJ.WHITE, { x, y: y + ph, z }));
+  out.push(pane(w - 0.0088, 0.0007, 0x6a4a34, x, y + ph - 0.0007, z + d / 2 - 0.00115));
+  for (const t of [-0.0045, 0, 0.0045]) out.push(pane(0.0015, 0.0017, HJ.WIN, x + t, y + ph + 0.0022, z + d / 2 + 0.0001));
+  out.push(...hRoof(x, z, y + ph + bh, w + 0.006, d + 0.006, w * 0.6, 0.0006, 0.0042));
+  out.push(...chidori(x, z + d / 2 + 0.0018, y + ph + bh + 0.0004, 0.007, 0.0033, 0));
   return out;
 }
 // A corner turret (sumi-yagura): two white storeys, the upper smaller, each
 // under its roof, a gable on the lower; turned ry.
 function turret(x: number, z: number, y: number, ry: number): G[] {
-  const w = 0.009, d = 0.0075;
+  const w = 0.009, d = 0.0075, h0 = 0.0064, r0 = 0.0034, h1 = 0.005;
   return [
-    ...storey(x, z, y, w, d, 0.0055, false, ry),
-    ...hRoof(x, z, y + 0.0055, w + 0.005, d + 0.005, w * 0.7, d * 0.6, 0.0032, ry, false),
-    ...storey(x, z, y + 0.0087, w * 0.7, d * 0.6, 0.0042, false, ry),
-    ...hRoof(x, z, y + 0.0129, w * 0.7 + 0.004, d * 0.6 + 0.004, w * 0.4, 0.0006, 0.0042, ry),
-    ...chidori(...onFace(x, z, d / 2 + 0.0018, ry, 0), y + 0.0058, 0.0055, 0.003, ry),
+    ...storey(x, z, y, w, d, h0, false, ry),
+    ...hRoof(x, z, y + h0, w + 0.005, d + 0.005, w * 0.7, d * 0.6, r0, ry, false),
+    ...storey(x, z, y + h0 + r0, w * 0.7, d * 0.6, h1, false, ry),
+    ...hRoof(x, z, y + h0 + r0 + h1, w * 0.7 + 0.004, d * 0.6 + 0.004, w * 0.4, 0.0006, 0.0042, ry),
+    ...chidori(...onFace(x, z, d / 2 + 0.0018, ry, 0), y + h0 + 0.0003, 0.0055, 0.003, ry),
   ];
 }
 // A corridor between keeps (watari-yagura): on its own stone base, two
@@ -755,9 +761,9 @@ function turret(x: number, z: number, y: number, ry: number): G[] {
 function corridor(x0: number, z0: number, x1: number, z1: number, y: number): G[] {
   const l = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0), x = (x0 + x1) / 2, z = (z0 + z1) / 2;
   return [
-    ...frustum(0.0115, l, 0.0085, l, 0.004, HJ.STONE, { x, y, z, ry }, shade(HJ.STONE, 1.1)),
-    ...storey(x, z, y + 0.004, 0.0075, l, 0.0075, false, ry),
-    ...hRoof(x, z, y + 0.0115, 0.0115, l + 0.003, 0.0006, l - 0.004, 0.004, ry),
+    ...frustum(0.0125, l, 0.0085, l, 0.0058, HJ.STONE, { x, y, z, ry }, shade(HJ.STONE, 1.1)),
+    ...storey(x, z, y + 0.0058, 0.0075, l, 0.0092, false, ry),
+    ...hRoof(x, z, y + 0.015, 0.0115, l + 0.003, 0.0006, l - 0.004, 0.0042, ry),
   ];
 }
 
@@ -780,42 +786,49 @@ const FC_ROOF: RoofCols = { tile: FC.YELLOW, edge: FC.YEDGE, eave: FC.PAINT, rid
 // yellow tile swept up at the corners, roof figures on every hip, the
 // dragons (chiwen) at the ridge's ends; behind it the square Hall of Central
 // Harmony under its gilded knob and the Hall of Preserving Harmony under
-// its hip-and-gable roofs. (Built small, then drawn up to fill its site and
-// stand about three cells tall: stretch.)
+// its hip-and-gable roofs. Its true shape: the court twice as long as it is
+// wide, the halls broad and low under their great roofs (the great hall half
+// as tall as it is wide, and over half as deep), the courts between them
+// drawn in. (Built small, then drawn up evenly: stretch.)
+const FC_S = 2.4;
 export function forbiddenCity(): G[] {
   const out: G[] = [];
-  // The court: paved, the imperial way, its walls and corner towers.
-  const W = 0.0295;
-  out.push(flat(2 * W, 2 * W, FC.PAVE, 0, 0, 0.0006), flat(0.0045, 2 * W - 0.004, FC.WAY, 0, 0, 0.00075));
-  for (const [x0, z0, x1, z1] of [[-W, -W, W, -W], [-W, -W, -W, W], [W, -W, W, W], [-W, W, -0.0125, W], [0.0125, W, W, W]] as const) out.push(...redWall(x0, z0, x1, z1));
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) out.push(...cornerTower(sx * (W - 0.0042), sz * (W - 0.0042), 0.0065));
+  // The court: paved, the imperial way from the gate to the stairs, its
+  // walls and corner towers. (WX: the side walls; ZF, ZB: the front and back ones.)
+  const WX = 0.027, ZF = 0.051, ZB = -0.0535, zm = (ZF + ZB) / 2, py = (PAD_Y + 0.0004) / FC_S, G0 = 0.0145;
+  out.push(flat(2 * WX, ZF - ZB, FC.PAVE, 0, zm, py));
+  for (const [x0, z0, x1, z1] of [[-WX, ZB, WX, ZB], [-WX, ZB, -WX, ZF], [WX, ZB, WX, ZF], [-WX, ZF, -G0, ZF], [G0, ZF, WX, ZF]] as const) out.push(...redWall(x0, z0, x1, z1));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) out.push(...cornerTower(sx * (WX - 0.0042), sz > 0 ? ZF - 0.0042 : ZB + 0.0042, 0.0049));
   // The galleries down the court's sides.
-  for (const s of [-1, 1]) out.push(...hall(s * (W - 0.0038), -0.002, 0, 0.04, 0.0042, 0.004, { upper: 'none', beasts: 0, ry: -s * Math.PI / 2, open: false }));
+  for (const s of [-1, 1]) out.push(...hall(s * (WX - 0.003), zm, 0, ZF - ZB - 0.017, 0.0036, 0.0036, { upper: 'none', beasts: 0, ry: -s * Math.PI / 2, open: false, bays: 18 }));
   // The gate in the front wall, on its marble base.
-  out.push(...terrace(0, W - 0.0025, 0, 0.027, 0.0105, 0.0024, false));
-  out.push(...hall(0, W - 0.0025, 0.0024, 0.022, 0.0068, 0.0046, { upper: 'gable', beasts: 3, rows: 0.0013 }));
+  const gz = 0.0455;
+  out.push(...terrace(0, gz, 0, 0.031, 0.017, 0.002, false));
+  out.push(...hall(0, gz, 0.002, 0.025, 0.012, 0.004, { upper: 'gable', beasts: 3, rows: 0.0013 }));
   // The triple terrace of white marble, its stairs and carved ramp.
-  const tz = -0.004, tiers = [[0.048, 0.044], [0.044, 0.04], [0.04, 0.036]] as const, step = 0.0022;
+  const tz = -0.0164, tiers = [[0.042, 0.0672], [0.0385, 0.0637], [0.035, 0.0602]] as const, step = 0.0022;
   let ty = 0;
   for (const [w, d] of tiers) { out.push(...terrace(0, tz, ty, w, d, step)); ty += step; }
   {
-    const z0 = tz + tiers[0][1] / 2, run = 0.0085, a = Math.atan2(ty, run);
     // (Its slope from the court up to the top tier's edge.)
-    out.push(P(new THREE.PlaneGeometry(0.0034, Math.hypot(ty, run)).rotateX(-Math.PI / 2 + a), shade(FC.MARBLE, 0.86), { y: ty / 2 + 0.00005, z: z0 + run / 2 - 0.0002 }));
+    const zt = tz + tiers[2][1] / 2, zb = tz + tiers[0][1] / 2 + 0.006, run = zb - zt, a = Math.atan2(ty, run), zc = (zt + zb) / 2;
+    out.push(flat(0.0045, gz - 0.0085 - zb, FC.WAY, 0, (gz - 0.0085 + zb) / 2, py + 0.0002));
+    out.push(P(new THREE.PlaneGeometry(0.0034, Math.hypot(ty, run)).rotateX(-Math.PI / 2 + a), shade(FC.MARBLE, 0.86), { y: ty / 2 + 0.00005, z: zc }));
     for (const s of [-1, 1]) {
       const g = new THREE.PlaneGeometry(0.004, Math.hypot(ty, run)).rotateX(-Math.PI / 2 + a);
-      out.push(P(g, shade(FC.MARBLE, 0.96), { x: s * 0.0039, y: ty / 2, z: z0 + run / 2 - 0.0002 }));
-      for (let k = 1; k < 6; k++) out.push(...box(0.004, 0.0003, 0.0004, shade(FC.MARBLE, 1.02), { x: s * 0.0039, y: ty * (k / 6) - 0.0003, z: z0 + run * (1 - k / 6) - 0.0002 }));
-      out.push(rod(V(s * 0.0019, 0, z0 + run - 0.0002), V(s * 0.0019, ty + 0.0011, z0 - 0.0002), 0.00028, FC.MARBLE, 4));
-      out.push(rod(V(s * 0.0059, 0, z0 + run - 0.0002), V(s * 0.0059, ty + 0.0011, z0 - 0.0002), 0.00028, FC.MARBLE, 4));
+      out.push(P(g, shade(FC.MARBLE, 0.96), { x: s * 0.0039, y: ty / 2, z: zc }));
+      for (let k = 1; k < 8; k++) out.push(...box(0.004, 0.0003, 0.0004, shade(FC.MARBLE, 1.02), { x: s * 0.0039, y: ty * (k / 8) - 0.0003, z: zb - run * (k / 8) - 0.00007 }));
+      out.push(rod(V(s * 0.0019, 0, zb), V(s * 0.0019, ty + 0.0011, zt), 0.00028, FC.MARBLE, 4));
+      out.push(rod(V(s * 0.0059, 0, zb), V(s * 0.0059, ty + 0.0011, zt), 0.00028, FC.MARBLE, 4));
     }
   }
-  // The three halls on it.
-  out.push(...box(0.04, 0.0006, 0.0135, shade(FC.MARBLE, 1.02), { y: ty, z: tz + 0.0068 }));
-  out.push(...hall(0, tz + 0.0068, ty + 0.0006, 0.035, 0.0115, 0.0105, { upper: 'hip', beasts: 5, rows: 0.0013 }));
-  out.push(...pavilion(0, tz - 0.004, ty, 0.0095));
-  out.push(...hall(0, tz - 0.0125, ty, 0.029, 0.0078, 0.0072, { upper: 'gable', beasts: 3, rows: 0.0013 }));
-  return [flat(2 * H, 2 * H, 0xb8b0a2, 0, 0, PAD_Y), ...stretch(out, 2.4, 3.9)];
+  // The three halls on it, a gap between their eaves.
+  const z1 = -0.0008, z2 = -0.0209, z3 = -0.038;
+  out.push(...box(0.0335, 0.0006, 0.0205, shade(FC.MARBLE, 1.02), { y: ty, z: z1 }));
+  out.push(...hall(0, z1, ty + 0.0006, 0.031, 0.018, 0.0052, { upper: 'hip', beasts: 5, rows: 0.0013 }));
+  out.push(...pavilion(0, z2, ty, 0.011));
+  out.push(...hall(0, z3, ty, 0.026, 0.012, 0.004, { upper: 'gable', beasts: 3, rows: 0.0013 }));
+  return [flat(2 * FC_S * (WX + 0.0018), 2 * FC_S * 0.0556, 0xb8b0a2, 0, 0, PAD_Y), ...stretch(out, FC_S, FC_S)];
 }
 // A tier of white marble w × d at y, h high: its body, its moulded lip, the
 // balustrade round its edge (a rail on posts), a dragon-head spout at each
@@ -840,13 +853,13 @@ function terrace(x: number, z: number, y: number, w: number, d: number, h: numbe
 // and band under the upper roof: a hip (wudian) with its ridge and dragons,
 // or hip-and-gable (xieshan), red gable ends; `beasts` figures on each hip.
 // Turned ry; `open` false: a gallery's plain back wall.
-function hall(x: number, z: number, y: number, w: number, d: number, h: number, o: { upper: 'none' | 'hip' | 'gable'; beasts: number; ry?: number; open?: boolean; rows?: number }): G[] {
+function hall(x: number, z: number, y: number, w: number, d: number, h: number, o: { upper: 'none' | 'hip' | 'gable'; beasts: number; ry?: number; open?: boolean; rows?: number; bays?: number }): G[] {
   const ry = o.ry ?? 0, out: G[] = [];
   const P2 = (a: number, b: number): [number, number] => [x + Math.cos(ry) * a + Math.sin(ry) * b, z - Math.sin(ry) * a + Math.cos(ry) * b];
   const inset = Math.min(0.0016, d * 0.14), bw = w - 2 * inset, bd = d - 2 * inset;
   out.push(...box(bw, h, bd, FC.RED, { x, y, z, ry }));
   // The columns along its front and back (and down its ends on a big hall).
-  const n = Math.max(3, Math.round(w / 0.0032)), cr = Math.min(0.00042, w * 0.012);
+  const n = o.bays ?? Math.max(3, Math.round(w / 0.0032)), cr = Math.min(0.00042, w * 0.012);
   for (let i = 0; i <= n; i++) {
     const t = -w / 2 + cr + (i * (w - 2 * cr)) / n;
     for (const s of o.open === false ? [1] : [-1, 1]) { const [cx, cz] = P2(t, s * (d / 2 - cr)); out.push(cyl(cr, cr, h, 5, FC.RED, { x: cx, y, z: cz })); }
@@ -867,24 +880,24 @@ function hall(x: number, z: number, y: number, w: number, d: number, h: number, 
     return out;
   }
   // The lower eaves, the upper storey, the upper roof.
-  const lh = d * 0.2;
+  const lh = Math.min(d * 0.2, 0.0022);
   out.push(...swoop(x, z, ey, w + ov * 2, d + ov * 2, bw - 0.0006, bd - 0.0006, lh, FC_ROOF, ry, 0.3, o.beasts, o.rows ?? 0));
   const uy = ey + lh - 0.0003, uh = h * 0.42;
   out.push(...box(bw - 0.0008, uh, bd - 0.0008, FC.RED, { x, y: uy, z, ry }));
   out.push(ring(bw - 0.0006, uh * 0.32, bd - 0.0006, FC.PAINT, { x, y: uy + uh * 0.68, z, ry }));
   const ry2 = uy + uh, uw = bw + ov * 1.5, ud = bd + ov * 1.5;
   if (o.upper === 'hip') {
-    const rh = d * 0.5, rl = w * 0.58;
+    const rh = d * 0.36, rl = Math.max(w * 0.3, uw - ud * 0.85);
     out.push(...swoop(x, z, ry2, uw, ud, rl, 0.0004, rh, FC_ROOF, ry, 0.3, o.beasts, o.rows ?? 0));
     // The dragons at the ridge's ends.
     for (const s of [-1, 1]) {
       const [cx, cz] = P2(s * rl / 2, 0);
-      out.push(...box(0.0009, 0.0024, 0.0006, FC.YRIDGE, { x: cx, y: ry2 + rh - 0.0002, z: cz, ry }));
-      out.push(cone(0.0005, 0.0016, 3, FC.YEDGE, { x: cx, y: ry2 + rh + 0.0016, z: cz, rz: -s * 0.9 }));
+      out.push(...box(0.0009, 0.002, 0.0006, FC.YRIDGE, { x: cx, y: ry2 + rh - 0.0002, z: cz, ry }));
+      out.push(cone(0.0005, 0.0014, 3, FC.YEDGE, { x: cx, y: ry2 + rh + 0.0013, z: cz, rz: -s * 0.9 }));
     }
   } else {
     // Hip-and-gable: a hipped skirt, a gable over it, its ends red, a ridge.
-    const sh0 = d * 0.2, gh = d * 0.34;
+    const sh0 = d * 0.14, gh = d * 0.22;
     out.push(...swoop(x, z, ry2, uw, ud, bw * 0.92, bd * 0.5, sh0, FC_ROOF, ry, 0.3, o.beasts, o.rows ?? 0));
     out.push(...gable(bw * 0.94, bd * 0.56, gh, FC.YELLOW, { x, y: ry2 + sh0, z, ry }, false, FC.RED));
     const [ax, az] = P2(-bw * 0.47, 0), [bx, bz] = P2(bw * 0.47, 0);
@@ -900,15 +913,15 @@ function redWall(x0: number, z0: number, x1: number, z1: number): G[] {
   const l = Math.hypot(x1 - x0, z1 - z0), ex = ((x1 - x0) / l) * 0.0007, ez = ((z1 - z0) / l) * 0.0007, ry = Math.atan2(x1 - x0, z1 - z0);
   return [
     ...run(x0, z0, x1, z1, 0.0024, 0.0008, FC.GREY, 0),
-    ...run(x0, z0, x1, z1, 0.002, 0.0058, FC.RED, 0.0008, FC.RED2),
-    ...run(x0 - ex, z0 - ez, x1 + ex, z1 + ez, 0.0026, 0.0004, FC.PAINT, 0.0066),
-    ...gable(0.0034, l + 0.0016, 0.0012, FC.YELLOW, { x: (x0 + x1) / 2, y: 0.007, z: (z0 + z1) / 2, ry }, true, FC.YEDGE),
+    ...run(x0, z0, x1, z1, 0.002, 0.0042, FC.RED, 0.0008, FC.RED2),
+    ...run(x0 - ex, z0 - ez, x1 + ex, z1 + ez, 0.0026, 0.0004, FC.PAINT, 0.005),
+    ...gable(0.0034, l + 0.0016, 0.0012, FC.YELLOW, { x: (x0 + x1) / 2, y: 0.0054, z: (z0 + z1) / 2, ry }, true, FC.YEDGE),
   ];
 }
 // The Hall of Central Harmony: a square pavilion w across, red columns
 // round it, a single swept pyramid roof, its gilded knob.
 function pavilion(x: number, z: number, y: number, w: number): G[] {
-  const h = w * 0.55, out: G[] = [...box(w + 0.0012, 0.0005, w + 0.0012, shade(FC.MARBLE, 1.02), { x, y, z }), ...box(w - 0.0024, h, w - 0.0024, FC.RED, { x, y: y + 0.0005, z })];
+  const h = w * 0.45, out: G[] = [...box(w + 0.0012, 0.0005, w + 0.0012, shade(FC.MARBLE, 1.02), { x, y, z }), ...box(w - 0.0024, h, w - 0.0024, FC.RED, { x, y: y + 0.0005, z })];
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     if (i > 0 && i < 3 && j > 0 && j < 3) continue;
     out.push(cyl(0.00038, 0.00038, h, 5, FC.RED, { x: x - w / 2 + 0.0005 + (i * (w - 0.001)) / 3, y: y + 0.0005, z: z - w / 2 + 0.0005 + (j * (w - 0.001)) / 3 }));
@@ -918,23 +931,24 @@ function pavilion(x: number, z: number, y: number, w: number): G[] {
     out.push(pane(w * 0.42, h * 0.62, FC.DOOR, dx, y + 0.0005, dz, f), pane(w * 0.42, h * 0.15, FC.TRANSOM, dx, y + 0.0005 + h * 0.64, dz, f));
   }
   out.push(ring(w - 0.0006, h * 0.16, w - 0.0006, FC.PAINT, { x, y: y + 0.0005 + h * 0.84, z }));
-  const ey = y + 0.0005 + h, rh = w * 0.55;
-  out.push(...swoop(x, z, ey, w + 0.005, w + 0.005, 0.0004, 0.0004, rh, FC_ROOF, 0, 0.3, 3));
+  const ey = y + 0.0005 + h, rh = w * 0.48;
+  out.push(...swoop(x, z, ey, w + 0.0044, w + 0.0044, 0.0004, 0.0004, rh, FC_ROOF, 0, 0.3, 3));
   out.push(drumC(0.0006, 0.0004, 0.0006, 6, FC.GOLD, { x, y: ey + rh - 0.0002, z }), ball(0.0008, FC.GOLD, { x, y: ey + rh + 0.0011, z }));
   return out;
 }
 // A corner tower: a red pavilion on the wall's corner, its swept eaves, the
 // crossed gables over them (red ends), their ridges, its gilded knob.
 function cornerTower(x: number, z: number, y: number): G[] {
-  const w = 0.0068, out: G[] = [...box(w, 0.0042, w, FC.RED, { x, y, z })];
-  for (const f of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const [dx, dz] = onFace(x, z, w / 2 + 0.0001, f, 0); out.push(pane(w * 0.5, 0.0024, FC.DOOR, dx, y + 0.0005, dz, f)); }
-  out.push(ring(w + 0.0002, 0.0007, w + 0.0002, FC.PAINT, { x, y: y + 0.0035, z }));
-  out.push(...swoop(x, z, y + 0.0042, w + 0.0036, w + 0.0036, w * 0.8, w * 0.8, 0.0014, FC_ROOF, 0, 0.35, 0));
+  const w = 0.0068, bh = 0.0046, out: G[] = [...box(w, bh, w, FC.RED, { x, y, z })];
+  for (const f of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const [dx, dz] = onFace(x, z, w / 2 + 0.0001, f, 0); out.push(pane(w * 0.5, 0.0027, FC.DOOR, dx, y + 0.0005, dz, f)); }
+  out.push(ring(w + 0.0002, 0.0007, w + 0.0002, FC.PAINT, { x, y: y + bh - 0.0007, z }));
+  out.push(...swoop(x, z, y + bh, w + 0.0036, w + 0.0036, w * 0.8, w * 0.8, 0.0015, FC_ROOF, 0, 0.35, 0));
   // The crossed gables over the eaves, their ridges, the knob where they meet.
+  const gy = y + bh + 0.0013, gh = 0.0028;
   for (const r of [0, Math.PI / 2]) {
-    out.push(...gable(w * 0.98, w * 0.62, 0.0026, FC.YELLOW, { x, y: y + 0.0054, z, ry: r }, false, FC.RED));
-    out.push(rib(V(x - Math.cos(r) * w * 0.49, y + 0.008, z + Math.sin(r) * w * 0.49), V(x + Math.cos(r) * w * 0.49, y + 0.008, z - Math.sin(r) * w * 0.49), 0.0003, FC.YRIDGE));
+    out.push(...gable(w * 0.98, w * 0.62, gh, FC.YELLOW, { x, y: gy, z, ry: r }, false, FC.RED));
+    out.push(rib(V(x - Math.cos(r) * w * 0.49, gy + gh, z + Math.sin(r) * w * 0.49), V(x + Math.cos(r) * w * 0.49, gy + gh, z - Math.sin(r) * w * 0.49), 0.0003, FC.YRIDGE));
   }
-  out.push(ball(0.0006, FC.GOLD, { x, y: y + 0.0084, z }));
+  out.push(ball(0.0006, FC.GOLD, { x, y: gy + gh + 0.0004, z }));
   return out;
 }

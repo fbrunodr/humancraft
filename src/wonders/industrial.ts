@@ -1,6 +1,6 @@
-// The Industrial era's wonders (wonderModels.ts), each on its 7 × 7 site, in
+// The Industrial era's wonders (wonderModels.ts), each on its own plot, in
 // site units (kit.ts), the front +z. Those in a city keep their own
-// proportions; the Statue of Liberty stands on its island in the sea beside
+// proportions (a long one up to SITE_MAX from its middle); the Statue of Liberty stands on its island in the sea beside
 // its city (origin at the water line), Neuschwanstein on its crag on hills
 // beside it.
 
@@ -148,20 +148,22 @@ function eiffelTower(): G[] {
 
 // ---------- London: Big Ben and the Palace of Westminster ----------
 
-// Not to the real proportions: remade stout to fill its square lot, every
-// storey as tall as a town storey. The palace, two tall storeys of
-// Perpendicular Gothic: stepped buttresses between its bays rising through
+// Long and narrow as in life, its river front to the front (though not so
+// long as the real one beside its towers: they keep their own proportions,
+// the clock tower's eight times as tall as wide). The palace, two tall
+// storeys of Perpendicular Gothic, sixteen bays between three pavilions
+// with their turrets: stepped buttresses between its bays rising through
 // the pierced parapet to pinnacles, a tall mullioned and transomed window
 // in each bay over a blind panel, string courses; the steep lead roof with
 // its dormers, iron cresting and flèches; the octagonal Central Tower on
 // its ridge, a tall window in each face, pinnacles round its parapet, its
-// stone spire with lucarnes. The Victoria Tower at the west end, square,
+// stone spire with lucarnes. The Victoria Tower at the left end, square,
 // its octagonal corner turrets banded at each storey and capped with
 // spirelets, the Sovereign's Entrance in a deep porch, the bare flagpole
-// with its gilded finial. At the east end the clock tower: three panelled storeys, the
+// with its gilded finial. At the right end the clock tower: three panelled storeys, the
 // corbelled clock stage with its four gilded dials under gablets and
 // pinnacles, the iron roof, the belfry's arches, the iron spire with its
-// two tiers of lucarnes, lantern, orb and cross (about 6 cells tall).
+// two tiers of lucarnes, lantern, orb and cross.
 const BB_GLASS = 0x363c45, BB_LEAD = 0x56625e, BB_IRON = 0x4c5a56;
 const FOUR = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
 // A pointed window or panel: w wide, its sides h tall, its point pk above
@@ -214,18 +216,28 @@ function dormer(x: number, y: number, z: number, ry: number, S: number): G[] {
 function bigBen(): G[] {
   const out: G[] = [], S = 0xcdb98e, S2 = shade(S, 0.9), TRIM = shade(S, 1.07);
   // ----- the palace: two storeys, buttressed, the pierced parapet, the lead roof -----
-  const x0 = -0.03, x1 = 0.038, z0 = -0.05, z1 = 0.024, pcx = (x0 + x1) / 2, pcz = (z0 + z1) / 2, pw = x1 - x0, pd = z1 - z0;
-  const ys = [0.007, 0.041, 0.075] as const, ph = ys[2];
+  const x0 = -0.0825, x1 = 0.096, z0 = -0.025, z1 = 0.025, pcx = (x0 + x1) / 2, pcz = (z0 + z1) / 2, pw = x1 - x0, pd = z1 - z0;
+  const ys = [0.007, 0.041, 0.075] as const, ph = ys[2], NB = 16, PL = pw - 0.002, PBW = PL / NB;
+  // (The pavilions on the front: each at a buttress, hiding the bay either side of it.)
+  const PAV: readonly number[] = [2, 8, 14], CX = 0.112, CZ = 0.013;
   out.push(...box(pw + 0.003, ys[0], pd + 0.003, S2, { x: pcx, z: pcz }));
   out.push(...box(pw, ph, pd, S, { x: pcx, z: pcz }));
   out.push(P(new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2, 1, 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.5, 0).scale(pw + 0.0024, 0.0055, pd + 0.0024), S, { x: pcx, y: ph, z: pcz }));
   out.push(...box(pw + 0.0034, 0.0012, pd + 0.0034, TRIM, { x: pcx, y: ph + 0.0055, z: pcz }));
-  for (const [ry, len, o, nb] of [[0, pw, pd / 2, 6], [Math.PI, pw, pd / 2, 6], [Math.PI / 2, pd, pw / 2, 6]] as const) {
-    const { nx, nz, tx, tz } = frame(ry), L = len - 0.002, bw = L / nb;
-    const at = (t: number, off: number) => ({ x: pcx + nx * (o + off) + tx * t, z: pcz + nz * (o + off) + tz * t });
-    out.push(...perpFace(pcx, pcz, o, ry, L, ys, nb, S, { noShafts: true }));
+  // Its faces: the river front, the back, the bit of the right end clear of the clock tower.
+  const ez1 = CZ - 0.0185, faces = [
+    { ry: 0, cx: pcx, cz: z1, L: PL, nb: NB, front: true },
+    { ry: Math.PI, cx: pcx, cz: z0, L: PL, nb: NB, front: false },
+    { ry: Math.PI / 2, cx: x1, cz: (z0 + ez1) / 2, L: ez1 - z0 - 0.001, nb: 2, front: false },
+  ];
+  for (const { ry, cx, cz, L, nb, front } of faces) {
+    const { nx, nz, tx, tz } = frame(ry), bw = L / nb;
+    const at = (t: number, off: number) => ({ x: cx + nx * off + tx * t, z: cz + nz * off + tz * t });
+    const hid = (b: number) => front && (PAV.includes(b) || PAV.includes(b + 1));
+    out.push(...perpFace(cx, cz, 0, ry, L, ys, nb, S, { noShafts: true, skip: (_i, b) => hid(b) }));
     // Buttresses: two stages (a weathering between), a pinnacle each over the parapet.
     for (let k = 0; k <= nb; k++) {
+      if (front && PAV.includes(k)) continue;
       const t = -L / 2 + k * bw;
       out.push(...box(0.0028, ys[1], 0.0034, shade(S, 1.04), { ...at(t, 0.0013), ry }));
       out.push(...box(0.0024, ph + 0.0058 - ys[1], 0.0024, shade(S, 1.04), { ...at(t, 0.0008), y: ys[1], ry }));
@@ -233,28 +245,33 @@ function bigBen(): G[] {
     }
     // The parapet's openwork: quatrefoils in a row between the buttresses.
     for (let b = 0; b < nb; b++) for (const f of [-0.3, 0, 0.3]) {
+      if (hid(b)) continue;
       const p = at(-L / 2 + (b + 0.5 + f) * bw, 0.0013);
       out.push(pane(0.0019, 0.0024, shade(S, 0.62), p.x, ph + 0.0016, p.z, ry));
     }
   }
-  // The entrance pavilion in the middle of the front: a portal in three
-  // orders, a great window over it, its gable with a niche, octagonal
-  // turrets at its corners.
-  {
-    const ex = pcx, ew = 0.017, ed = 0.008, ez = z1 + ed / 2 - 0.001, eh = ph + 0.008, zf = z1 + ed - 0.001;
+  // The pavilions of the front, the middle one's the entrance: a portal in
+  // three orders (the others a great window), a great window over it, its
+  // gable with a niche, octagonal turrets at its corners.
+  for (const k of PAV) {
+    const ex = pcx - PL / 2 + k * PBW, ew = 0.017, ed = 0.008, ez = z1 + ed / 2 - 0.001, eh = ph + 0.008, zf = z1 + ed - 0.001;
     out.push(...box(ew, eh, ed, S, { x: ex, z: ez }));
     out.push(...gable(ew, ed + 0.006, 0.013, BB_LEAD, { x: ex, y: eh, z: ez - 0.003 }, true, S));
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.Float32BufferAttribute([-ew / 2 - 0.0006, 0, 0, ew / 2 + 0.0006, 0, 0, 0, 0.0142, 0], 3));
     out.push(P(tri, TRIM, { x: ex, y: eh - 0.0004, z: zf + 0.0003 }));
     out.push(...lancet(0.0026, 0.0045, 0.0016, shade(S, 0.7), ex, eh + 0.002, zf + 0.0006, 0));
-    out.push(...lancet(0.0128, 0.017, 0.0068, TRIM, ex, ys[0], zf + 0.0003, 0));
-    out.push(...lancet(0.0098, 0.0162, 0.0052, shade(S, 0.9), ex, ys[0], zf + 0.0006, 0));
-    out.push(...lancet(0.007, 0.0152, 0.0038, 0x2a2622, ex, ys[0], zf + 0.0009, 0));
-    out.push(...lancet(0.0108, 0.021, 0.0062, TRIM, ex, ys[1] + 0.003, zf + 0.0003, 0));
-    out.push(...lancet(0.0086, 0.0204, 0.005, BB_GLASS, ex, ys[1] + 0.0033, zf + 0.0006, 0));
-    for (const t of [-0.0022, 0.0022]) out.push(pane(0.0004, 0.024, TRIM, ex + t, ys[1] + 0.0033, zf + 0.0008, 0));
-    for (const y of [ys[1] + 0.012, ys[1] + 0.019]) out.push(pane(0.0086, 0.0004, TRIM, ex, y, zf + 0.0008, 0));
+    if (k === 8) {
+      out.push(...lancet(0.0128, 0.017, 0.0068, TRIM, ex, ys[0], zf + 0.0003, 0));
+      out.push(...lancet(0.0098, 0.0162, 0.0052, shade(S, 0.9), ex, ys[0], zf + 0.0006, 0));
+      out.push(...lancet(0.007, 0.0152, 0.0038, 0x2a2622, ex, ys[0], zf + 0.0009, 0));
+    }
+    for (const yw of k === 8 ? [ys[1] + 0.003] : [ys[0] + 0.004, ys[1] + 0.003]) {
+      out.push(...lancet(0.0108, 0.021, 0.0062, TRIM, ex, yw, zf + 0.0003, 0));
+      out.push(...lancet(0.0086, 0.0204, 0.005, BB_GLASS, ex, yw + 0.0003, zf + 0.0006, 0));
+      for (const t of [-0.0022, 0.0022]) out.push(pane(0.0004, 0.024, TRIM, ex + t, yw + 0.0003, zf + 0.0008, 0));
+      for (const y of [yw + 0.009, yw + 0.016]) out.push(pane(0.0086, 0.0004, TRIM, ex, y, zf + 0.0008, 0));
+    }
     out.push(...box(ew + 0.0006, 0.0012, ed + 0.0006, shade(S, 0.88), { x: ex, y: ys[1] - 0.0006, z: ez }));
     for (const s of [-1, 1]) {
       const tx = ex + s * ew / 2, tz = zf - 0.0004;
@@ -263,28 +280,26 @@ function bigBen(): G[] {
       out.push(rod(V(tx, eh + 0.029, tz), V(tx, eh + 0.033, tz), 0.0003, GOLD, 3));
     }
   }
-  // The bit of the west end clear of the Victoria Tower.
-  out.push(...perpFace(x0, 0.0105, 0, -Math.PI / 2, 0.025, ys, 2, S, { noShafts: true }), ...box(0.0034, ph + 0.0058, 0.0024, shade(S, 1.04), { x: x0 - 0.0008, z: 0.0105 }));
-  // The roof: steep lead, dormers on both slopes, the iron cresting, three flèches.
-  const rh = 0.03, rd = pd - 0.002;
+  // The roof: steep lead, dormers on both slopes, the iron cresting, two flèches.
+  const rh = 0.027, rd = pd - 0.002;
   out.push(...gable(pw - 0.002, rd, rh, BB_LEAD, { x: pcx, y: ph, z: pcz }, false, S));
-  for (const s of [1, -1]) for (const x of [-0.019, -0.009, 0.017, 0.028]) {
+  for (const s of [1, -1]) for (const b of [0, 3, 5, 10, 12, 15]) {
     const u = rd / 2 - 0.009, y = ph + rh * (1 - (u + 0.001) / (rd / 2)) - 0.0012;
-    out.push(...dormer(x, y, pcz + s * (u - 0.0015), s > 0 ? 0 : Math.PI, S));
+    out.push(...dormer(pcx - PL / 2 + (b + 0.5) * PBW, y, pcz + s * (u - 0.0015), s > 0 ? 0 : Math.PI, S));
   }
   out.push(rod(V(x0 + 0.002, ph + rh + 0.0004, pcz), V(x1 - 0.002, ph + rh + 0.0004, pcz), 0.0005, BB_IRON, 4));
-  for (let k = 0; k < 13; k++) out.push(spire(0.0008, 0.003, BB_IRON, { x: x0 + 0.004 + k * 0.005, y: ph + rh + 0.0006, z: pcz }));
-  for (const x of [-0.02, 0.028]) out.push(oct(0.0018, 0.005, BB_LEAD, x, ph + rh - 0.001, pcz), octCone(0.0022, 0.014, BB_LEAD, x, ph + rh + 0.004, pcz), rod(V(x, ph + rh + 0.017, pcz), V(x, ph + rh + 0.021, pcz), 0.0003, GOLD, 3));
+  for (let k = 0; k < 29; k++) out.push(spire(0.0008, 0.003, BB_IRON, { x: x0 + 0.0045 + k * 0.006, y: ph + rh + 0.0006, z: pcz }));
+  for (const x of [pcx - 0.052, pcx + 0.052]) out.push(oct(0.0018, 0.005, BB_LEAD, x, ph + rh - 0.001, pcz), octCone(0.0022, 0.014, BB_LEAD, x, ph + rh + 0.004, pcz), rod(V(x, ph + rh + 0.017, pcz), V(x, ph + rh + 0.021, pcz), 0.0003, GOLD, 3));
 
   // ----- the Central Tower: an octagonal lantern on the ridge, its stone spire -----
-  const lx = 0.004, lz = pcz, la = 0.0125, ly0 = ph + 0.012, ly1 = ph + 0.052, lr = la / Math.cos(Math.PI / 8);
+  const lx = pcx, lz = pcz, la = 0.0125, ly0 = ph + 0.012, ly1 = ph + 0.06, lsp = 0.066, lr = la / Math.cos(Math.PI / 8);
   out.push(drumC(lr, lr, ly1 - ly0, 8, S, { x: lx, y: ly0, z: lz, ry: Math.PI / 8 }));
   out.push(cyl(lr + 0.0008, lr + 0.0008, 0.0012, 8, S2, { x: lx, y: ly0 + 0.0095, z: lz, ry: Math.PI / 8 }));
   for (let k = 0; k < 8; k++) {
     const ry = (k * Math.PI) / 4, { nx, nz } = frame(ry), fx = lx + nx * la, fz = lz + nz * la;
-    out.push(...lancet(0.0066, 0.016, 0.004, TRIM, fx + nx * 0.0003, ph + 0.0262, fz + nz * 0.0003, ry));
-    out.push(...lancet(0.0048, 0.0154, 0.003, BB_GLASS, fx + nx * 0.0005, ph + 0.0268, fz + nz * 0.0005, ry));
-    out.push(pane(0.0004, 0.0175, TRIM, fx + nx * 0.0007, ph + 0.0268, fz + nz * 0.0007, ry), pane(0.0048, 0.0004, TRIM, fx + nx * 0.0007, ph + 0.036, fz + nz * 0.0007, ry));
+    out.push(...lancet(0.0066, 0.022, 0.004, TRIM, fx + nx * 0.0003, ph + 0.0262, fz + nz * 0.0003, ry));
+    out.push(...lancet(0.0048, 0.0214, 0.003, BB_GLASS, fx + nx * 0.0005, ph + 0.0268, fz + nz * 0.0005, ry));
+    out.push(pane(0.0004, 0.0235, TRIM, fx + nx * 0.0007, ph + 0.0268, fz + nz * 0.0007, ry), pane(0.0048, 0.0004, TRIM, fx + nx * 0.0007, ph + 0.039, fz + nz * 0.0007, ry));
     // A buttress-shaft up each angle, a pinnacle on it over the parapet.
     const va = ry + Math.PI / 8, vx = lx + Math.sin(va) * (lr + 0.0004), vz = lz + Math.cos(va) * (lr + 0.0004);
     out.push(...box(0.0018, ly1 - ly0 + 0.004, 0.0018, shade(S, 1.05), { x: vx, y: ly0, z: vz, ry: va }));
@@ -295,17 +310,17 @@ function bigBen(): G[] {
     const ry = (k * Math.PI) / 4, { nx, nz } = frame(ry);
     out.push(pane(0.003, 0.002, shade(S, 0.62), lx + nx * (la + 0.0007), ly1 + 0.001, lz + nz * (la + 0.0007), ry));
   }
-  out.push(octCone(la - 0.001, 0.05, shade(S, 0.97), lx, ly1, lz));
+  out.push(octCone(la - 0.001, lsp, shade(S, 0.97), lx, ly1, lz));
   for (const ry of FOUR) {
     const { nx, nz } = frame(ry), d = la - 0.0033;
     out.push(...box(0.0034, 0.006, 0.004, shade(S, 0.97), { x: lx + nx * d, y: ly1 + 0.004, z: lz + nz * d, ry }));
     out.push(...gable(0.0042, 0.0046, 0.004, shade(S, 0.97), { x: lx + nx * d, y: ly1 + 0.01, z: lz + nz * d, ry: ry + Math.PI / 2 }));
     out.push(...lancet(0.0016, 0.0026, 0.001, BB_GLASS, lx + nx * (d + 0.0021), ly1 + 0.0055, lz + nz * (d + 0.0021), ry));
   }
-  out.push(ball(0.0012, GOLD, { x: lx, y: ly1 + 0.05, z: lz }), rod(V(lx, ly1 + 0.049, lz), V(lx, ly1 + 0.058, lz), 0.0004, GOLD, 3));
+  out.push(ball(0.0012, GOLD, { x: lx, y: ly1 + lsp, z: lz }), rod(V(lx, ly1 + lsp - 0.001, lz), V(lx, ly1 + lsp + 0.008, lz), 0.0004, GOLD, 3));
 
   // ----- the Victoria Tower -----
-  const vx = -0.049, vz = -0.022, vw = 0.042, vys = [0.007, 0.052, 0.09, 0.128, 0.165] as const, vh = vys[4], ta = 0.005;
+  const vx = -0.1055, vz = -0.002, vw = 0.046, vys = [0.007, 0.058, 0.105, 0.152, 0.199] as const, vh = vys[4], ta = 0.005;
   out.push(...box(vw + 0.004, vys[0], vw + 0.004, S2, { x: vx, z: vz }));
   out.push(...box(vw, vh, vw, S, { x: vx, z: vz }));
   for (const ry of FOUR) {
@@ -343,10 +358,8 @@ function bigBen(): G[] {
   out.push(rod(V(vx, vh, vz), V(vx, vh + 0.05, vz), 0.0005, 0xe8e8e8, 4), ball(0.001, GOLD, { x: vx, y: vh + 0.0505, z: vz }));
 
   // ----- the clock tower -----
-  out.push(...clockTower(0.052, 0.018, S));
-  // (All a little forward, to sit in the middle of the lot.)
-  for (const g of out) g.translate(0, 0, 0.007);
-  return [pad(), ...out];
+  out.push(...clockTower(CX, CZ, S));
+  return [flat(0.2696, 0.078, PAVE, 0, 0.0015, PAD_Y), ...out];
 }
 function clockTower(x: number, z: number, S: number): G[] {
   const out: G[] = [], w = 0.032, S2 = shade(S, 0.9), TRIM = shade(S, 1.07), ys = [0.008, 0.045, 0.082, 0.118] as const, ca = 0.00225;
@@ -433,24 +446,27 @@ function statueOfLiberty(): G[] {
   // Fort Wood: an eleven-pointed star of granite walls.
   const star: [number, number][] = [];
   for (let k = 0; k < 22; k++) { const a = (k / 22) * Math.PI * 2 + Math.PI / 2, rr = k % 2 ? 0.034 : 0.047; star.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
-  out.push(...prism(star.reverse(), 0.011, shade(GR, 0.92), { y: 0.005 }, shade(GR, 1.02)));
-  // The pedestal: its steps, the shaft with loggias on each face, cornice, balcony.
-  const st = steps(0.036, 0.036, 3, 0.0028, 0.002, shade(GR, 0.97), { y: 0.016 });
+  out.push(...prism(star.reverse(), 0.015, shade(GR, 0.92), { y: 0.005 }, shade(GR, 1.02)));
+  // The pedestal, as tall with the fort as the statue to her torch nearly: its steps, the
+  // battered shaft with its base course, loggias on each face, cornice, balcony.
+  const st = steps(0.042, 0.042, 3, 0.0028, 0.002, shade(GR, 0.97), { y: 0.02 });
   out.push(...st.parts);
-  const y0 = st.y, ph = 0.038;
-  out.push(...frustum(0.03, 0.03, 0.026, 0.026, ph, GR, { y: y0 }, shade(GR, 1.03)));
+  const y0 = st.y, ph = 0.05, half = (y: number) => 0.017 - (0.003 * (y - y0)) / ph;
+  out.push(...frustum(0.034, 0.034, 0.028, 0.028, ph, GR, { y: y0 }, shade(GR, 1.03)));
+  out.push(...box(0.0348, 0.0022, 0.0348, shade(GR, 0.94), { y: y0 + 0.0155 }));
   for (const ry of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    const { nx, nz, tx, tz } = frame(ry), o = 0.0137;
-    out.push(pane(0.012, 0.012, 0x4a4844, nx * (o + 0.0004), y0 + 0.016, nz * (o + 0.0004), ry));
-    for (const t of [-0.0068, -0.0045, 0.0045, 0.0068]) out.push(cyl(0.0008, 0.0007, 0.012, 6, shade(GR, 1.06), { x: nx * (o + 0.001) + tx * t, y: y0 + 0.016, z: nz * (o + 0.001) + tz * t }));
-    out.push(...box(0.02, 0.0014, 0.002, shade(GR, 1.05), { x: nx * (o + 0.001), y: y0 + 0.028, z: nz * (o + 0.001), ry }));
-    out.push(...panes(0, 0, o + 0.0012, ry, [-0.004, 0, 0.004], [y0 + 0.004], 0.002, 0.006, 0x4a4844));
+    const { nx, nz, tx, tz } = frame(ry), o = half(y0 + 0.021);
+    out.push(pane(0.014, 0.015, 0x4a4844, nx * (o + 0.0004), y0 + 0.021, nz * (o + 0.0004), ry));
+    for (const t of [-0.0078, -0.0052, 0.0052, 0.0078]) out.push(cyl(0.0009, 0.0008, 0.015, 6, shade(GR, 1.06), { x: nx * (o + 0.001) + tx * t, y: y0 + 0.021, z: nz * (o + 0.001) + tz * t }));
+    out.push(...box(0.022, 0.0016, 0.002, shade(GR, 1.05), { x: nx * (o + 0.001), y: y0 + 0.036, z: nz * (o + 0.001), ry }));
+    out.push(...panes(0, 0, half(y0 + 0.004) + 0.0003, ry, [-0.005, 0, 0.005], [y0 + 0.004], 0.0024, 0.008, 0x4a4844));
+    out.push(pane(0.006, 0.0045, shade(GR, 0.9), nx * (half(y0 + 0.041) + 0.0003), y0 + 0.041, nz * (half(y0 + 0.041) + 0.0003), ry));
   }
-  out.push(...box(0.031, 0.003, 0.031, shade(GR, 1.05), { y: y0 + ph }));
-  out.push(...box(0.024, 0.006, 0.024, GR, { y: y0 + ph + 0.003 }));
-  out.push(ring(0.027, 0.0018, 0.027, shade(GR, 0.9), { y: y0 + ph + 0.009 }));
+  out.push(...box(0.033, 0.003, 0.033, shade(GR, 1.05), { y: y0 + ph }));
+  out.push(...box(0.026, 0.006, 0.026, GR, { y: y0 + ph + 0.003 }));
+  out.push(ring(0.029, 0.0018, 0.029, shade(GR, 0.9), { y: y0 + ph + 0.009 }));
   // The statue, standing on the pedestal's top.
-  out.push(statue(LIBERTY, 0.145, CU, { y: y0 + ph + 0.009 }));
+  out.push(statue(LIBERTY, 0.14, CU, { y: y0 + ph + 0.009 }));
   return out;
 }
 
@@ -541,9 +557,10 @@ function sfMitre(out: G[], x: number, y: number, z: number, s: number, i: number
 const SF_TIP = 0.9;
 const SF_APOSTLE: SfProfile = [[0, 0.93], [0.24, 1], [0.48, 0.93], [0.67, 0.7], [0.81, 0.44], [SF_TIP, 0.24]];
 // An apostle's bell tower from the ground to `top` (its mitre's tip), radius r.
-function sfApostle(T: SfT, out: G[], x: number, z: number, top: number, r: number, c: number, i: number): void {
+// (`blind`: its lowest bands, buried in its façade and the church behind it, left without their openings.)
+function sfApostle(T: SfT, out: G[], x: number, z: number, top: number, r: number, c: number, i: number, blind = 0): void {
   const h = (top - 3.4 * r) / SF_TIP;
-  sfShaft(T, x, z, 0, h, r, SF_APOSTLE, 10, c, [4, 4, 3, 2, 1], () => SF_HOLE, i * 0.37);
+  sfShaft(T, x, z, 0, h, r, SF_APOSTLE, 10, c, [4, 4, 3, 2, 1].map((m, b) => (b < blind ? 0 : m)), () => SF_HOLE, i * 0.37);
   sfMitre(out, x, h * SF_TIP - 0.05 * r, z, r, i);
 }
 
@@ -589,7 +606,8 @@ function sfSacristy(T: SfT, out: G[], x: number, z: number, i: number): void {
 // cross (about 10 cells tall).
 function sagradaFamilia(): G[] {
   const T = sfTris(), out: G[] = [], r = rnd(53);
-  const XC = -0.02, AH = 0.062, NH = 0.1, AX = -0.0415, ROOF = shade(SF_ST, 0.88);
+  // (The transept's walls TZ from the axis, its façades D nearer than a square site had them; the nave NB bays of BP from N0 to NE.)
+  const XC = -0.035, AH = 0.062, NH = 0.1, AX = XC - 0.0215, TZ = 0.038, D = 0.05 - TZ, N0 = XC + 0.0225, NB = 7, BP = 0.0122, NE = N0 + NB * BP, NW = NE - N0 + 0.0015, NX = NE - NW / 2, GD = NE - 0.058, ROOF = shade(SF_ST, 0.88);
   const glass = (i: number) => sfPick(SF_GLASS, i);
   // A rose window in its stone frame, facing ry.
   const rose = (rad: number, c: number, x: number, y: number, z: number, ry: number) => [
@@ -600,35 +618,35 @@ function sagradaFamilia(): G[] {
     out.push(cone(rad, h, 6, c, { x, y, z, ry: i }), sfOct(rad * 0.95, sfPick(SF_FRUIT, i), x, y + h, z, 1.3));
 
   // The nave and its aisles, the clerestory and the steep roof; the transept.
-  out.push(...box(0.057, AH, 0.06, SF_ST, { x: 0.0295 }), ...box(0.057, NH - AH, 0.024, shade(SF_ST, 1.03), { x: 0.0295, y: AH }, SF_ST));
-  out.push(...gable(0.057, 0.0244, 0.032, ROOF, { x: 0.0295, y: NH }));
-  out.push(...box(0.044, NH, 0.1, SF_ST, { x: XC }), ...gable(0.044, 0.1, 0.032, ROOF, { x: XC, y: NH }, true));
-  // The nave's five bays a side: doors and windows, the two tiers of gables, the pinnacles.
+  out.push(...box(NW, AH, 0.06, SF_ST, { x: NX }), ...box(NW, NH - AH, 0.024, shade(SF_ST, 1.03), { x: NX, y: AH }, SF_ST));
+  out.push(...gable(NW, 0.0244, 0.032, ROOF, { x: NX, y: NH }));
+  out.push(...box(0.044, NH, 2 * TZ, SF_ST, { x: XC }), ...gable(0.044, 2 * TZ, 0.032, ROOF, { x: XC, y: NH }, true));
+  // The nave's seven bays a side: doors and windows, the two tiers of gables, the pinnacles.
   for (const s of [-1, 1]) {
     const ry = s > 0 ? 0 : Math.PI;
-    for (let i = 0; i < 5; i++) {
-      const bx = 0.0025 + 0.0111 * (i + 0.5), g = i * 2 + (s > 0 ? 0 : 1);
+    for (let i = 0; i < NB; i++) {
+      const bx = N0 + BP * (i + 0.5), g = i * 2 + (s > 0 ? 0 : 1);
       out.push(...archPane(0.0042, 0.007, SF_HOLE, bx, 0.002, s * 0.0303, ry));
       for (const o of [-0.0022, 0.0022]) out.push(...archPane(0.0026, 0.015, glass(g + (o > 0 ? 1 : 0)), bx + o, 0.016, s * 0.0303, ry));
       out.push(...rose(0.0024, glass(g + 2), bx, 0.045, s * 0.0303, ry));
       pinnacle(bx, AH + 0.022, s * 0.0301, 0.0012, 0.008, g + 5, shade(SF_ST, 1.1));
-      out.push(...gable(0.0098, 0.008, 0.024, ROOF, { x: bx, y: AH, z: s * 0.0264 }, true, shade(SF_ST, 1.1)), ...rose(0.0021, glass(g + 3), bx, AH + 0.0085, s * 0.0307, ry));
+      out.push(...gable(BP - 0.0013, 0.008, 0.024, ROOF, { x: bx, y: AH, z: s * 0.0264 }, true, shade(SF_ST, 1.1)), ...rose(0.0021, glass(g + 3), bx, AH + 0.0085, s * 0.0307, ry));
       out.push(...archPane(0.0034, 0.019, glass(g + 4), bx, AH + 0.004, s * 0.0123, ry), ...rose(0.002, glass(g), bx, AH + 0.0305, s * 0.0123, ry));
       pinnacle(bx, NH + 0.03, s * 0.0121, 0.0012, 0.009, g + 2, shade(SF_ST, 1.1));
-      out.push(...gable(0.0098, 0.01, 0.032, ROOF, { x: bx, y: NH, z: s * 0.0074 }, true, shade(SF_ST, 1.12)), ...rose(0.0023, glass(g + 1), bx, NH + 0.011, s * 0.0127, ry));
+      out.push(...gable(BP - 0.0013, 0.01, 0.032, ROOF, { x: bx, y: NH, z: s * 0.0074 }, true, shade(SF_ST, 1.12)), ...rose(0.0023, glass(g + 1), bx, NH + 0.011, s * 0.0127, ry));
     }
-    for (let j = 0; j <= 5; j++) {
-      const xb = 0.0025 + 0.0111 * j;
-      out.push(...box(0.0028, AH + 0.0012, 0.0076, shade(SF_ST, 1.05), { x: xb, z: s * 0.0336 }), ...box(0.0024, 0.006, 0.0036, shade(SF_ST, 1.05), { x: xb, y: AH + 0.0012, z: s * 0.0318 }));
-      if (j === 0 || j === 5) sfSpire(T, out, xb, s * 0.034, 0, j ? 0.158 : 0.168, 0.0042, shade(SF_ST, 1.06), j + s);
-      else pinnacle(xb, AH + 0.0072, s * 0.0336, 0.0019, 0.03, j * 2 + s);
+    for (let j = 0; j <= NB; j++) {
+      const xb = N0 + BP * j;
+      // (No buttress at the transept's corner: the façade's outer tower stands there.)
+      if (j > 0) {
+        out.push(...box(0.0028, AH + 0.0012, 0.0076, shade(SF_ST, 1.05), { x: xb, z: s * 0.0336 }), ...box(0.0024, 0.006, 0.0036, shade(SF_ST, 1.05), { x: xb, y: AH + 0.0012, z: s * 0.0318 }));
+        if (j === NB) sfSpire(T, out, xb, s * 0.034, 0, 0.158, 0.0042, shade(SF_ST, 1.06), j + s);
+        else pinnacle(xb, AH + 0.0072, s * 0.0336, 0.0019, 0.03, j * 2 + s);
+      }
       pinnacle(xb, NH, s * 0.0125, 0.0019, 0.046, j * 3 + s + 1);
     }
-    // The transept's flanks between the aisles and the façades.
-    for (const [xw, rw] of [[0.0023, Math.PI / 2], [-0.0423, -Math.PI / 2]] as const) {
-      out.push(...archPane(0.0042, 0.03, glass(s + 3), xw, 0.03, s * 0.04, rw), ...rose(0.0026, glass(s + 1), xw, 0.077, s * 0.04, rw));
-      out.push(...archPane(0.004, 0.009, SF_HOLE, xw, 0.004, s * 0.04, rw));
-    }
+    // The transept's flank toward the apse, the little of it clear of the towers.
+    out.push(...archPane(0.003, 0.03, glass(s + 3), XC - 0.0223, 0.03, s * 0.0306, -Math.PI / 2), ...rose(0.002, glass(s + 1), XC - 0.0223, 0.077, s * 0.0306, -Math.PI / 2));
   }
 
   // The apse: its chapels in a half ring under steep gables and pinnacles,
@@ -655,13 +673,13 @@ function sagradaFamilia(): G[] {
   const L3 = [[0.024, 0.06], [0.0165, 0.09], [0.0095, 0.07], [0, 0.108], [-0.0095, 0.07], [-0.0165, 0.09], [-0.024, 0.06]] as const;
   const L2 = [[0.0245, 0.068], [0.0165, 0.098], [0.0095, 0.08], [0, 0.118], [-0.0095, 0.08], [-0.0165, 0.098], [-0.0245, 0.068]] as const;
   const L1 = [[0.025, 0.088], [0.0165, 0.104], [0.0095, 0.094], [0, 0.128], [-0.0095, 0.094], [-0.0165, 0.104], [-0.025, 0.088]] as const;
-  sfSlab(T, XC, 0.068, 0, 0.0045, sfFront(0.024, natDoors(1, 1), L3), SF_NAT, shade(SF_NAT, 0.92));
-  sfSlab(T, XC, 0.0635, 0, 0.0045, sfFront(0.0245, natDoors(0.8, 0.9), L2), shade(SF_NAT, 1.05), shade(SF_NAT, 0.9));
-  sfSlab(T, XC, 0.059, 0, 0.009, sfFront(0.025, natDoors(0.6, 0.8), L1), shade(SF_NAT, 1.08), shade(SF_NAT, 0.88));
-  for (const [m, hw, hh] of natDoors(0.6, 0.8)) sfSlab(T, XC, 0.0502, 0, 0, sfArch(m, hw, hh), SF_HOLE);
-  out.push(rod(V(XC, 0, 0.0545), V(XC, 0.036, 0.0545), 0.0009, shade(SF_NAT, 1.1), 6));
+  sfSlab(T, XC, 0.068 - D, 0, 0.0045, sfFront(0.024, natDoors(1, 1), L3), SF_NAT, shade(SF_NAT, 0.92));
+  sfSlab(T, XC, 0.0635 - D, 0, 0.0045, sfFront(0.0245, natDoors(0.8, 0.9), L2), shade(SF_NAT, 1.05), shade(SF_NAT, 0.9));
+  sfSlab(T, XC, 0.059 - D, 0, 0.009, sfFront(0.025, natDoors(0.6, 0.8), L1), shade(SF_NAT, 1.08), shade(SF_NAT, 0.88));
+  for (const [m, hw, hh] of natDoors(0.6, 0.8)) sfSlab(T, XC, 0.0502 - D, 0, 0, sfArch(m, hw, hh), SF_HOLE);
+  out.push(rod(V(XC, 0, 0.0545 - D), V(XC, 0.036, 0.0545 - D), 0.0009, shade(SF_NAT, 1.1), 6));
   // The carving: stalactites dripping from the portals' arches, the figures in relief over the gables.
-  for (const [li, z, s, hs] of [[0, 0.0675, 1, 1], [1, 0.063, 0.8, 0.9]] as const) for (const [m, hw, hh] of natDoors(s, hs)) {
+  for (const [li, z, s, hs] of [[0, 0.0675 - D, 1, 1], [1, 0.063 - D, 0.8, 0.9]] as const) for (const [m, hw, hh] of natDoors(s, hs)) {
     for (let k = 1; k < 8; k++) {
       const sx = -1 + k / 4, l = (0.0024 + r() * 0.003) * (1 - 0.4 * Math.abs(sx)) * (1 + li * 0.3);
       out.push(cone(0.0008 + r() * 0.0004, l, 4, shade(SF_NAT, 0.88 + r() * 0.2), { x: XC + m + sx * hw, y: hh * (1 - sx * sx) + 0.0004, z, rx: Math.PI, ry: r() }));
@@ -671,65 +689,65 @@ function sagradaFamilia(): G[] {
   const archAt = (u: number) => { let v = 0; for (const [m, hw, hh] of natDoors(1, 1)) { const s = (u - m) / hw; if (Math.abs(s) < 1.25) v = Math.max(v, hh * (1 - Math.min(1, s * s)) + 0.004); } return v; };
   for (let u = -0.0225; u < 0.0226; u += 0.0025) {
     const lo = archAt(u), hi = topAt(u) - 0.003 - r() * 0.012;
-    if (hi - lo > 0.006) out.push(rod(V(XC + u, lo, 0.0683), V(XC + u, hi, 0.0683), 0.0006, shade(SF_NAT, 0.92 + r() * 0.16), 4, 0.0002));
+    if (hi - lo > 0.006) out.push(rod(V(XC + u, lo, 0.0683 - D), V(XC + u, hi, 0.0683 - D), 0.0006, shade(SF_NAT, 0.92 + r() * 0.16), 4, 0.0002));
   }
   for (let k = 0, n = 0; k < 400 && n < 22; k++) {
     const u = (r() - 0.5) * 0.044, v = 0.01 + r() * 0.09;
     if (v > topAt(u) - 0.004 || v < archAt(u)) continue;
     n++;
-    out.push(P(new THREE.OctahedronGeometry(0.0011, 0), shade(SF_NAT, 0.85 + r() * 0.25), { x: XC + u, y: v, z: 0.0681, sx: 0.8, sy: 2.2, sz: 0.45 }));
+    out.push(P(new THREE.OctahedronGeometry(0.0011, 0), shade(SF_NAT, 0.85 + r() * 0.25), { x: XC + u, y: v, z: 0.0681 - D, sx: 0.8, sy: 2.2, sz: 0.45 }));
   }
-  for (const [u, v] of [L3[1]!, L3[5]!, L2[1]!, L2[5]!, L1[1]!, L1[5]!]) pinnacle(XC + u, v - 0.002, v > 0.095 ? 0.055 : v > 0.085 ? 0.0612 : 0.0657, 0.0016, 0.011, Math.round(v * 1000), shade(SF_NAT, 1.08));
-  for (const [y, rad, h] of [[0.102, 0.0062, 0.02], [0.113, 0.005, 0.018], [0.125, 0.0036, 0.017]] as const) out.push(cone(rad, h, 8, shade(0x4f7a3e, 1 + (y - 0.1) * 3), { x: XC, y, z: 0.0645, ry: y * 50 }));
-  out.push(sfOct(0.0014, SF_RED, XC, 0.1435, 0.0645, 1.4));
-  for (let k = 0; k < 7; k++) { const a = k * 2.4, y = 0.108 + k * 0.004, rad = 0.0058 - k * 0.0006; out.push(sfOct(0.0008, SF_WHITE, XC + Math.sin(a) * rad, y, 0.0645 + Math.cos(a) * rad)); }
+  for (const [u, v] of [L3[1]!, L3[5]!, L2[1]!, L2[5]!, L1[1]!, L1[5]!]) pinnacle(XC + u, v - 0.002, (v > 0.095 ? 0.055 : v > 0.085 ? 0.0612 : 0.0657) - D, 0.0016, 0.011, Math.round(v * 1000), shade(SF_NAT, 1.08));
+  for (const [y, rad, h] of [[0.102, 0.0062, 0.02], [0.113, 0.005, 0.018], [0.125, 0.0036, 0.017]] as const) out.push(cone(rad, h, 8, shade(0x4f7a3e, 1 + (y - 0.1) * 3), { x: XC, y, z: 0.0645 - D, ry: y * 50 }));
+  out.push(sfOct(0.0014, SF_RED, XC, 0.1435, 0.0645 - D, 1.4));
+  for (let k = 0; k < 7; k++) { const a = k * 2.4, y = 0.108 + k * 0.004, rad = 0.0058 - k * 0.0006; out.push(sfOct(0.0008, SF_WHITE, XC + Math.sin(a) * rad, y, 0.0645 - D + Math.cos(a) * rad)); }
 
   // The Passion façade (−z): the wall with its three portals under the tall
   // pediment, its row of bones; the canopy on six leaning bone columns, the
   // stark figures on it, the slit windows above.
   const pasDoors = [[-0.012, 0.0045, 0.034], [0, 0.006, 0.042], [0.012, 0.0045, 0.034]] as const;
-  sfSlab(T, XC, -0.058, Math.PI, 0.008, sfFront(0.025, pasDoors, [[0.025, 0.08], [0, 0.135], [-0.025, 0.08]]), SF_PAS, shade(SF_PAS, 0.9));
-  for (const [m, hw, hh] of pasDoors) sfSlab(T, XC, -0.0502, Math.PI, 0, sfArch(m, hw, hh), SF_HOLE);
-  out.push(...box(0.052, 0.004, 0.0148, shade(SF_PAS, 0.95), { x: XC, y: 0.05, z: -0.0656 }));
-  for (const [k, u] of spread(6, 0.044).entries()) out.push(rod(V(XC + u + (k % 2 ? 0.0016 : -0.0016), 0, -0.0705), V(XC + u, 0.05, -0.068), 0.0011, shade(SF_PAS, 1.03), 6, 0.0017));
+  sfSlab(T, XC, D - 0.058, Math.PI, 0.008, sfFront(0.025, pasDoors, [[0.025, 0.08], [0, 0.135], [-0.025, 0.08]]), SF_PAS, shade(SF_PAS, 0.9));
+  for (const [m, hw, hh] of pasDoors) sfSlab(T, XC, D - 0.0502, Math.PI, 0, sfArch(m, hw, hh), SF_HOLE);
+  out.push(...box(0.052, 0.004, 0.0148, shade(SF_PAS, 0.95), { x: XC, y: 0.05, z: D - 0.0656 }));
+  for (const [k, u] of spread(6, 0.044).entries()) out.push(rod(V(XC + u + (k % 2 ? 0.0016 : -0.0016), 0, D - 0.0705), V(XC + u, 0.05, D - 0.068), 0.0011, shade(SF_PAS, 1.03), 6, 0.0017));
   // Subirachs' angular figures in tiers: on the canopy, on two ledges up the pediment.
-  for (const [y, z, n, w] of [[0.054, -0.0625, 7, 0.042], [0.074, -0.0605, 5, 0.03], [0.096, -0.0605, 3, 0.016]] as const) {
-    if (y > 0.06) out.push(...box(w + 0.008, 0.0015, 0.0024, shade(SF_PAS, 0.93), { x: XC, y: y - 0.0015, z: -0.0592 }));
-    for (const [k, u] of spread(n, w).entries()) out.push(...box(0.0017, 0.0052 + (k % 3) * 0.0008, 0.0015, shade(SF_PAS, 0.78 + (k % 2) * 0.08), { x: XC + u, y, z: y > 0.06 ? -0.0593 : z }));
+  for (const [y, z, n, w] of [[0.054, D - 0.0625, 7, 0.042], [0.074, D - 0.0605, 5, 0.03], [0.096, D - 0.0605, 3, 0.016]] as const) {
+    if (y > 0.06) out.push(...box(w + 0.008, 0.0015, 0.0024, shade(SF_PAS, 0.93), { x: XC, y: y - 0.0015, z: D - 0.0592 }));
+    for (const [k, u] of spread(n, w).entries()) out.push(...box(0.0017, 0.0052 + (k % 3) * 0.0008, 0.0015, shade(SF_PAS, 0.78 + (k % 2) * 0.08), { x: XC + u, y, z: y > 0.06 ? D - 0.0593 : z }));
   }
-  for (const u of [-0.006, 0.006]) out.push(pane(0.0014, 0.012, SF_HOLE, XC + u, 0.106, -0.0583, Math.PI));
-  out.push(sfOct(0.0016, SF_GOLD, XC, 0.137, -0.058, 1.8));
+  for (const u of [-0.006, 0.006]) out.push(pane(0.0014, 0.012, SF_HOLE, XC + u, 0.106, D - 0.0583, Math.PI));
+  out.push(sfOct(0.0016, SF_GOLD, XC, 0.137, D - 0.058, 1.8));
   // The pediment's bones: leaning columns from the canopy up to its slopes.
   for (const [k, u] of spread(8, 0.04).entries()) {
     const top = 0.135 - (0.055 * Math.abs(u)) / 0.025 + 0.004;
-    out.push(rod(V(XC + u * 0.9, 0.054, -0.0612), V(XC + u, top, -0.0596), 0.0012, shade(SF_PAS, 1.06 - (k % 2) * 0.05), 5, 0.0007));
+    out.push(rod(V(XC + u * 0.9, 0.054, D - 0.0612), V(XC + u, top, D - 0.0596), 0.0012, shade(SF_PAS, 1.06 - (k % 2) * 0.05), 5, 0.0007));
   }
   for (const s of [-1, 1]) for (let k = 0; k < 5; k++) {
     const f = (k + 0.5) / 5, u = s * 0.025 * (1 - f), v = 0.08 + 0.055 * f;
-    out.push(rod(V(XC + u, v - 0.004, -0.0586), V(XC + u, v + 0.009 - k * 0.0008, -0.0586), 0.0009, shade(SF_PAS, 1.06), 4, 0.0006));
+    out.push(rod(V(XC + u, v - 0.004, D - 0.0586), V(XC + u, v + 0.009 - k * 0.0008, D - 0.0586), 0.0009, shade(SF_PAS, 1.06), 4, 0.0006));
   }
 
   // The Glory façade (+x): the great front with its gables and five doors;
   // before it the portico, five deeper doors, the row of lanterns on it.
   const gloDoors = (s: number, hs: number) => spread(5, 0.048).map((u) => [u, (u === 0 ? 0.005 : 0.0042) * s, (u === 0 ? 0.044 : 0.038) * hs] as const);
-  sfSlab(T, 0.064, 0, Math.PI / 2, 0.006, sfFront(0.031, gloDoors(0.68, 0.8), [[0.031, 0.075], [0.0245, 0.075], [0.018, 0.095], [0.0115, 0.08], [0, 0.122], [-0.0115, 0.08], [-0.018, 0.095], [-0.0245, 0.075], [-0.031, 0.075]]), SF_GLO, shade(SF_GLO, 0.9));
-  sfSlab(T, 0.0712, 0, Math.PI / 2, 0.0072, sfFront(0.0305, gloDoors(1, 1), [[0.0305, 0.052], [-0.0305, 0.052]]), shade(SF_GLO, 1.04), shade(SF_GLO, 0.92));
-  for (const [m, hw, hh] of gloDoors(0.68, 0.8)) sfSlab(T, 0.0582, 0, Math.PI / 2, 0, sfArch(m, hw, hh), SF_HOLE);
+  sfSlab(T, GD + 0.064, 0, Math.PI / 2, 0.006, sfFront(0.031, gloDoors(0.68, 0.8), [[0.031, 0.075], [0.0245, 0.075], [0.018, 0.095], [0.0115, 0.08], [0, 0.122], [-0.0115, 0.08], [-0.018, 0.095], [-0.0245, 0.075], [-0.031, 0.075]]), SF_GLO, shade(SF_GLO, 0.9));
+  sfSlab(T, GD + 0.0712, 0, Math.PI / 2, 0.0072, sfFront(0.0305, gloDoors(1, 1), [[0.0305, 0.052], [-0.0305, 0.052]]), shade(SF_GLO, 1.04), shade(SF_GLO, 0.92));
+  for (const [m, hw, hh] of gloDoors(0.68, 0.8)) sfSlab(T, GD + 0.0582, 0, Math.PI / 2, 0, sfArch(m, hw, hh), SF_HOLE);
   for (const [k, u] of spread(7, 0.054).entries()) {
-    out.push(cyl(0.0024, 0.003, 0.007, 6, shade(SF_GLO, 1.05), { x: 0.0676, y: 0.052, z: -u }), cone(0.003, 0.013, 6, shade(SF_GLO, 1.08), { x: 0.0676, y: 0.059, z: -u }));
-    out.push(sfOct(0.0016, sfPick(SF_FRUIT, k + 1), 0.0676, 0.072, -u, 1.3));
+    out.push(cyl(0.0024, 0.003, 0.007, 6, shade(SF_GLO, 1.05), { x: GD + 0.0676, y: 0.052, z: -u }), cone(0.003, 0.013, 6, shade(SF_GLO, 1.08), { x: GD + 0.0676, y: 0.059, z: -u }));
+    out.push(sfOct(0.0016, sfPick(SF_FRUIT, k + 1), GD + 0.0676, 0.072, -u, 1.3));
   }
-  for (const [u, v] of [[0.018, 0.095], [-0.018, 0.095], [0, 0.122]] as const) pinnacle(0.0612, v - 0.002, -u, 0.0018, 0.013, Math.round(v * 100), shade(SF_GLO, 1.05));
-  out.push(...rose(0.005, glass(0), 0.0643, 0.093, 0, Math.PI / 2), ...rose(0.0034, glass(2), 0.0643, 0.064, 0.012, Math.PI / 2), ...rose(0.0034, glass(3), 0.0643, 0.064, -0.012, Math.PI / 2));
+  for (const [u, v] of [[0.018, 0.095], [-0.018, 0.095], [0, 0.122]] as const) pinnacle(GD + 0.0612, v - 0.002, -u, 0.0018, 0.013, Math.round(v * 100), shade(SF_GLO, 1.05));
+  out.push(...rose(0.005, glass(0), GD + 0.0643, 0.093, 0, Math.PI / 2), ...rose(0.0034, glass(2), GD + 0.0643, 0.064, 0.012, Math.PI / 2), ...rose(0.0034, glass(3), GD + 0.0643, 0.064, -0.012, Math.PI / 2));
 
   // The twelve apostles' towers, four over each façade: the Nativity's, the
   // Passion's a little taller, the Glory's tallest.
   const spread4 = [-0.0215, -0.0075, 0.0075, 0.0215] as const;
   for (const [k, o] of spread4.entries()) {
     const inner = k === 1 || k === 2;
-    sfApostle(T, out, XC + o, 0.052, inner ? 0.2 : 0.182, 0.0066, shade(SF_NAT, 1.02 + r() * 0.05), k);
-    sfApostle(T, out, XC + o, -0.052, inner ? 0.208 : 0.19, 0.0066, shade(SF_PAS, 0.98 + r() * 0.04), k + 4);
-    sfApostle(T, out, 0.06, -o, inner ? 0.218 : 0.198, 0.0068, shade(SF_GLO, 0.99 + r() * 0.04), k + 8);
+    sfApostle(T, out, XC + o, TZ + 0.002, inner ? 0.2 : 0.182, 0.0066, shade(SF_NAT, 1.02 + r() * 0.05), k, inner ? 2 : 0);
+    sfApostle(T, out, XC + o, -TZ - 0.002, inner ? 0.208 : 0.19, 0.0066, shade(SF_PAS, 0.98 + r() * 0.04), k + 4);
+    sfApostle(T, out, NE + 0.002, -o, inner ? 0.218 : 0.198, 0.0068, shade(SF_GLO, 0.99 + r() * 0.04), k + 8, 1);
   }
   // The Evangelists' towers round the crossing, each crowned with its gilt
   // symbol on a white orb.
@@ -752,12 +770,13 @@ function sagradaFamilia(): G[] {
   const ct = 0.259;
   out.push(...box(0.003, 0.025, 0.003, SF_WHITE, { x: XC, y: ct, z: 0 }));
   out.push(...box(0.0135, 0.0026, 0.0026, SF_WHITE, { x: XC, y: ct + 0.016, z: 0 }), ...box(0.0026, 0.0026, 0.0135, SF_WHITE, { x: XC, y: ct + 0.0161, z: 0 }));
-  // The sacristies at the apse's corners.
-  for (const s of [-1, 1]) sfSacristy(T, out, -0.06, s * 0.06, s);
+  // The sacristies either side of the apse.
+  for (const s of [-1, 1]) sfSacristy(T, out, AX - 0.018, s * 0.046, s);
   // All on its stepped plinth.
-  const PL = 0.005, parts = [...T.done(), ...out];
+  // (Its steps' tops clear of the pad's own height.)
+  const PL = 0.006, parts = [...T.done(), ...out];
   for (const g of parts) g.translate(0, PL, 0);
-  return [pad(), ...steps(0.147, 0.147, 2, PL / 2, 0.0022, shade(PAVE, 0.96)).parts, ...parts];
+  return [flat(0.192, 0.14, PAVE, 0, 0, PAD_Y), ...steps(0.186, 0.134, 2, PL / 2, 0.0022, shade(PAVE, 0.96)).parts, ...parts];
 }
 
 // ---------- Berlin: the Brandenburg Gate ----------
@@ -831,8 +850,9 @@ function reliefPanel(x: number, y: number, z: number, ry: number, w: number, h: 
 function brandenburgGate(): G[] {
   const out: G[] = [], S = BG_STONE, S2 = shade(S, 0.9), LT = shade(S, 1.05), CU = BG_CU;
   // ----- the gate: its steps, twelve columns, the walled passages -----
-  const st = steps(0.104, 0.036, 2, 0.0022, 0.0016, S2, {}, S), y0 = st.y;
-  const xs = [-0.044, -0.0278, -0.011, 0.011, 0.0278, 0.044], zf = 0.0108, cr = 0.0024, ch = 0.039, ye = y0 + ch;
+  const st = steps(0.0925, 0.036, 2, 0.0022, 0.0016, S2, {}, S), y0 = st.y;
+  // (The columns 15 m tall in life: the middle passage 7.4 m between their axes, the others 5.5 m.)
+  const xs = [-0.0384, -0.024, -0.0096, 0.0096, 0.024, 0.0384], zf = 0.0108, cr = 0.0024, ch = 0.039, ye = y0 + ch;
   for (const x of xs) {
     for (const z of [-zf, zf]) out.push(...column(x, y0, z, cr, ch, S, 'doric'));
     const wh = ch - 0.0048;
@@ -842,7 +862,7 @@ function brandenburgGate(): G[] {
     for (const s of [-1, 1]) out.push(...reliefPanel(x + s * 0.0021, y0 + 0.008, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0.0128, 0.016, 4, S));
   }
   // ----- the entablature -----
-  const ew = 0.1, ed = 0.03;
+  const ew = 0.0888, ed = 0.03;
   out.push(...box(ew, 0.0046, ed, S, { y: ye }));
   out.push(...box(ew + 0.0006, 0.0007, ed + 0.0006, LT, { y: ye + 0.0042 }));
   const fy = ye + 0.0049, fh = 0.0056, fw = ew - 0.0006, fd = ed - 0.0006;
@@ -859,7 +879,7 @@ function brandenburgGate(): G[] {
   for (const s of [1, -1]) {
     const ry = s > 0 ? 0 : Math.PI, z = s * ad / 2;
     out.push(...reliefPanel(0, ya + 0.0028, z, ry, 0.05, 0.0068, 15, S));
-    for (const x of [-0.036, 0.036]) out.push(...reliefPanel(x, ya + 0.0034, z, ry, 0.016, 0.0056, 4, S));
+    for (const x of [-0.0335, 0.0335]) out.push(...reliefPanel(x, ya + 0.0034, z, ry, 0.014, 0.0056, 4, S));
     out.push(...reliefPanel(s * aw / 2, ya + 0.0034, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0.016, 0.0056, 4, S));
   }
   const yac = ya + 0.0014 + ah;
@@ -898,30 +918,37 @@ function brandenburgGate(): G[] {
   out.push(ball(0.0007, CU, { x: sx, y: sTop + 0.0052, z: vz2 + 0.0004 }));
   for (const s of [-1, 1]) out.push(tri3(V(sx, sTop + 0.0052, vz2 + 0.0004), V(sx + s * 0.0028, sTop + 0.0068, vz2 + 0.0002), V(sx + s * 0.0016, sTop + 0.0042, vz2 + 0.0004), CU));
 
-  // ----- the guardhouses either side, the walls joining them -----
+  // ----- the guardhouses either side, standing forward of the gate (to the square), the walls joining them -----
+  const GZ = 0.008;
   for (const s of [-1, 1]) {
-    const gx = s * 0.063, gs = steps(0.02, 0.054, 2, 0.0016, 0.0012, S2, { x: gx }, S), gy = gs.y, gh = 0.025, gd = 0.05, gw = 0.0172;
-    out.push(...box(0.008, 0.021, 0.008, shade(S, 0.97), { x: s * 0.0495 }), ...box(0.0088, 0.0014, 0.0088, LT, { x: s * 0.0495, y: 0.021 }));
-    out.push(...box(0.0145, gh, 0.032, S, { x: gx, y: gy }));
+    const gx = s * 0.0715, gs = steps(0.029, 0.054, 2, 0.0016, 0.0012, S2, { x: gx, z: GZ }, S), gy = gs.y, gh = 0.025, gd = 0.05, gw = 0.0262, side = s > 0 ? Math.PI / 2 : -Math.PI / 2;
+    out.push(...gs.parts);
+    // The wall between: a doorway through it, its coping.
+    out.push(...box(0.016, 0.021, 0.006, shade(S, 0.97), { x: s * 0.0515 }), ...box(0.0168, 0.0014, 0.0068, LT, { x: s * 0.0515, y: 0.021 }));
+    for (const ry of [0, Math.PI]) out.push(...archPane(0.0046, 0.0095, 0x4a3d30, s * 0.0515, 0, Math.cos(ry) * 0.0032, ry));
+    out.push(...box(0.0235, gh, 0.032, S, { x: gx, y: gy, z: GZ }));
     // Its blind windows and door, to the side and to the gate.
-    for (const t of [-0.008, 0.008]) out.push(...reliefPanel(gx + s * 0.00725, gy + 0.008, t, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0.0056, 0.009, 1, S));
-    out.push(pane(0.0062, 0.013, 0x4a3d30, gx + s * 0.0075, gy, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2), pane(0.0076, 0.0012, LT, gx + s * 0.0076, gy + 0.013, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2));
-    const cxs = [-0.0063, -0.0021, 0.0021, 0.0063].map((d) => gx + d);
+    for (const t of [-0.008, 0.008]) out.push(...reliefPanel(gx + s * 0.01175, gy + 0.008, GZ + t, side, 0.0056, 0.009, 1, S));
+    out.push(pane(0.0062, 0.013, 0x4a3d30, gx + s * 0.012, gy, GZ, side), pane(0.0076, 0.0012, LT, gx + s * 0.0121, gy + 0.013, GZ, side));
+    for (const t of [-0.009, 0, 0.009]) out.push(...reliefPanel(gx - s * 0.01175, gy + 0.008, GZ + t, -side, 0.0056, 0.009, 1, S));
+    const cxs = [-0.0105, -0.0035, 0.0035, 0.0105].map((d) => gx + d);
     for (const zz of [-0.022, 0.022]) {
-      for (const x of cxs) out.push(...column(x, gy, zz, 0.00125, gh, S, 'doric'));
-      out.push(pane(0.0055, 0.012, 0x4a3d30, gx, gy, zz > 0 ? 0.0161 : -0.0161, zz > 0 ? 0 : Math.PI));
+      for (const x of cxs) out.push(...column(x, gy, GZ + zz, 0.00125, gh, S, 'doric'));
+      out.push(pane(0.0055, 0.012, 0x4a3d30, gx, gy, GZ + (zz > 0 ? 0.0161 : -0.0161), zz > 0 ? 0 : Math.PI));
+      for (const t of [-0.007, 0.007]) out.push(...reliefPanel(gx + t, gy + 0.008, GZ + (zz > 0 ? 0.016 : -0.016), zz > 0 ? 0 : Math.PI, 0.0046, 0.009, 1, S));
     }
     const ge = gy + gh;
-    out.push(...box(gw, 0.0026, gd, S, { x: gx, y: ge }));
-    out.push(...box(gw + 0.0004, 0.0005, gd + 0.0004, LT, { x: gx, y: ge + 0.0023 }));
+    out.push(...box(gw, 0.0026, gd, S, { x: gx, y: ge, z: GZ }));
+    out.push(...box(gw + 0.0004, 0.0005, gd + 0.0004, LT, { x: gx, y: ge + 0.0023, z: GZ }));
     const gfy = ge + 0.0028, gfh = 0.0034;
-    out.push(...box(gw - 0.0004, gfh, gd - 0.0004, S, { x: gx, y: gfy }));
-    for (const ry of [0, Math.PI]) out.push(...doricFrieze(gx, 0, (gd - 0.0004) / 2, ry, triglyphsAt(cxs.map((x) => (x - gx) * (ry === 0 ? 1 : -1)).sort((a, b) => a - b), 0.004, (gw - 0.0004) / 2 - 0.0011), gfy, gfh, S, 0.7));
-    for (const ry of [Math.PI / 2, -Math.PI / 2]) out.push(...doricFrieze(gx, 0, (gw - 0.0004) / 2, ry, triglyphsAt([-0.022, 0.022], 0.0042, (gd - 0.0004) / 2 - 0.0011), gfy, gfh, S, 0.7));
-    out.push(...box(gw + 0.0024, 0.0016, gd + 0.0024, LT, { x: gx, y: gfy + gfh }, S));
-    out.push(...box(gw - 0.002, 0.0035, gd - 0.006, S, { x: gx, y: gfy + gfh + 0.0016 }), ...box(gw - 0.0012, 0.0008, gd - 0.0052, LT, { x: gx, y: gfy + gfh + 0.0051 }));
+    out.push(...box(gw - 0.0004, gfh, gd - 0.0004, S, { x: gx, y: gfy, z: GZ }));
+    for (const ry of [0, Math.PI]) out.push(...doricFrieze(gx, GZ, (gd - 0.0004) / 2, ry, triglyphsAt(cxs.map((x) => (x - gx) * (ry === 0 ? 1 : -1)).sort((a, b) => a - b), 0.004, (gw - 0.0004) / 2 - 0.0011), gfy, gfh, S, 0.7));
+    for (const ry of [Math.PI / 2, -Math.PI / 2]) out.push(...doricFrieze(gx, GZ, (gw - 0.0004) / 2, ry, triglyphsAt([-0.022, 0.022], 0.0042, (gd - 0.0004) / 2 - 0.0011), gfy, gfh, S, 0.7));
+    out.push(...box(gw + 0.0024, 0.0016, gd + 0.0024, LT, { x: gx, y: gfy + gfh, z: GZ }, S));
+    out.push(...box(gw - 0.002, 0.0035, gd - 0.006, S, { x: gx, y: gfy + gfh + 0.0016, z: GZ }), ...box(gw - 0.0012, 0.0008, gd - 0.0052, LT, { x: gx, y: gfy + gfh + 0.0051, z: GZ }));
   }
-  return [pad(), ...st.parts, ...out];
+  // (Its paving just round its own footprint: wide and shallow.)
+  return [flat(0.18, 0.066, PAVE, 0, GZ, PAD_Y), ...st.parts, ...out];
 }
 // A horse, l long, facing +z, its hooves at y: its body, neck and head,
 // ears, tail and legs; `rear` lifts a foreleg (that side: -1 or 1, 0 none).
@@ -949,17 +976,17 @@ const NS_WH = 0xeee8dc, NS_TRIM = 0xd2cab9, NS_ROOF = 0x56657a, NS_BRICK = 0xb06
 // The crag's top (the castle's terrace stands on it) and the terrace's middle.
 const NS_Y0 = 0.034, NS_ZC = -0.004;
 
-// The crag: a ridge of jagged granite, its sides steeper on the left (the
+// The crag: a long narrow ridge of jagged granite, its sides steeper on the left (the
 // gorge's), its top cut flat for the terrace (a rounded rectangle that
 // holds it), its foot running on down into the hill (CRAG_DEPTH) so on a
 // slope it never shows a gap; paler ledges streaked down its faces.
 function nsCrag(): G[] {
-  const r = rnd(31), N = 44, out: G[] = [];
+  const r = rnd(31), N = 40, out: G[] = [];
   // Its rings, foot to top: height, half widths across (x) and along (z), squareness, roughness.
   const rows: readonly (readonly [number, number, number, number, number])[] = [
-    [-0.045, 0.062, 0.068, 2.4, 0.03], [-0.02, 0.062, 0.068, 2.4, 0.06], [-0.004, 0.06, 0.0675, 2.6, 0.1], [0.005, 0.056, 0.067, 2.8, 0.12],
-    [0.012, 0.052, 0.0665, 3.1, 0.12], [0.018, 0.048, 0.066, 3.5, 0.12], [0.0245, 0.045, 0.0655, 4, 0.1], [0.029, 0.042, 0.065, 5, 0.07],
-    [0.032, 0.04, 0.0645, 6, 0.04], [NS_Y0, 0.038, 0.064, 8, 0],
+    [-0.045, 0.062, 0.115, 2.4, 0.03], [-0.02, 0.062, 0.115, 2.4, 0.06], [-0.004, 0.06, 0.1145, 2.6, 0.1], [0.005, 0.056, 0.114, 2.8, 0.12],
+    [0.012, 0.052, 0.1135, 3.1, 0.12], [0.018, 0.049, 0.113, 3.6, 0.12], [0.0245, 0.046, 0.1125, 4.5, 0.1], [0.029, 0.043, 0.112, 6, 0.07],
+    [0.032, 0.041, 0.1115, 7, 0.04], [NS_Y0, 0.039, 0.111, 8, 0],
   ];
   const top = rows.length - 1, jit = rows.map(() => Array.from({ length: N }, () => [r(), r()] as const));
   const g = new THREE.CylinderGeometry(1, 1, 1, N, top, false), pos = g.getAttribute('position');
@@ -973,7 +1000,7 @@ function nsCrag(): G[] {
     const R = Math.pow(Math.abs(Math.cos(a) / A) ** n + Math.abs(Math.sin(a) / B) ** n, -1 / n);
     // (The ring under the top only juts out, so the terrace never overhangs.)
     const k = row === 1 ? 1 + p * 0.05 : 1 + (p - 0.5) * 2 * j;
-    const x = Math.max(-0.062, Math.min(0.062, Math.cos(a) * R * k)), z = Math.max(-0.0725, Math.min(0.0725, NS_ZC + Math.sin(a) * R * k));
+    const x = Math.max(-0.062, Math.min(0.062, Math.cos(a) * R * k)), z = Math.max(-0.1225, Math.min(0.1145, NS_ZC + Math.sin(a) * R * k));
     pos.setXYZ(i, x, row > 0 && row < top - 1 ? y + (q - 0.5) * 0.003 : y, z);
   }
   const crag = g.toNonIndexed();
@@ -1087,11 +1114,11 @@ function nsDormer(x: number, y: number, z: number, ry: number, w: number): G[] {
 function neuschwanstein(): G[] {
   const WH = NS_WH, TR = NS_TRIM, RF = NS_ROOF, BR = NS_BRICK, Y = NS_Y0 + 0.003, out: G[] = nsCrag();
   // The terrace: its battered retaining wall rising out of the rock, paved.
-  out.push(...frustum(0.068, 0.122, 0.064, 0.118, 0.011, shade(WH, 0.9), { y: Y - 0.011, z: NS_ZC }));
-  out.push(...box(0.065, 0.0007, 0.119, TR, { y: Y - 0.0007, z: NS_ZC }, shade(PAVE, 0.95)));
+  out.push(...frustum(0.068, 0.204, 0.064, 0.2, 0.011, shade(WH, 0.9), { y: Y - 0.011, z: NS_ZC }));
+  out.push(...box(0.065, 0.0007, 0.201, TR, { y: Y - 0.0007, z: NS_ZC }, shade(PAVE, 0.95)));
 
   // The gatehouse: red brick, white plinth, bands and frames.
-  const gz = 0.0455, gw = 0.044, gd = 0.013, gh = 0.03, gf = gz + gd / 2;
+  const gz = 0.08, gw = 0.044, gd = 0.013, gh = 0.03, gf = gz + gd / 2;
   out.push(...box(gw, gh, gd, BR, { y: Y, z: gz }));
   out.push(...nsBand(0, gz, gw, gd, Y, WH, 0.0035, 0.0006));
   for (const yb of [Y + 0.012, Y + 0.0215]) out.push(...nsBand(0, gz, gw, gd, yb, WH));
@@ -1127,14 +1154,14 @@ function neuschwanstein(): G[] {
   }
 
   // The lower courtyard's walls either side, crenellated.
-  for (const [x, z0, z1] of [[-0.0295, 0.009, 0.039], [0.0295, 0.0155, 0.039]] as const) {
+  for (const [x, z0, z1] of [[-0.0295, 0.024, 0.0735], [0.0295, 0.03, 0.0735]] as const) {
     out.push(...box(0.003, 0.013, z1 - z0, WH, { x, y: Y, z: (z0 + z1) / 2 }), ...nsBand(x, (z0 + z1) / 2, 0.003, z1 - z0, Y + 0.0085));
     out.push(...merlonsAlong(x + Math.sign(x) * 0.0005, z0 + 0.001, x + Math.sign(x) * 0.0005, z1 - 0.001, Y + 0.013, 0.0017, WH));
-    out.push(...nsWindows(x, (z0 + z1) / 2, 0.0015, Math.sign(x) * Math.PI / 2, [-0.009, 0, 0.009], [Y + 0.004], 0.0014, 0.0035));
+    out.push(...nsWindows(x, (z0 + z1) / 2, 0.0015, Math.sign(x) * Math.PI / 2, spread(5, 0.034), [Y + 0.004], 0.0014, 0.0035));
   }
 
   // The square tower: tall, banded, its battlements and corner bartizans.
-  const qx = 0.0205, qz = 0.0065, qw = 0.016, qh = 0.058;
+  const qx = 0.0205, qz = 0.022, qw = 0.016, qh = 0.058;
   out.push(...box(qw, qh, qw, WH, { x: qx, y: Y, z: qz }));
   for (const yb of [Y + 0.0125, Y + 0.026, Y + 0.04]) out.push(...nsBand(qx, qz, qw, qw, yb));
   for (const ry of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
@@ -1146,92 +1173,117 @@ function neuschwanstein(): G[] {
 
   // The Knights' House along the right: its arcade to the courtyard, two
   // storeys of windows, battlements along its eaves, a slate roof.
-  const kx = 0.019, kz = -0.0165, kw = 0.024, kd = 0.027, kh = 0.032;
+  const kx = 0.019, kz = -0.006, kw = 0.024, kd = 0.04, kh = 0.032;
   out.push(...box(kw, kh, kd, WH, { x: kx, y: Y, z: kz }));
   for (const yb of [Y + 0.0105, Y + 0.0215]) out.push(...nsBand(kx, kz, kw, kd, yb));
-  out.push(...nsWindows(kx, kz, kw / 2, -Math.PI / 2, [-0.0105, -0.0053, 0, 0.0053, 0.0105], [Y + 0.0015], 0.0034, 0.0078, 1));
-  out.push(...nsWindows(kx, kz, kw / 2, -Math.PI / 2, [-0.0085, 0, 0.0085], [Y + 0.0125, Y + 0.0235], 0.0021, 0.0058, 2));
-  out.push(...nsWindows(kx, kz, kw / 2, Math.PI / 2, [-0.0105, -0.0035, 0.0035, 0.0105], [Y + 0.003, Y + 0.0125, Y + 0.0235], 0.0019, 0.0055));
+  out.push(...nsWindows(kx, kz, kw / 2, -Math.PI / 2, spread(7, 0.032), [Y + 0.0015], 0.0034, 0.0078, 1));
+  out.push(...nsWindows(kx, kz, kw / 2, -Math.PI / 2, spread(4, 0.029), [Y + 0.0125, Y + 0.0235], 0.0021, 0.0058, 2));
+  out.push(...nsWindows(kx, kz, kw / 2, Math.PI / 2, spread(5, 0.032), [Y + 0.003, Y + 0.0125, Y + 0.0235], 0.0019, 0.0055));
   out.push(...nsBattlements(kx, kz, kw, kd, Y + kh, 0.0017, WH, ['r', 'l']));
   out.push(...gable(kw - 0.002, kd + 0.0016, 0.012, RF, { x: kx, y: Y + kh + 0.0017, z: kz }, true, WH));
-  out.push(...nsDormer(kx + 0.0085, Y + kh + 0.0042, kz - 0.006, Math.PI / 2, 0.0034), ...nsDormer(kx + 0.0085, Y + kh + 0.0042, kz + 0.006, Math.PI / 2, 0.0034));
+  for (const t of [-0.012, 0, 0.012]) out.push(...nsDormer(kx + 0.0085, Y + kh + 0.0042, kz + t, Math.PI / 2, 0.0034));
 
   // The Bower along the left: its stepped front gable, rows of windows,
   // the oriel turret at its outer corner.
-  const bx = -0.019, bz = -0.0095, bw = 0.022, bd = 0.035, bh = 0.04;
+  const bx = -0.019, bz = 0.002, bw = 0.022, bd = 0.044, bh = 0.04;
   out.push(...box(bw, bh, bd, WH, { x: bx, y: Y, z: bz }));
   for (const yb of [Y + 0.011, Y + 0.0225, Y + 0.033]) out.push(...nsBand(bx, bz, bw, bd, yb));
-  for (const ry of [Math.PI / 2, -Math.PI / 2]) out.push(...nsWindows(bx, bz, bw / 2, ry, [-0.0125, -0.0042, 0.0042, 0.0125], [Y + 0.003, Y + 0.0135, Y + 0.025], 0.0019, 0.0058, ry < 0 ? 1 : 2));
+  for (const ry of [Math.PI / 2, -Math.PI / 2]) out.push(...nsWindows(bx, bz, bw / 2, ry, spread(5, 0.034), [Y + 0.003, Y + 0.0135, Y + 0.025], 0.0019, 0.0058, ry < 0 ? 1 : 2));
   out.push(...nsWindows(bx, bz, bd / 2, 0, [-0.005, 0.005], [Y + 0.0135, Y + 0.025], 0.0019, 0.0058, 1), ...nsWindows(bx, bz, bd / 2, 0, [0], [Y + 0.003], 0.0028, 0.007, 1));
   out.push(...gable(bw + 0.0016, bd + 0.0016, 0.013, RF, { x: bx, y: Y + bh, z: bz }, true, WH));
   out.push(...nsWindows(bx, bz, bd / 2 + 0.0008, 0, [0], [Y + bh + 0.002], 0.0016, 0.005, 3));
   for (const k of [0, 1, 2, 3]) { const hw = bw / 2 + 0.0008 - k * 0.003; for (const s of [-1, 1]) out.push(...box(0.0028, 0.0034, 0.0024, WH, { x: bx + s * (hw - 0.0014), y: Y + bh + k * 0.0032, z: bz + bd / 2 + 0.0002 })); }
   out.push(...box(0.0022, 0.004, 0.0024, WH, { x: bx, y: Y + bh + 0.0125, z: bz + bd / 2 + 0.0002 }), ...nsFinial(bx, Y + bh + 0.0165, bz + bd / 2 + 0.0002, 0.004));
-  out.push(...nsDormer(bx - 0.009, Y + bh + 0.0028, bz - 0.006, -Math.PI / 2, 0.0034));
+  for (const t of [-0.013, 0.008]) out.push(...nsDormer(bx - 0.009, Y + bh + 0.0028, bz + t, -Math.PI / 2, 0.0034));
   out.push(...turret(bx - bw / 2 - 0.0012, bz + bd / 2 + 0.0012, Y + 0.018, 0.0034, 0.028, 0.0125, 10, { oriel: true }));
   out.push(...nsSlits(bx - bw / 2 - 0.0012, bz + bd / 2 + 0.0012, 0.0034, Y + 0.022, 2, 0.01, -0.8, 0, 0.0016, 0.0045));
   // The wall closing the upper courtyard's left, between Bower and Palas.
-  out.push(...box(0.003, 0.016, 0.006, WH, { x: -0.0285, y: Y, z: -0.0295 }), ...merlonsAlong(-0.0293, -0.032, -0.0293, -0.027, Y + 0.016, 0.0017, WH));
+  out.push(...box(0.003, 0.016, 0.006, WH, { x: -0.0285, y: Y, z: -0.023 }), ...merlonsAlong(-0.0293, -0.0255, -0.0293, -0.0205, Y + 0.016, 0.0017, WH));
 
-  // The Palas: five storeys under its steep roof.
-  const pz = -0.045, pw = 0.052, pd = 0.026, ph = 0.064, pf = pz + pd / 2, pb = pz - pd / 2;
-  out.push(...box(pw, ph, pd, WH, { y: Y, z: pz }));
-  out.push(...nsBand(0, pz, pw, pd, Y, shade(WH, 0.92), 0.0035, 0.0005));
-  for (const yb of [Y + 0.0115, Y + 0.0225, Y + 0.0335, Y + 0.0475]) out.push(...nsBand(0, pz, pw, pd, yb));
-  out.push(...nsBand(0, pz, pw, pd, Y + ph - 0.002, TR, 0.0022, 0.0009));
-  const seven = spread(7, 0.043);
+  // The Palas: five storeys under its steep roof, long along the ridge at
+  // its far end. (Built along x and then turned: its -x end to the upper
+  // courtyard, its +z face to the right, its -z face over the gorge.)
+  const PZ = -0.063, pal: G[] = [];
+  const pz = 0, pw = 0.074, pd = 0.036, ph = 0.064, pf = pz + pd / 2, pb = pz - pd / 2;
+  pal.push(...box(pw, ph, pd, WH, { y: Y, z: pz }));
+  pal.push(...nsBand(0, pz, pw, pd, Y, shade(WH, 0.92), 0.0035, 0.0005));
+  for (const yb of [Y + 0.0115, Y + 0.0225, Y + 0.0335, Y + 0.0475]) pal.push(...nsBand(0, pz, pw, pd, yb));
+  pal.push(...nsBand(0, pz, pw, pd, Y + ph - 0.002, TR, 0.0022, 0.0009));
+  const seven = spread(9, 0.063);
   for (const ry of [0, Math.PI]) {
-    out.push(...nsWindows(0, pz, pd / 2, ry, seven, [Y + 0.004], 0.002, 0.0048));
-    out.push(...nsWindows(0, pz, pd / 2, ry, seven, [Y + 0.014, Y + 0.025], 0.0022, 0.0062));
+    pal.push(...nsWindows(0, pz, pd / 2, ry, seven, [Y + 0.004], 0.002, 0.0048));
+    pal.push(...nsWindows(0, pz, pd / 2, ry, seven, [Y + 0.014, Y + 0.025], 0.0022, 0.0062));
     // The Throne Hall's tall twin windows.
-    out.push(...nsWindows(0, pz, pd / 2, ry, spread(5, 0.042), [Y + 0.036], 0.0021, 0.008, 2));
+    pal.push(...nsWindows(0, pz, pd / 2, ry, spread(7, 0.062), [Y + 0.036], 0.0021, 0.008, 2));
   }
-  for (const ry of [Math.PI / 2, -Math.PI / 2]) out.push(...nsWindows(0, pz, pw / 2, ry, [-0.0065, 0, 0.0065], [Y + 0.004, Y + 0.014, Y + 0.025, Y + 0.036, Y + 0.05], 0.0021, 0.006));
+  for (const ry of [Math.PI / 2, -Math.PI / 2]) {
+    pal.push(...nsWindows(0, pz, pw / 2, ry, [-0.0095, 0, 0.0095], [Y + 0.014, Y + 0.025, Y + 0.036, Y + 0.05], 0.0021, 0.006));
+    // (The main portal in the end to the courtyard.)
+    pal.push(...nsWindows(0, pz, pw / 2, ry, ry > 0 ? [-0.0095, 0, 0.0095] : [-0.0095, 0.0095], [Y + 0.004], 0.0021, 0.006));
+  }
+  pal.push(nsArch(0.0062, 0.0095, TR, -pw / 2 - 0.00015, Y, pz, -Math.PI / 2), nsArch(0.0042, 0.0082, NS_DARK, -pw / 2 - 0.0003, Y, pz, -Math.PI / 2));
   // The Sängersaal along the top: its gallery of arches to the courtyard,
   // over a balcony on corbels; triple windows to the gorge.
   {
-    const n = 11, aw = 0.0027, gap = 0.0011, W = n * aw + (n - 1) * gap, y = Y + 0.05, h = 0.0085;
-    out.push(...box(W + 0.003, h + 0.003, 0.0006, TR, { y: y - 0.0015, z: pf + 0.0003 }));
-    for (let i = 0; i < n; i++) out.push(nsArch(aw, h, NS_DARK, -W / 2 + aw / 2 + i * (aw + gap), y, pf + 0.00075, 0));
-    out.push(...box(W + 0.005, 0.0012, 0.004, TR, { y: y - 0.0012, z: pf + 0.002 }), ...box(W + 0.0046, 0.0025, 0.0005, WH, { y, z: pf + 0.0037 }));
-    for (const t of spread(6, W)) out.push(cone(0.0012, 0.003, 4, TR, { x: t, y: y - 0.0012, z: pf + 0.0012, rx: Math.PI, ry: Math.PI / 4 }));
+    const n = 15, aw = 0.0027, gap = 0.0011, W = n * aw + (n - 1) * gap, y = Y + 0.05, h = 0.0085;
+    pal.push(...box(W + 0.003, h + 0.003, 0.0006, TR, { y: y - 0.0015, z: pf + 0.0003 }));
+    for (let i = 0; i < n; i++) pal.push(nsArch(aw, h, NS_DARK, -W / 2 + aw / 2 + i * (aw + gap), y, pf + 0.00075, 0));
+    pal.push(...box(W + 0.005, 0.0012, 0.004, TR, { y: y - 0.0012, z: pf + 0.002 }), ...box(W + 0.0046, 0.0025, 0.0005, WH, { y, z: pf + 0.0037 }));
+    for (const t of spread(8, W)) pal.push(cone(0.0012, 0.003, 4, TR, { x: t, y: y - 0.0012, z: pf + 0.0012, rx: Math.PI, ry: Math.PI / 4 }));
   }
-  out.push(...nsWindows(0, pz, pd / 2, Math.PI, spread(5, 0.042), [Y + 0.05], 0.0019, 0.0075, 3));
+  pal.push(...nsWindows(0, pz, pd / 2, Math.PI, spread(7, 0.062), [Y + 0.05], 0.0019, 0.0075, 3));
   // The balcony to the gorge, on its corbels.
-  out.push(...box(0.02, 0.0012, 0.0045, TR, { y: Y + 0.0335, z: pb - 0.0022 }), ...box(0.0196, 0.0028, 0.0005, WH, { y: Y + 0.0347, z: pb - 0.0043 }));
-  for (const t of [-0.008, 0, 0.008]) out.push(cone(0.0014, 0.0035, 4, TR, { x: t, y: Y + 0.0335, z: pb - 0.0015, rx: Math.PI, ry: Math.PI / 4 }));
+  pal.push(...box(0.02, 0.0012, 0.0045, TR, { y: Y + 0.0335, z: pb - 0.0022 }), ...box(0.0196, 0.0028, 0.0005, WH, { y: Y + 0.0347, z: pb - 0.0043 }));
+  for (const t of [-0.008, 0, 0.008]) pal.push(cone(0.0014, 0.0035, 4, TR, { x: t, y: Y + 0.0335, z: pb - 0.0015, rx: Math.PI, ry: Math.PI / 4 }));
   // Its roof, the gable ends' windows, dormers.
-  out.push(...gable(pw + 0.003, pd + 0.003, 0.025, RF, { y: Y + ph, z: pz }, false, WH));
-  for (const ry of [Math.PI / 2, -Math.PI / 2]) out.push(...nsWindows(0, pz, pw / 2 + 0.0015, ry, [0], [Y + ph + 0.003], 0.0018, 0.0058, 3));
-  for (const s of [-1, 1]) for (const t of [-0.015, 0.015]) out.push(...nsDormer(t, Y + ph + 0.0042, pz + s * 0.0118, s > 0 ? 0 : Math.PI, 0.0036));
-  // The great gable to the courtyard: a wall dormer over the eaves.
+  pal.push(...gable(pw + 0.003, pd + 0.003, 0.025, RF, { y: Y + ph, z: pz }, false, WH));
+  for (const ry of [Math.PI / 2, -Math.PI / 2]) pal.push(...nsWindows(0, pz, pw / 2 + 0.0015, ry, [0], [Y + ph + 0.003], 0.0018, 0.0058, 3));
+  for (const s of [-1, 1]) for (const t of [-0.029, -0.0155, 0.0155, 0.029]) pal.push(...nsDormer(t, Y + ph + 0.0042, pz + s * 0.016, s > 0 ? 0 : Math.PI, 0.0036));
+  // The great gable in the middle of its right face: a wall dormer over the eaves.
   {
     const w = 0.018, z = pf + 0.0025;
-    out.push(...box(w, 0.008, 0.005, WH, { y: Y + ph - 0.002, z: pf }), ...nsBand(0, pf, w, 0.005, Y + ph - 0.002, TR, 0.0012));
-    out.push(...gable(w + 0.0016, 0.018, 0.015, RF, { y: Y + ph + 0.006, z: z - 0.0085 }, true, WH));
-    out.push(...nsWindows(0, pf, 0.0025, 0, [0], [Y + ph + 0.0003], 0.0016, 0.0052, 3), ...nsWindows(0, pf, 0.003, 0, [0], [Y + ph + 0.0085], 0.0014, 0.004));
-    out.push(...nsFinial(0, Y + ph + 0.021, z + 0.0007, 0.005));
-    for (const s of [-1, 1]) out.push(...turret(s * (w / 2 + 0.0005), z + 0.0004, Y + ph - 0.002, 0.0017, 0.009, 0.0075, 6, { oriel: true }));
+    pal.push(...box(w, 0.008, 0.005, WH, { y: Y + ph - 0.002, z: pf }), ...nsBand(0, pf, w, 0.005, Y + ph - 0.002, TR, 0.0012));
+    pal.push(...gable(w + 0.0016, 0.02, 0.015, RF, { y: Y + ph + 0.006, z: z - 0.0095 }, true, WH));
+    pal.push(...nsWindows(0, pf, 0.0025, 0, [0], [Y + ph + 0.0003], 0.0016, 0.0052, 3), ...nsWindows(0, pf, 0.003, 0, [0], [Y + ph + 0.0085], 0.0014, 0.004));
+    pal.push(...nsFinial(0, Y + ph + 0.021, z + 0.0007, 0.005));
+    for (const s of [-1, 1]) pal.push(...turret(s * (w / 2 + 0.0005), z + 0.0004, Y + ph - 0.002, 0.0017, 0.009, 0.0075, 6, { oriel: true }));
   }
-  // The west gable over the gorge, the main portal to the courtyard.
-  out.push(...box(0.016, 0.008, 0.004, WH, { y: Y + ph - 0.002, z: pb }), ...nsBand(0, pb, 0.016, 0.004, Y + ph - 0.002, TR, 0.0012));
-  out.push(...gable(0.0176, 0.016, 0.014, RF, { y: Y + ph + 0.006, z: pb + 0.006 }, true, WH));
-  out.push(...nsWindows(0, pb, 0.002, Math.PI, [0], [Y + ph + 0.0003], 0.0017, 0.0052, 2), ...nsWindows(0, pb, 0.002, Math.PI, [0], [Y + ph + 0.0085], 0.0014, 0.0038));
-  out.push(...nsFinial(0, Y + ph + 0.02, pb - 0.002, 0.0045));
-  out.push(nsArch(0.0062, 0.0095, TR, 0.006, Y, pf + 0.00015, 0), nsArch(0.0042, 0.0082, NS_DARK, 0.006, Y, pf + 0.0003, 0));
+  // The gable over the gorge.
+  pal.push(...box(0.016, 0.008, 0.004, WH, { y: Y + ph - 0.002, z: pb }), ...nsBand(0, pb, 0.016, 0.004, Y + ph - 0.002, TR, 0.0012));
+  pal.push(...gable(0.0176, 0.02, 0.014, RF, { y: Y + ph + 0.006, z: pb + 0.008 }, true, WH));
+  pal.push(...nsWindows(0, pb, 0.002, Math.PI, [0], [Y + ph + 0.0003], 0.0017, 0.0052, 2), ...nsWindows(0, pb, 0.002, Math.PI, [0], [Y + ph + 0.0085], 0.0014, 0.0038));
+  pal.push(...nsFinial(0, Y + ph + 0.02, pb - 0.002, 0.0045));
   // Gilded finials on the gable ends, slate cresting on the ridges.
-  for (const s of [-1, 1]) out.push(...nsFinial(s * (pw / 2 + 0.0015), Y + ph + 0.025, pz, 0.005), ...nsFinial(kx, Y + kh + 0.0137, kz + s * (kd / 2 + 0.0008), 0.004));
-  out.push(...box(pw + 0.002, 0.0012, 0.0008, shade(RF, 0.8), { y: Y + ph + 0.0245, z: pz }), ...box(0.0008, 0.001, kd + 0.001, shade(RF, 0.8), { x: kx, y: Y + kh + 0.0133, z: kz }), ...box(0.0008, 0.001, bd + 0.001, shade(RF, 0.8), { x: bx, y: Y + bh + 0.0126, z: bz }));
+  for (const s of [-1, 1]) pal.push(...nsFinial(s * (pw / 2 + 0.0015), Y + ph + 0.025, pz, 0.005));
+  pal.push(...box(pw + 0.002, 0.0012, 0.0008, shade(RF, 0.8), { y: Y + ph + 0.0245, z: pz }));
   // Oriel turrets at the Palas's corners.
-  for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1]] as const) out.push(...turret(sx * (pw / 2 + 0.0009), pz + sz * (pd / 2 + 0.0009), Y + ph - 0.019, 0.0029, 0.025, 0.013, 12, { oriel: true }));
+  for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1]] as const) pal.push(...turret(sx * (pw / 2 + 0.0009), pz + sz * (pd / 2 + 0.0009), Y + ph - 0.019, 0.0029, 0.025, 0.013, 12, { oriel: true }));
 
   // Chimneys on the Palas's roof.
-  for (const [x, dz] of [[-0.021, -0.004], [0.021, -0.004], [-0.006, 0.004], [0.009, -0.005]] as const) {
+  for (const [x, dz] of [[-0.03, -0.005], [0.03, -0.005], [-0.021, 0.006], [0.0225, 0.006], [0.01, -0.007]] as const) {
     const z = pz + dz, y = Y + ph + 0.025 * (1 - Math.abs(dz) / (pd / 2 + 0.0015)) - 0.001;
-    out.push(...box(0.0024, 0.007, 0.0024, WH, { x, y, z }), ...box(0.0032, 0.0008, 0.0032, TR, { x, y: y + 0.007, z }));
+    pal.push(...box(0.0024, 0.007, 0.0024, WH, { x, y, z }), ...box(0.0032, 0.0008, 0.0032, TR, { x, y: y + 0.007, z }));
   }
-  // The stair turret in the upper courtyard's corner, Knights' House to Palas.
-  out.push(...turret(0.0085, pf + 0.002, Y, 0.0036, 0.056, 0.014, 10), ...nsSlits(0.0085, pf + 0.002, 0.0036, Y + 0.008, 5, 0.0095, -1.8, 0.35, 0.0014, 0.0042));
+  // A stair turret on its right face.
+  pal.push(...turret(0.0125, pf + 0.002, Y, 0.0036, 0.056, 0.014, 10), ...nsSlits(0.0125, pf + 0.002, 0.0036, Y + 0.008, 5, 0.0095, -1.8, 0.35, 0.0014, 0.0042));
+  // The stair tower: tall, slender, its windows winding up it, a ring of
+  // turrets round its belfry.
+  const sx0 = -pw / 2 + 0.012, sz0 = pf + 0.0045, sr = 0.0058, sh = 0.094;
+  pal.push(...turret(sx0, sz0, Y, sr, sh, 0.028, 16));
+  for (const yb of [Y + 0.0225, Y + 0.0475, Y + 0.07]) pal.push(cyl(sr + 0.0004, sr + 0.0004, 0.0008, 16, TR, { x: sx0, y: yb, z: sz0 }));
+  pal.push(...nsSlits(sx0, sz0, sr, Y + 0.006, 8, 0.0095, -1.4, 0.45, 0.0016, 0.005));
+  pal.push(...nsSlits(sx0, sz0, sr, Y + 0.081, 4, 0, 0, Math.PI / 2, 0.002, 0.007));
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.3; pal.push(...turret(sx0 + Math.sin(a) * (sr + 0.0008), sz0 + Math.cos(a) * (sr + 0.0008), Y + sh - 0.006, 0.0017, 0.009, 0.0085, 6, { oriel: true })); }
+
+  // The lower tower at the Palas's far corner, over the gorge.
+  const nx0 = pw / 2 - 0.0075, nz0 = pb - 0.0005, nr = 0.0066, nh = 0.082;
+  pal.push(...turret(nx0, nz0, Y, nr, nh, 0.025, 16));
+  for (const yb of [Y + 0.0225, Y + 0.0475, Y + 0.064]) pal.push(cyl(nr + 0.0004, nr + 0.0004, 0.0008, 16, TR, { x: nx0, y: yb, z: nz0 }));
+  for (const a of [0.9, 2.2, 3.4]) pal.push(...nsSlits(nx0, nz0, nr, Y + 0.014, 5, 0.0125, a, 0, 0.0019, 0.0058));
+  for (const g of pal) out.push(g.rotateY(Math.PI / 2).translate(0, 0, PZ));
+  // Gilded finials and slate cresting on the wings' ridges.
+  for (const s of [-1, 1]) out.push(...nsFinial(kx, Y + kh + 0.0137, kz + s * (kd / 2 + 0.0008), 0.004));
+  out.push(...box(0.0008, 0.001, kd + 0.001, shade(RF, 0.8), { x: kx, y: Y + kh + 0.0133, z: kz }), ...box(0.0008, 0.001, bd + 0.001, shade(RF, 0.8), { x: bx, y: Y + bh + 0.0126, z: bz }));
   // The gatehouse's stair turrets toward the lower courtyard.
   for (const s of [-1, 1]) out.push(...turret(s * 0.0145, gz - gd / 2 - 0.0015, Y, 0.0028, 0.036, 0.011, 8), ...nsSlits(s * 0.0145, gz - gd / 2 - 0.0015, 0.0028, Y + 0.012, 2, 0.011, Math.PI, 0, 0.0012, 0.0036));
   // The square tower's pinnacles over its battlements' middles.
@@ -1243,20 +1295,6 @@ function neuschwanstein(): G[] {
   out.push(...box(0.003, 0.009, 0.009, WH, { x: bx - bw / 2 - 0.0015, y: Y + 0.0235, z: bz - 0.004 }), cone(0.0026, 0.0045, 4, TR, { x: bx - bw / 2 - 0.0015, y: Y + 0.0235, z: bz - 0.004, rx: Math.PI, sx: 0.6, sz: 1.7 }));
   out.push(hip(0.0042, 0.0104, 0.004, RF, { x: bx - bw / 2 - 0.0015, y: Y + 0.0325, z: bz - 0.004 }));
   out.push(...nsWindows(bx - bw / 2 - 0.0015, bz - 0.004, 0.0015, -Math.PI / 2, [0], [Y + 0.0255], 0.0016, 0.005, 3));
-  // The stair tower: tall, slender, its windows winding up it, a ring of
-  // turrets round its belfry.
-  const sx0 = -0.012, sz0 = pf + 0.0045, sr = 0.0058, sh = 0.094;
-  out.push(...turret(sx0, sz0, Y, sr, sh, 0.028, 16));
-  for (const yb of [Y + 0.0225, Y + 0.0475, Y + 0.07]) out.push(cyl(sr + 0.0004, sr + 0.0004, 0.0008, 16, TR, { x: sx0, y: yb, z: sz0 }));
-  out.push(...nsSlits(sx0, sz0, sr, Y + 0.006, 8, 0.0095, -1.4, 0.45, 0.0016, 0.005));
-  out.push(...nsSlits(sx0, sz0, sr, Y + 0.081, 4, 0, 0, Math.PI / 2, 0.002, 0.007));
-  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.3; out.push(...turret(sx0 + Math.sin(a) * (sr + 0.0008), sz0 + Math.cos(a) * (sr + 0.0008), Y + sh - 0.006, 0.0017, 0.009, 0.0085, 6, { oriel: true })); }
-
-  // The north tower at the Palas's back corner, over the gorge.
-  const nx0 = 0.0255, nz0 = pb - 0.0005, nr = 0.0066, nh = 0.082;
-  out.push(...turret(nx0, nz0, Y, nr, nh, 0.025, 16));
-  for (const yb of [Y + 0.0225, Y + 0.0475, Y + 0.064]) out.push(cyl(nr + 0.0004, nr + 0.0004, 0.0008, 16, TR, { x: nx0, y: yb, z: nz0 }));
-  for (const a of [0.9, 2.2, 3.4]) out.push(...nsSlits(nx0, nz0, nr, Y + 0.014, 5, 0.0125, a, 0, 0.0019, 0.0058));
   return out;
 }
 
@@ -1267,4 +1305,15 @@ export const INDUSTRIAL: Models<'eiffelTower' | 'neuschwanstein' | 'bigBen' | 's
   statueOfLiberty,
   sagradaFamilia,
   brandenburgGate,
+};
+
+// How large each stands in a town: the longest side of its footprint (tile
+// steps; wonderModels.ts townSpan, TOWN_SPAN its default). A wonder small in
+// life stands small (a stave church by a cathedral), a vast one large.
+// (The tower's span is its feet: 0.17 stands it about 0.43 tall, over any
+// skyscraper. The palace is the longest, its clock tower then about 0.29
+// tall; the basilica about 0.36 to its cross; the gate, small in life, a
+// three-storey house's height to its attic.)
+export const INDUSTRIAL_SPAN: Partial<Record<keyof typeof INDUSTRIAL, number>> = {
+  eiffelTower: 0.17, bigBen: 0.38, sagradaFamilia: 0.24, brandenburgGate: 0.26,
 };

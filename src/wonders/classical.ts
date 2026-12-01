@@ -17,3 +17,16 @@ export const CLASSICAL: Models<'parthenon' | 'apadana' | 'colosseum' | 'greatLib
   statueOfZeus,
   templeOfSolomon,
 };
+
+// How large each stands in a town: the longest side of its footprint (tile
+// steps; wonderModels.ts townSpan, TOWN_SPAN its default). A wonder small in
+// life stands small (a stave church by a cathedral), a vast one large.
+export const CLASSICAL_SPAN: Partial<Record<keyof typeof CLASSICAL, number>> = {
+  colosseum: 0.34,
+  parthenon: 0.38,
+  apadana: 0.4,
+  greatLibrary: 0.3,
+  mausoleum: 0.19,
+  statueOfZeus: 0.36,
+  templeOfSolomon: 0.32,
+};

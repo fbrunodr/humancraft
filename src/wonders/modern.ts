@@ -1,7 +1,8 @@
-// The Modern era's wonders (wonderModels.ts), each on its 7 × 7 site, in
-// site units (kit.ts), the front +z. All stand in their city, each the
-// monument alone on a plain pad the size of its site, at its height
-// against the town (a storey about 0.95 cell, a tall skyscraper 14.6).
+// The Modern era's wonders (wonderModels.ts), each on its own plot, in
+// site units (kit.ts), the front +z, in its true proportions (nothing
+// stretched to fit: a long building long, an oval oval). Those in a city
+// stand alone on a plain pad of their own footprint; MODERN_SPAN (below)
+// sizes each against the town.
 
 import * as THREE from 'three';
 import { P, V, ball, box, cyl, drumC, flat, pane, rod, shade, statue, type G, type Models } from './kit.ts';
@@ -27,11 +28,9 @@ function surface(f: (u: number, v: number) => THREE.Vector3, nu: number, nv: num
     return P(g, k);
   });
 }
-// The plain pad under an in-city wonder, the whole site: its fitted size
-// in a city is then fixed (a city cell about 0.039 site units).
-const pad = (): G => flat(0.1574, 0.1574, PAD, 0, 0, 0.0002);
-// Scales a model's parts (x, y, z) about the site's middle on the ground.
-const stretch = (parts: G[], sx: number, sy: number, sz: number): G[] => parts.map((g) => g.applyMatrix4(new THREE.Matrix4().makeScale(sx, sy, sz)));
+// The plain pad under an in-city wonder, w × d: its whole footprint (the
+// longest side of it is what MODERN_SPAN sizes in a town).
+const pad = (w: number, d: number): G => flat(w, d, PAD, 0, 0, 0.0002);
 // Horizontal bands (a floor's windows) round a box's four faces.
 function floors(cx: number, cz: number, w: number, d: number, y0: number, y1: number, n: number, bh: number, c: number): G[] {
   const out: G[] = [];
@@ -148,26 +147,29 @@ function esbBand(f: EsbFaces, o: readonly XZ[], e: number, yb: number, yt: numbe
 
 // ---------- New York ----------
 
-// The Empire State Building (1931), Art Deco in Indiana limestone: the
-// five-storey base filling its block, its great entrance on Fifth Avenue
-// (the front) and a lesser one behind; the tower setting back at the 6th,
+// The Empire State Building (1931), Art Deco in Indiana limestone, in its
+// true proportions (about 0.001 site units a metre): the five-storey base
+// filling its long block (129 m along 34th Street, 60 m on Fifth Avenue),
+// its great entrance on Fifth Avenue (the front, the short side) and the
+// lesser ones on the side streets; the tower setting back at the 6th,
 // 25th, 30th, 72nd and 81st floors, its corners notched, every face ribbed
 // with limestone piers between the window columns' aluminium spandrels;
 // the stepped crown with its lit bands, the observation deck on the 86th
-// floor behind its parapet and railing, and the mooring mast: its four
-// winged buttresses, its glazed stages to the 102nd floor's observatory,
-// the lantern, and the needle.
+// floor (320 m) behind its parapet and railing, and the mooring mast (to
+// 381 m): its four winged buttresses, its glazed stages to the 102nd
+// floor's observatory, the lantern, and the needle (443 m).
 function empireState(): G[] {
   const f = new EsbFaces(), out: G[] = [];
   const LIME = 0xd8d0bc, LITE = shade(LIME, 1.06), ROOF = shade(LIME, 0.9), WIN = 0x646e78, SHOP = 0x343a40;
   const LIT = 0xf2e2a4, MAST = 0xc8c4b4, MGLASS = 0x4c5864, ALU = 0xb4bac0;
-  const FL = 0.285 / 86; // a storey
+  const FL = 0.3175 / 86; // a storey
   const cornice = (o: readonly XZ[], top: number, rib: Ribs, lit = false) => {
-    esbBand(f, o, rib.d + 0.0003, top - 0.0008, top + 0.0002, LITE, 0.0002);
-    if (lit) esbBand(f, o, rib.d + 0.00012, top - 0.003, top - 0.0008, LIT);
+    esbBand(f, o, rib.d + 0.0003, top - 0.0011, top + 0.0003, LITE, 0.0003);
+    if (lit) esbBand(f, o, rib.d + 0.00012, top - 0.0048, top - 0.0011, LIT);
   };
   // The base, five storeys, its shop fronts, string course and storey bands.
-  const base = esbRect(0.128, 0.092), yb = 5 * FL, g1 = 0.0046;
+  const BW = 0.0595, BD = 0.128;
+  const base = esbRect(BW, BD), yb = 5 * FL, g1 = 0.0052;
   const rb: Ribs = { step: 0.0042, w: 0.0018, d: 0.0006, c: LIME };
   esbBlock(f, base, 0, yb, WIN, ROOF, rb);
   esbBand(f, base, 0.0002, 0, g1 - 0.0004, SHOP);
@@ -176,33 +178,36 @@ function empireState(): G[] {
   cornice(base, yb, rb);
   // The entrances: a stepped limestone surround standing out of the wall,
   // its glazed screen (mullions, transom) over the doors, the gilded name.
-  const portal = (sgn: 1 | -1, s: number) => {
-    const z0 = sgn * 0.046, h = 0.0112 * s, w = 0.016 * s, ry = sgn > 0 ? 0 : Math.PI, fz = (d: number) => z0 + sgn * d;
+  // (Built on a wall `dist` out facing +z, then turned to face ry.)
+  const portal = (ry: number, dist: number, s: number) => {
+    const q: G[] = [], h = 0.0112 * s, w = 0.016 * s, fz = (d: number) => dist + d;
     for (const x of [-1, 1]) {
-      out.push(...box(0.0024, h + 0.0012, 0.0024, LITE, { x: x * (w / 2 + 0.0012), z: fz(0.0012) }));
-      out.push(...box(0.0011, h, 0.0018, shade(LIME, 0.94), { x: x * (w / 2 - 0.00065), z: fz(0.0009) }));
+      q.push(...box(0.0024, h + 0.0012, 0.0024, LITE, { x: x * (w / 2 + 0.0012), z: fz(0.0012) }));
+      q.push(...box(0.0011, h, 0.0018, shade(LIME, 0.94), { x: x * (w / 2 - 0.00065), z: fz(0.0009) }));
     }
-    out.push(...box(w + 0.0048, 0.0016, 0.0024, LITE, { y: h, z: fz(0.0012) }));
-    out.push(...box(w * 0.66, 0.0012, 0.0021, LITE, { y: h + 0.0016, z: fz(0.00105) }));
-    out.push(...box(w * 0.3, 0.001, 0.0018, LITE, { y: h + 0.0028, z: fz(0.0009) }));
+    q.push(...box(w + 0.0048, 0.0016, 0.0024, LITE, { y: h, z: fz(0.0012) }));
+    q.push(...box(w * 0.66, 0.0012, 0.0021, LITE, { y: h + 0.0016, z: fz(0.00105) }));
+    q.push(...box(w * 0.3, 0.001, 0.0018, LITE, { y: h + 0.0028, z: fz(0.0009) }));
     const g = h * 0.55;
-    out.push(pane(w - 0.0022, g, 0x2a2622, 0, 0, fz(0.0012), ry));
-    out.push(pane(w - 0.0022, h - g, 0x55616c, 0, g, fz(0.0012), ry));
-    for (const x of [-w / 4, 0, w / 4]) out.push(pane(0.0004, h, ALU, x, 0, fz(0.00128), ry));
-    out.push(pane(w - 0.0022, 0.0005, ALU, 0, g, fz(0.00128), ry));
-    out.push(pane(w * 0.62, 0.0008, 0xc0a060, 0, h + 0.0004, fz(0.00245), ry));
+    q.push(pane(w - 0.0022, g, 0x2a2622, 0, 0, fz(0.0012), 0));
+    q.push(pane(w - 0.0022, h - g, 0x55616c, 0, g, fz(0.0012), 0));
+    for (const x of [-w / 4, 0, w / 4]) q.push(pane(0.0004, h, ALU, x, 0, fz(0.00128), 0));
+    q.push(pane(w - 0.0022, 0.0005, ALU, 0, g, fz(0.00128), 0));
+    q.push(pane(w * 0.62, 0.0008, 0xc0a060, 0, h + 0.0004, fz(0.00245), 0));
+    out.push(...q.map((p) => p.rotateY(ry)));
   };
-  portal(1, 1);
-  portal(-1, 0.75);
+  portal(0, BD / 2, 1.15);
+  portal(Math.PI / 2, BW / 2, 0.85);
+  portal(-Math.PI / 2, BW / 2, 0.85);
   // The tower: its setbacks (the 6th to the 25th floor, the 25th to the
   // 30th, the shaft to the 72nd, then the crown's steps to the 81st and the
   // 85th), each ribbed and corniced; lit bands under the crown's.
   const tiers: readonly [readonly XZ[], number, number, Ribs, boolean][] = [
-    [esbRect(0.1, 0.07), yb, 25 * FL, { step: 0.0028, w: 0.0012, d: 0.0005, c: LIME }, false],
-    [esbNotched(0.084, 0.06, 0.004), 25 * FL, 30 * FL, { step: 0.0028, w: 0.0012, d: 0.0005, c: LIME }, false],
-    [esbNotched(0.064, 0.05, 0.007), 30 * FL, 72 * FL, { step: 0.0027, w: 0.0012, d: 0.0005, c: LIME }, true],
-    [esbNotched(0.05, 0.04, 0.005), 72 * FL, 81 * FL, { step: 0.0025, w: 0.0011, d: 0.00045, c: LIME }, true],
-    [esbNotched(0.04, 0.032, 0.004), 81 * FL, 85 * FL, { step: 0.0025, w: 0.0011, d: 0.00045, c: LIME }, true],
+    [esbRect(0.05, 0.094), yb, 25 * FL, { step: 0.0028, w: 0.0012, d: 0.0005, c: LIME }, false],
+    [esbNotched(0.045, 0.078, 0.004), 25 * FL, 30 * FL, { step: 0.0028, w: 0.0012, d: 0.0005, c: LIME }, false],
+    [esbNotched(0.041, 0.058, 0.006), 30 * FL, 72 * FL, { step: 0.0027, w: 0.0012, d: 0.0005, c: LIME }, true],
+    [esbNotched(0.034, 0.046, 0.0045), 72 * FL, 81 * FL, { step: 0.0025, w: 0.0011, d: 0.00045, c: LIME }, true],
+    [esbNotched(0.028, 0.036, 0.0035), 81 * FL, 85 * FL, { step: 0.0025, w: 0.0011, d: 0.00045, c: LIME }, true],
   ];
   for (const [o, y0, y1, rib, lit] of tiers) {
     esbBlock(f, o, y0, y1 - y0, WIN, ROOF, rib);
@@ -212,57 +217,58 @@ function empireState(): G[] {
   for (const [o, , y1, rib] of tiers.slice(2)) {
     for (const e of esbEdges(o)) if (e.cvQ) {
       const k = (rib.d - 0.0022) / 2, ox = e.q[0] + (e.nx + e.tx) * k, oz = e.q[1] + (e.nz + e.tz) * k;
-      out.push(...box(0.0022 + rib.d, 0.0036, 0.0022 + rib.d, LITE, { x: ox, y: y1 + 0.0002, z: oz }));
-      out.push(...box(0.0014, 0.0016, 0.0014, LITE, { x: ox, y: y1 + 0.0038, z: oz }));
+      out.push(...box(0.0022 + rib.d, 0.0056, 0.0022 + rib.d, LITE, { x: ox, y: y1 + 0.0003, z: oz }));
+      out.push(...box(0.0014, 0.0025, 0.0014, LITE, { x: ox, y: y1 + 0.0059, z: oz }));
     }
   }
   // The 86th floor: the glazed observatory, the open deck round it behind
   // the parapet (risen from the 85th's cornice) and its railing.
   const deckO = tiers[4]![0], y85 = 85 * FL, ym = 86 * FL;
-  const obs = esbNotched(0.028, 0.023, 0.003), ro: Ribs = { step: 0.0024, w: 0.001, d: 0.0004, c: LIME };
+  const obs = esbNotched(0.02, 0.026, 0.0026), ro: Ribs = { step: 0.0024, w: 0.001, d: 0.0004, c: LIME };
   esbBlock(f, obs, y85, ym - y85, MGLASS, ROOF, ro);
   cornice(obs, ym, ro);
-  esbBand(f, deckO, 0.00075, y85 + 0.0002, y85 + 0.0012, LITE, 0.001);
+  esbBand(f, deckO, 0.00075, y85 + 0.0003, y85 + 0.0015, LITE, 0.0012);
   const rail = esbOffset(deckO, 0.0006);
   esbBand(f, esbOffset(deckO, 0.0003), 0.00005, y85 + 0.0034, y85 + 0.0037, 0x5c6064);
   for (const e of esbEdges(rail)) {
     const n = Math.max(1, Math.round(e.L / 0.003));
     for (let k = 0; k < n; k++) {
       const s = (k * e.L) / n, x = e.p[0] + e.tx * s, z = e.p[1] + e.tz * s;
-      out.push(rod(V(x, y85 + 0.0012, z), V(x - e.nx * 0.0003, y85 + 0.0035, z - e.nz * 0.0003), 0.00013, 0x5c6064, 3));
+      out.push(rod(V(x, y85 + 0.0015, z), V(x - e.nx * 0.0003, y85 + 0.0035, z - e.nz * 0.0003), 0.00013, 0x5c6064, 3));
     }
   }
   // The mooring mast: four winged buttresses stepping in up its first
   // stage; three glazed stages, each on its ledge, the 102nd floor's
   // observatory the third; the 103rd's balcony, the lantern, the cap; the
-  // needle and its light.
-  const r1 = 0.0076, wing = new THREE.Shape([
-    [r1 - 0.0004, 0], [0.0112, 0], [0.0112, 0.0042], [0.0102, 0.0042], [0.0102, 0.0092], [0.0092, 0.0092], [0.0092, 0.014], [r1 - 0.0004, 0.018],
-  ].map(([x, y]) => new THREE.Vector2(x, y)));
-  const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.0018, bevelEnabled: false }).translate(0, 0, -0.0009);
+  // needle and its light. (R, its girth; Y, heights over the 86th floor.)
+  const R = 0.82, Y = (d: number) => ym + d * 1.15, wing = new THREE.Shape([
+    [0.0072, 0], [0.0112, 0], [0.0112, 0.0042], [0.0102, 0.0042], [0.0102, 0.0092], [0.0092, 0.0092], [0.0092, 0.014], [0.0072, 0.018],
+  ].map(([x, y]) => new THREE.Vector2(x! * R, y! * 1.15)));
+  const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.0016, bevelEnabled: false }).translate(0, 0, -0.0008);
   for (let k = 0; k < 4; k++) out.push(P(wg.clone().rotateY((k * Math.PI) / 2 + Math.PI / 2), MAST, { y: ym - 0.0001 }));
-  const stage = (r: number, y: number, h: number, c: number, pw: number, ph: number, py: number, glass: number) => {
-    out.push(drumC(r, r, h, 8, c, { y }));
+  const stage = (r: number, d: number, h: number, c: number, pw: number, ph: number, py: number, glass: number) => {
+    out.push(drumC(r * R, r * R, h * 1.15, 8, c, { y: Y(d) }));
     for (let k = 0; k < 8; k++) {
-      const a = (k + 0.5) * (Math.PI / 4), ap = r * Math.cos(Math.PI / 8) + 0.0002;
-      out.push(pane(pw, ph, glass, Math.sin(a) * ap, y + py, Math.cos(a) * ap, a));
+      const a = (k + 0.5) * (Math.PI / 4), ap = r * R * Math.cos(Math.PI / 8) + 0.0002;
+      out.push(pane(pw * R, ph * 1.15, glass, Math.sin(a) * ap, Y(d + py), Math.cos(a) * ap, a));
     }
   };
-  const ledge = (r: number, y: number, h: number) => out.push(drumC(r, r * 0.96, h, 8, LITE, { y }));
-  stage(r1, ym - 0.0001, 0.0181, MAST, 0.0016, 0.0155, 0.0013, MGLASS);
-  ledge(0.0088, ym + 0.01805, 0.0007);
-  stage(0.0064, ym + 0.0187, 0.0135, MAST, 0.0013, 0.0115, 0.001, MGLASS);
-  ledge(0.0074, ym + 0.03225, 0.0006);
-  stage(0.0055, ym + 0.0328, 0.0062, ALU, 0.0031, 0.0046, 0.0008, 0x3c4650);
-  ledge(0.0066, ym + 0.03905, 0.0005);
-  stage(0.0042, ym + 0.0395, 0.0042, 0xbfc8cc, 0.0004, 0.0042, 0, MAST);
-  out.push(drumC(0.0044, 0.0028, 0.0026, 8, MAST, { y: ym + 0.04375 }));
-  out.push(drumC(0.0028, 0.0016, 0.0024, 8, ALU, { y: ym + 0.0463 }));
-  out.push(drumC(0.0016, 0.0011, 0.004, 6, 0x8c8c88, { y: ym + 0.04865 }));
-  out.push(rod(V(0, ym + 0.0527, 0), V(0, ym + 0.069, 0), 0.0009, 0x9a9a9a, 5, 0.0006));
-  out.push(rod(V(0, ym + 0.069, 0), V(0, 0.3695, 0), 0.0004, 0x9a9a9a, 4, 0.00022));
-  out.push(ball(0.0007, 0xe03020, { y: 0.37 }));
-  return [pad(), ...stretch([...f.parts(), ...out], 1.17, 2.01, 1.17)];
+  const ledge = (r: number, d: number, h: number) => out.push(drumC(r * R, r * R * 0.96, h * 1.15, 8, LITE, { y: Y(d) }));
+  stage(0.0076, -0.0001, 0.0181, MAST, 0.0016, 0.0155, 0.0013, MGLASS);
+  ledge(0.0088, 0.01805, 0.0007);
+  stage(0.0064, 0.0187, 0.0135, MAST, 0.0013, 0.0115, 0.001, MGLASS);
+  ledge(0.0074, 0.03225, 0.0006);
+  stage(0.0055, 0.0328, 0.0062, ALU, 0.0031, 0.0046, 0.0008, 0x3c4650);
+  ledge(0.0066, 0.03905, 0.0005);
+  stage(0.0042, 0.0395, 0.0042, 0xbfc8cc, 0.0004, 0.0042, 0, MAST);
+  out.push(drumC(0.0044 * R, 0.0028 * R, 0.0026 * 1.15, 8, MAST, { y: Y(0.04375) }));
+  out.push(drumC(0.0028 * R, 0.0016 * R, 0.0024 * 1.15, 8, ALU, { y: Y(0.0463) }));
+  out.push(drumC(0.0016 * R, 0.0011 * R, 0.004 * 1.15, 6, 0x8c8c88, { y: Y(0.04865) }));
+  const yn = Y(0.0527), yt = ym + 0.122;
+  out.push(rod(V(0, yn, 0), V(0, yn + 0.02, 0), 0.0008, 0x9a9a9a, 5, 0.00055));
+  out.push(rod(V(0, yn + 0.02, 0), V(0, yt, 0), 0.0004, 0x9a9a9a, 4, 0.00022));
+  out.push(ball(0.0007, 0xe03020, { y: yt + 0.0004 }));
+  return [pad(BW + 0.012, BD + 0.012), ...f.parts(), ...out];
 }
 
 // ---------- Sydney ----------
@@ -382,17 +388,21 @@ function operaShell(s: OperaSoup, sh: OperaShell, m: THREE.Matrix4, detail: numb
   }
 }
 
-// The Opera House on Bennelong Point: its massive podium of pink-brown
-// granite, dark openings under its overhanging edge, the broad
-// monumental stair up from the forecourt; on it the Concert Hall (west)
-// and the Joan Sutherland Theatre side by side, each a run of nested
-// shells leaning out toward the harbour, the largest over the stage, with
-// a smaller shell back to back over the stairs; the Bennelong restaurant's
-// pair on its own corner by the forecourt.
+// The Opera House on Bennelong Point, long and narrow as it stands (185 m
+// by 120 m, its sails 67 m over the water): the broadwalk round it, its
+// massive podium of pink-brown granite, dark openings under its
+// overhanging edge, the monumental stair the whole width of its south end
+// (the front) up from the forecourt; on it the Concert Hall (west) and the
+// Joan Sutherland Theatre side by side, drawing apart a little toward the
+// harbour, each a run of three nested shells leaning out to the north, the
+// tallest first, and a fourth back to back with it over the foyer by the
+// stairs; the Bennelong restaurant's pair on its own corner at the stair's
+// head.
 function sydneyOperaHouse(): G[] {
-  const out: G[] = [pad()], s = new OperaSoup();
+  const HX = 0.0766, HZ = 0.118;
+  const out: G[] = [pad(2 * HX, 2 * HZ)], s = new OperaSoup();
   const GR = 0xb4826c, TOP = 0xc9a28c, DARK = 0x2c2420;
-  const y0 = 0.022, yp = 0.005, yl = 0.016;
+  const y0 = 0.015, yp = 0.003, yl = 0.0105;
   // A wall of the podium len long, its face at (cx, cz), facing ry: a dark
   // recess behind n openings between granite piers, a deep lintel over
   // them and the edge's coping overhanging.
@@ -400,63 +410,75 @@ function sydneyOperaHouse(): G[] {
     const sn = Math.sin(ry), cs = Math.cos(ry), dep = 0.0032;
     const W = (lx: number, lz: number) => ({ x: cx + lx * cs + lz * sn, z: cz - lx * sn + lz * cs });
     out.push(P(new THREE.PlaneGeometry(len, yl - yp).translate(0, (yl - yp) / 2, 0), DARK, { ...W(0, -dep), y: yp, ry }));
-    const pw = 0.0034, gap = (len - pw) / n;
+    const pw = 0.003, gap = (len - pw) / n;
     for (let i = 0; i <= n; i++) out.push(...box(pw, yl - yp, dep, GR, { ...W(-len / 2 + pw / 2 + i * gap, -dep / 2), y: yp, ry }));
-    out.push(...box(len, y0 - yl - 0.0016, dep, shade(GR, 1.05), { ...W(0, -dep / 2), y: yl, ry }, TOP));
-    out.push(...box(len + 0.0024, 0.0016, dep + 0.0024, shade(GR, 1.12), { ...W(0, -dep / 2 + 0.0012), y: y0 - 0.0016, ry }, TOP));
+    out.push(...box(len, y0 - yl - 0.0014, dep, shade(GR, 1.05), { ...W(0, -dep / 2), y: yl, ry }, TOP));
+    out.push(...box(len + 0.0024, 0.0014, dep + 0.0024, shade(GR, 1.12), { ...W(0, -dep / 2 + 0.0012), y: y0 - 0.0014, ry }, TOP));
   };
-  // The broadwalk's plinth all round, then the podium filling the site.
-  out.push(...box(0.1476, yp, 0.1476, shade(GR, 0.9), {}, shade(TOP, 0.94)));
-  out.push(flat(0.1424, 0.1424, TOP, 0, 0, y0 + 0.0001));
-  for (let i = 0; i < 4; i++) {
-    const ry = (i * Math.PI) / 2;
-    arcade(0.1424, 13, Math.sin(ry) * 0.0712, Math.cos(ry) * 0.0712, ry);
-  }
-  // The halls: shells from the stage's out to the harbour (-z), one back
-  // to back over the south end (+z). The Theatre a little smaller, drawn
-  // out longer to fill the site beside the Concert Hall and Bennelong.
+  // The broadwalk's plinth all round, then the podium: its north end at the
+  // harbour (-z), its south at the head of the stair.
+  const PW = 0.142, zn = -0.113, zs = 0.094, zc = (zn + zs) / 2, PL = zs - zn;
+  out.push(...box(2 * HX - 0.004, yp, 2 * HZ - 0.004, shade(GR, 0.9), {}, shade(TOP, 0.94)));
+  out.push(flat(PW, PL, TOP, 0, zc, y0 + 0.0001));
+  arcade(PL, 20, PW / 2, zc, Math.PI / 2);
+  arcade(PL, 20, -PW / 2, zc, -Math.PI / 2);
+  arcade(PW, 13, 0, zn, Math.PI);
+  // The monumental stair: the podium's south edge, then its flights down to
+  // the forecourt, a landing halfway.
+  const SW = PW - 0.008; // (the stair between the ends of the side walls)
+  out.push(...box(PW - 0.0069, y0 - yp, 0.003, GR, { y: yp, z: zs - 0.0018 }, TOP));
+  const treads = [1, 1, 1, 1, 2.6, 1, 1, 1, 1], run = 0.02 / treads.reduce((a, b) => a + b, 0), rise = (y0 - yp) / (treads.length + 1);
+  let zt = zs;
+  treads.forEach((t, i) => {
+    const h = y0 - yp - (i + 1) * rise;
+    out.push(...box(SW, h, t * run, shade(GR, 1.02 - 0.012 * i), { y: yp, z: zt + (t * run) / 2 }, shade(TOP, i % 2 ? 0.97 : 1.03)));
+    zt += t * run;
+  });
+  // The halls: the tallest shell and two more nested under its ridge out
+  // to the harbour (-z), one back to back with it over the south foyer
+  // (+z). The Theatre a little smaller.
   const hallShells: readonly (OperaShell & { z: number; face: 1 | -1 })[] = [
-    { h: 0.11, w: 0.07, a: 0.026, L: 0.05, z: -0.018, face: -1 },
-    { h: 0.083, w: 0.06, a: 0.019, L: 0.034, z: -0.039, face: -1 },
-    { h: 0.058, w: 0.05, a: 0.013, L: 0.024, z: -0.055, face: -1 },
-    { h: 0.034, w: 0.04, a: 0.007, L: 0.014, z: -0.064, face: -1 },
-    { h: 0.056, w: 0.058, a: 0.011, L: 0.034, z: 0.034, face: 1 },
+    { h: 0.074, w: 0.064, a: 0.024, L: 0.05, z: -0.03, face: -1 },
+    { h: 0.054, w: 0.054, a: 0.018, L: 0.04, z: -0.062, face: -1 },
+    { h: 0.035, w: 0.042, a: 0.012, L: 0.028, z: -0.088, face: -1 },
+    { h: 0.05, w: 0.058, a: 0.016, L: 0.038, z: 0.056, face: 1 },
   ];
-  const hall = (hx: number, sc: number, ry: number, f: number) => {
-    const z0 = -0.0705 + 0.071 * sc * f;
-    const hm = new THREE.Matrix4().makeRotationY(ry).setPosition(hx, y0, z0);
+  const hall = (hx: number, hz: number, sc: number, ry: number) => {
+    const hm = new THREE.Matrix4().makeRotationY(ry).setPosition(hx, y0, hz);
     for (const q of hallShells) {
-      const m = hm.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, q.z * sc * f)).multiply(new THREE.Matrix4().makeRotationY(q.face < 0 ? Math.PI : 0));
-      operaShell(s, { h: q.h * sc, w: q.w * sc, a: q.a * sc * f, L: q.L * sc * f }, m, (q.h * sc) / 0.1 + 0.2);
+      const m = hm.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, q.z * sc)).multiply(new THREE.Matrix4().makeRotationY(q.face < 0 ? Math.PI : 0));
+      operaShell(s, { h: q.h * sc, w: q.w * sc, a: q.a * sc, L: q.L * sc }, m, 0.25 + ((q.h * sc) / 0.074) * 0.6);
     }
   };
-  hall(-0.036, 1, 0.02, 1.12);
-  hall(0.0355, 0.88, -0.02, 1.3);
+  hall(-0.036, -0.012, 0.95, 0.045);
+  hall(0.036, -0.004, 0.84, -0.045);
   // Bennelong at the south-west corner: the larger shell toward the city,
   // the smaller behind.
-  const bm = (d: number, face: number) => new THREE.Matrix4().makeRotationY(-0.7).setPosition(-0.054, y0, 0.058)
+  const bm = (d: number, face: number) => new THREE.Matrix4().makeRotationY(-0.7).setPosition(-0.05, y0, 0.08)
     .multiply(new THREE.Matrix4().makeTranslation(0, 0, d)).multiply(new THREE.Matrix4().makeRotationY(face < 0 ? Math.PI : 0));
-  operaShell(s, { h: 0.046, w: 0.034, a: 0.01, L: 0.022 }, bm(0.003, 1), 0.65);
-  operaShell(s, { h: 0.03, w: 0.028, a: 0.007, L: 0.013 }, bm(-0.013, -1), 0.5);
+  operaShell(s, { h: 0.03, w: 0.026, a: 0.008, L: 0.016 }, bm(0.002, 1), 0.48);
+  operaShell(s, { h: 0.02, w: 0.021, a: 0.005, L: 0.01 }, bm(-0.009, -1), 0.4);
   return [...out, ...s.parts()];
 }
 
 // ---------- Tokyo ----------
 
-// Tokyo Tower: the four legs of its lattice sweeping in to the main deck,
-// banded in international orange and white, X-braced between them; the
-// glazed main and top decks, the antenna mast; FootTown under its legs;
-// Shiba Park's trees round it, cars, people.
+// Tokyo Tower in its true proportions (0.001 site units a metre: 333 m
+// tall on a foot of about 85 m): the four legs of its lattice sweeping in
+// to the main deck (150 m), banded in international orange and white,
+// X-braced between them, on their concrete footings, the great arches
+// between them at the foot; the glazed main and top (250 m) decks, the
+// antenna mast; FootTown, its five storeys, under the legs.
 function tokyoTower(): G[] {
   const out: G[] = [], OR = 0xe2522a, WH = 0xf0eee8;
-  // The lattice: levels from the ground to the top deck, its half-width
-  // curving in.
-  const hwAt = (y: number) => (y <= 0.25 ? 0.0085 + 0.05 * Math.exp(-y / 0.045) : 0.0085 - (y - 0.25) * 0.08);
-  const levels = [0, 0.011, 0.022, 0.034, 0.047, 0.061, 0.076, 0.092, 0.11, 0.129, 0.148, 0.164, 0.18, 0.196, 0.212, 0.228, 0.244, 0.25, 0.264, 0.278, 0.29];
+  // The lattice: levels from the ground to over the top deck, its
+  // half-width curving in.
+  const hwAt = (y: number) => (y <= 0.25 ? 0.0045 + 0.0375 * Math.exp(-y / 0.085) : 0.0065 - (y - 0.25) * 0.12);
+  const levels = [0, 0.012, 0.025, 0.039, 0.054, 0.07, 0.087, 0.105, 0.124, 0.143, 0.16, 0.175, 0.19, 0.205, 0.22, 0.235, 0.25, 0.261, 0.272];
   const corner = (y: number, k: number) => { const w = hwAt(y); return V((k & 1 ? 1 : -1) * w, y, (k & 2 ? 1 : -1) * w); };
   const order = [0, 1, 3, 2];
   for (let i = 0; i < levels.length - 1; i++) {
-    const a = levels[i]!, b = levels[i + 1]!, c = Math.floor(((a + b) / 2) / 0.0415) % 2 ? WH : OR, rr = 0.0013 * (1 - i / 30);
+    const a = levels[i]!, b = levels[i + 1]!, c = Math.floor(((a + b) / 2) / 0.0389) % 2 ? WH : OR, rr = 0.00125 * (1 - i / 30);
     for (let k = 0; k < 4; k++) out.push(rod(corner(a, k), corner(b, k), rr * 1.3, c, 4));
     for (let k = 0; k < 4; k++) {
       const p = order[k]!, q = order[(k + 1) % 4]!;
@@ -464,10 +486,12 @@ function tokyoTower(): G[] {
       out.push(rod(corner(a, p), corner(b, q), rr * 0.5, c, 3), rod(corner(a, q), corner(b, p), rr * 0.5, c, 3));
     }
   }
+  // The legs' concrete footings.
+  for (let k = 0; k < 4; k++) { const p = corner(0, k); out.push(...box(0.0075, 0.0016, 0.0075, 0xb9b4a8, { x: p.x, z: p.z }, 0xcbc6ba)); }
   // The great arches between the legs at the foot.
   for (let k = 0; k < 4; k++) {
     // (Each point of the arch on its face's slope: between the legs at its own height.)
-    const p = order[k]!, q = order[(k + 1) % 4]!, at = (f: number) => { const y = 0.011 + Math.sin(Math.PI * f) * 0.026; return corner(y, p).lerp(corner(y, q), f); };
+    const p = order[k]!, q = order[(k + 1) % 4]!, at = (f: number) => { const y = 0.012 + Math.sin(Math.PI * f) * 0.024; return corner(y, p).lerp(corner(y, q), f); };
     for (let j = 0; j < 10; j++) out.push(rod(at(j / 10), at((j + 1) / 10), 0.001, OR, 4));
   }
   // The main deck (two storeys of glass) and the top deck.
@@ -475,13 +499,20 @@ function tokyoTower(): G[] {
     out.push(...box(w, h, w, 0xd8d8d4, { y }, 0x9aa0a4));
     out.push(...floors(0, 0, w, w, y + h * 0.1, y + h * 0.9, 2, h * 0.32, 0x4a6a80));
   };
-  deck(0.15, 0.03, 0.012);
-  deck(0.25, 0.017, 0.006);
+  deck(0.145, 0.031, 0.012);
+  deck(0.2465, 0.0175, 0.007);
+  // FootTown under the legs: five storeys of windows, its roof terrace and
+  // the lift shafts' housing up into the tower.
+  const FT = 0xd9d4c8;
+  out.push(...box(0.046, 0.0165, 0.046, FT, { y: 0.0002 }, 0xa9a69c));
+  out.push(...floors(0, 0, 0.046, 0.046, 0.0012, 0.0162, 5, 0.0016, 0x4a6a80));
+  out.push(...box(0.0475, 0.0008, 0.0475, shade(FT, 1.06), { y: 0.0167 }, 0xb4b0a6));
+  out.push(...box(0.012, 0.128, 0.012, 0xc4c2bc, { y: 0.0175 }));
   // The antenna mast in red and white bands, its lights.
-  for (let k = 0; k < 8; k++) out.push(cyl(0.0022 - k * 0.0002, 0.002 - k * 0.0002, 0.009, 6, k % 2 ? WH : OR, { y: 0.29 + k * 0.009 }));
-  out.push(rod(V(0, 0.362, 0), V(0, 0.39, 0), 0.0006, OR, 4, 0.0003));
-  out.push(ball(0.0008, 0xff3020, { y: 0.39 }));
-  return [pad(), ...stretch(out, 1.3, 1.9, 1.3)];
+  for (let k = 0; k < 8; k++) out.push(cyl(0.0022 - k * 0.0002, 0.002 - k * 0.0002, 0.0065, 6, k % 2 ? WH : OR, { y: 0.272 + k * 0.0065 }));
+  out.push(rod(V(0, 0.324, 0), V(0, 0.333, 0), 0.0006, OR, 4, 0.0003));
+  out.push(ball(0.0008, 0xff3020, { y: 0.333 }));
+  return [pad(0.096, 0.096), ...out];
 }
 
 // ---------- Rio ----------
@@ -491,10 +522,12 @@ function tokyoTower(): G[] {
 // tiers of stands raked at about a third of a right angle, the upper
 // overhanging the lower, in bands of blue, yellow and white seats; the
 // white roof ring on its cables overhanging the upper tier; the pitch
-// striped by the mower, its lines and goals. (Drawn 1.3 × tall.)
+// striped by the mower, its lines and goals. Its plan is the true oval
+// (317 m by 279 m over the roof); it stands about three times as tall for
+// its length as in life, as the town's houses do.
 function maracana(): G[] {
   const out: G[] = [], CONC = 0xd2ccbe, DARK = 0x5a5650;
-  const A = 0.074, B = 0.062;
+  const A = 0.0923, B = 0.0812;
   const ell = (s: number, a: number, y: number) => V(Math.cos(a) * A * s, y, Math.sin(a) * B * s);
   const oval = (s0: number, s1: number, h: number, y: number, c: number, open = true) => P(new THREE.CylinderGeometry(s1, s0, h, 64, 1, open).scale(A, 1, B).translate(0, y + h / 2, 0), c);
   const band = (s0: number, y0: number, s1: number, y1: number, c: number) => out.push(...surface((u, v) => ell(s0 + (s1 - s0) * v, u * Math.PI * 2, y0 + (y1 - y0) * v), 64, 1, () => c));
@@ -518,8 +551,8 @@ function maracana(): G[] {
   out.push(oval(w0, w1, wallH, 0, 0xc4beb0));
   // (Its storeys' long dark openings between the slabs: the stadium's horizontal lines.)
   for (const [y0, y1] of [[0.005, 0.019], [0.029, 0.043]] as const) out.push(oval(sAt(y0) + 0.004, sAt(y1) + 0.004, y1 - y0, y0, 0x4a4d50));
-  for (let k = 0; k < 48; k++) {
-    const a = (k / 48) * Math.PI * 2;
+  for (let k = 0; k < 60; k++) {
+    const a = (k / 60) * Math.PI * 2;
     out.push(rod(ell(w0 + 0.03, a, 0), ell(w1 + 0.03, a, wallH), 0.0013, CONC, 4));
   }
   for (const y of [wallH / 2, wallH - 0.002]) out.push(oval(sAt(y) + 0.034, sAt(y + 0.002) + 0.034, 0.002, y, shade(CONC, 1.04)));
@@ -544,18 +577,18 @@ function maracana(): G[] {
     if (k % 2 === 0) out.push(rod(ell(w1 + 0.02, a0, wallH), ell(ro, a0, yr0), 0.0006, CONC, 4));
   }
   // The pitch, its mown stripes, lines, goals.
-  const pw = 0.05, pd = 0.032, py = 0.0012;
+  const pw = 0.0636, pd = 0.0412, py = 0.0012;
   out.push(P(new THREE.CircleGeometry(si * 0.999, 64).rotateX(-Math.PI / 2).scale(A, 1, B), 0x4a7a3a, { y: py - 0.0006 }));
   for (let k = 0; k < 10; k++) out.push(flat(pw / 10, pd, k % 2 ? 0x5a9a44 : 0x4e8c3e, -pw / 2 + (k + 0.5) * (pw / 10), 0, py));
   const L = 0xf4f4f0, lw = 0.0005, ly = py + 0.0003;
   out.push(flat(pw, lw, L, 0, pd / 2, ly), flat(pw, lw, L, 0, -pd / 2, ly), flat(lw, pd, L, pw / 2, 0, ly), flat(lw, pd, L, -pw / 2, 0, ly), flat(lw, pd, L, 0, 0, ly));
-  out.push(P(new THREE.RingGeometry(0.0047, 0.0052, 28).rotateX(-Math.PI / 2), L, { y: ly }));
+  out.push(P(new THREE.RingGeometry(0.0054, 0.0059, 28).rotateX(-Math.PI / 2), L, { y: ly }));
   for (const s of [-1, 1]) {
-    out.push(flat(lw, 0.018, L, s * (pw / 2 - 0.0076), 0, ly), flat(0.0076, lw, L, s * (pw / 2 - 0.0038), 0.009, ly), flat(0.0076, lw, L, s * (pw / 2 - 0.0038), -0.009, ly));
+    out.push(flat(lw, 0.0244, L, s * (pw / 2 - 0.01), 0, ly), flat(0.01, lw, L, s * (pw / 2 - 0.005), 0.0122, ly), flat(0.01, lw, L, s * (pw / 2 - 0.005), -0.0122, ly));
     const gx = s * (pw / 2 + 0.0007);
-    out.push(rod(V(gx, py, -0.003), V(gx, py + 0.0022, -0.003), 0.00016, L, 3), rod(V(gx, py, 0.003), V(gx, py + 0.0022, 0.003), 0.00016, L, 3), rod(V(gx, py + 0.0022, -0.003), V(gx, py + 0.0022, 0.003), 0.00016, L, 3));
+    out.push(rod(V(gx, py, -0.0037), V(gx, py + 0.0024, -0.0037), 0.00016, L, 3), rod(V(gx, py, 0.0037), V(gx, py + 0.0024, 0.0037), 0.00016, L, 3), rod(V(gx, py + 0.0024, -0.0037), V(gx, py + 0.0024, 0.0037), 0.00016, L, 3));
   }
-  return [pad(), ...stretch(out, 1, 1.3, 1)];
+  return [pad(0.204, 0.18), ...out];
 }
 
 export const MODERN: Models<'cristoRedentor' | 'empireState' | 'sydneyOperaHouse' | 'tokyoTower' | 'maracana'> = {
@@ -564,4 +597,18 @@ export const MODERN: Models<'cristoRedentor' | 'empireState' | 'sydneyOperaHouse
   sydneyOperaHouse,
   tokyoTower,
   maracana,
+};
+
+// How large each stands in a town: the longest side of its footprint (tile
+// steps; wonderModels.ts townSpan, TOWN_SPAN its default). A wonder small in
+// life stands small (a stave church by a cathedral), a vast one large.
+// (The towers by their height: the Empire State Building about 0.62 tile
+// steps and Tokyo Tower 0.47, as 443 m to 333 m, both well over the town's
+// skyscrapers. The Opera House and the Maracanã, the vast low ones, as
+// large as a wonder may stand.)
+export const MODERN_SPAN: Partial<Record<keyof typeof MODERN, number>> = {
+  empireState: 0.197,
+  sydneyOperaHouse: 0.36,
+  tokyoTower: 0.135,
+  maracana: 0.36,
 };

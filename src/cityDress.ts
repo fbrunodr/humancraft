@@ -10,11 +10,11 @@
 // In the tile's canonical hex (tile steps); models in their own units with
 // the scale that stands them in tile steps.
 
-import { paintCity, hullRound, CITY_CELL, SIZES, UNITS_PER_CELL, WALL_ROOM, type Height, type Painted, type Painting } from './cityPainter.ts';
+import { paintCity, hullRound, CITY_CELL, SIZES, UNIT, UNITS_PER_CELL, WALL_ROOM, type Height, type Painted, type Painting } from './cityPainter.ts';
 import { CELL, LOT_SIZE, type Floors, type Footprint, type Pt } from './town/geometry.ts';
 import { HOUSE_VARIANTS, houseKind } from './houses.ts';
 import { styleOf, type ArchCiv } from './architecture.ts';
-import { wonderModelKind, type SiteModel } from './wonderModels.ts';
+import { townSpan, wonderModelKind, type SiteModel } from './wonderModels.ts';
 import { modelGeometry, type LotModelKind } from './buildingCatalog.ts';
 import type { RGB } from './rural/look.ts';
 import { mulberry32 } from './rng.ts';
@@ -122,6 +122,8 @@ export function heightsOf(era: DressEra, pop: number, n: number): Record<Height,
   return out;
 }
 
+// How much of its rectangle a wonder fills, across and deep.
+const WONDER_FIT = 0.95;
 // A center with room for fewer buildings than this builds on its spare land too (its beach).
 const CRAMPED = 8;
 
@@ -129,7 +131,14 @@ export function dressCity(c: CityLook): DressedCity {
   // The town on its land, stage by stage (cityPainter.ts), as much of each
   // as asked; then its buildings' heights by its era and size, the tallest
   // nearest the middle; then its walls round its center.
-  const ask = (land: (p: Pt) => number) => paintCity({ seed: c.seed, tiles: c.tiles, land, fill: c.fill, walled: c.walled, wonders: c.wonders.flatMap((w, i) => (w ? [i] : [])) });
+  // (Each wonder's rectangle: its model's own shape, as large as it stands in a town, a hair of room round it.)
+  const sized = c.wonders.map((w) => {
+    if (!w) return null;
+    const [hw, hd] = halfExtents(wonderModelKind(w)), scale = townSpan(w) / (2 * Math.max(hw, hd));
+    const units = (half: number) => Math.max(6, Math.ceil((2 * half * scale) / (WONDER_FIT * UNIT)));
+    return { scale, front: units(hw), depth: units(hd) };
+  });
+  const ask = (land: (p: Pt) => number) => paintCity({ seed: c.seed, tiles: c.tiles, land, fill: c.fill, walled: c.walled, wonders: sized.flatMap((w, i) => (w ? [{ stage: i, front: w.front, depth: w.depth }] : [])) });
   let painting = ask(c.land);
   if (c.spare && (painting.room[0] ?? 0) < CRAMPED) { const p = ask(c.spare); if ((p.room[0] ?? 0) > (painting.room[0] ?? 0)) painting = p; }
   // Heights: each building's rank from the middle (with a draw of its own,
@@ -150,8 +159,8 @@ export function dressCity(c: CityLook): DressedCity {
     if (b.kind === 'wonder') {
       const model = wonderModelKind(c.wonders[b.stage]!);
       const [hw, hd] = halfExtents(model);
-      // (Fitted to its rectangle, a hair inside, never stretched.)
-      const scale = 0.95 * Math.min((b.front * painting.unit) / (2 * hw), (b.depth * painting.unit) / (2 * hd));
+      // (In its rectangle, a hair inside, never stretched.)
+      const scale = Math.min(sized[b.stage]!.scale, WONDER_FIT * Math.min((b.front * painting.unit) / (2 * hw), (b.depth * painting.unit) / (2 * hd)));
       return { model, at: b.at, yaw: b.yaw, hw, hd, scale, sx: 1, sz: 1, variant: rand(), stage: b.stage };
     }
     const { fp, sx, sz } = fitHouse(b.front, b.depth), fl = floors.get(n) ?? 1;

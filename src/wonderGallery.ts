@@ -12,13 +12,13 @@ import { FlatPainter } from './flatPainter.ts';
 import { WorldLabel } from './worldLabel.ts';
 import { modelGeometry, placedGeometry } from './buildingCatalog.ts';
 import { CATALOG } from './propCatalog.ts';
-import { SITE_MODELS, groundsBox, landHalf, seaScale, wonderGrounds, wonderModelKind, type GroundShape, type SiteModel } from './wonderModels.ts';
+import { SITE_MODELS, TOWN_SPAN, groundsBox, landHalf, seaScale, townSpan, wonderGrounds, wonderModelKind, type GroundShape, type SiteModel } from './wonderModels.ts';
 import { WONDERS, ERAS, type WonderKey, type EraIndex } from './cities.ts';
 import { TECH_KEYS, techDef } from './techs.ts';
 import { POLITICS_KEYS, politicsDef } from './politics.ts';
 import { houseKind } from './houses.ts';
 import { styleOf } from './architecture.ts';
-import { UNIT, CITY_CELL } from './cityPainter.ts';
+import { CITY_CELL } from './cityPainter.ts';
 import { CELL } from './town/geometry.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -53,10 +53,12 @@ function label(text: string, x: number, z: number, bold = false): void {
   world.add(o);
 }
 
-// The size a city draws a wonder: fitted to a 16 × 16 rectangle, a hair inside (cityDress.ts).
-const RECT = 16 * UNIT;
+// (About a wonder's rectangle in a city, for framing one: cityDress.ts gives each its own.)
+const RECT = TOWN_SPAN;
 const HOUSE_SCALE = CITY_CELL / CELL;
-const models = SITE_MODELS.filter((m): m is Exclude<SiteModel, 'scaffold'> => m !== 'scaffold')
+// (`?only=a,b`: just those wonders, for a script's stills.)
+const only = new URLSearchParams(location.search).get('only')?.split(',') ?? null;
+const models = SITE_MODELS.filter((m): m is Exclude<SiteModel, 'scaffold'> => m !== 'scaffold' && (!only || only.includes(m)))
   .map((m) => ({ m, ...unlock(m) }))
   .sort((a, b) => a.era - b.era);
 // A wonder's grounds (wonderModels.ts wonderGrounds), as the game lays
@@ -121,7 +123,8 @@ for (const { m, era, by } of models) {
   // (Its size in the game: in a city, fitted to its rectangle; beside it,
   // its own size on land or on the sea: wonderModels.ts landHalf, seaScale.)
   const where = WONDERS[m].beside;
-  const s = where === 'land' ? landHalf(m) / hw : where === 'sea' ? seaScale(m) : (0.95 * RECT) / (2 * hw);
+  const own = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z);
+  const s = where === 'land' ? landHalf(m) / hw : where === 'sea' ? seaScale(m) : townSpan(m) / (2 * own);
   const half = hw * s;
   x += half;
   paint.model(kind, new THREE.Vector3(x, 0, 0), 0, new THREE.Vector3(s, s, s), 0xffffff);
