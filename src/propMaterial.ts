@@ -233,6 +233,7 @@ const FLORA_SEASON = `
 const BARE_CUT = (bare: string) => `(${bare} > 0.01 && vCard.z < 1.5 && fract(sin(dot(floor(vCard.xy * 9.0), vec2(12.9898, 78.233))) * 43758.5453) < ${bare})`;
 const FLORA_VERTEX = `
   vBark = vec4(position, leafMask);
+  vec2 swayOff = vec2(0.0); // how far the wind has moved this vertex (the shadow is looked up where it stood: makePropMaterial)
   #ifdef USE_INSTANCING
     // Wind: leaves sway with their height in the model, each prop in its own phase.
     {
@@ -244,7 +245,11 @@ const FLORA_VERTEX = `
       float sway = max(leafMask, step(0.5, cardUv.z) * step(cardUv.z, 1.5)) * step(-1.5, cardUv.z);
       // (Seen from far, a crown is one solid: a bare one a good deal smaller.)
       if (leafMask > 0.5 && cardUv.z < 0.5) transformed.xz *= 1.0 - 0.45 * vBare;
-      transformed.xz += sway * transformed.y * ${WIND.toFixed(3)} * gust * vec2(1.0, 0.6);
+      // (Its shadow is cast from where it stands at rest, NO_SWAY: the shadow map is not drawn anew as it sways.)
+      #ifndef NO_SWAY
+        swayOff = sway * transformed.y * ${WIND.toFixed(3)} * gust * vec2(1.0, 0.6);
+        transformed.xz += swayOff;
+      #endif
       // (The turf is its tile's, as its trees are: shown from any distance, in a far model far off, render.ts.)
       if (cardUv.z > 5.5) {
       } else if (cardUv.z > 1.5) {
@@ -399,6 +404,7 @@ export function makeFloraDepthMaterial(flora: FloraUniforms): THREE.MeshDepthMat
     Object.assign(shader.uniforms, floraUniforms(flora));
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
+        #define NO_SWAY
         ${FLORA_VERTEX_DECL}
         attribute vec4 leafTint;
         varying vec3 vCard;`)
@@ -536,10 +542,13 @@ float surfaceShade(vec3 c, vec3 P, vec3 N) {
 // people among them walk about.
 // `surfaces` (world units a storey, cityProps' houses as placed): built
 // surfaces textured (SURFACE_FRAGMENT).
+// How much darker than baked a crown is underneath (1: as baked, propCatalog.ts UNDERSIDE_SHADE): chosen by eye.
+export const CROWN_TUNE = { value: 2.5 };
 export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Vector3, flora?: FloraUniforms, smooth = false, roam?: { value: number }, surfaces?: number): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: smooth ? 0.85 : 1, flatShading: !flora && !smooth, side: THREE.DoubleSide });
   const day = sunDir !== undefined;
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms['uCrownShade'] = CROWN_TUNE;
     if (day) shader.uniforms['uSunDir'] = { value: sunDir };
     if (flora) Object.assign(shader.uniforms, floraUniforms(flora));
     if (roam) shader.uniforms['uRoamTime'] = roam;
@@ -552,6 +561,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         ${roam ? ROAM_DECL : ''}
         ${flora ? FLORA_VERTEX_DECL : 'attribute float leafMask; attribute vec3 cardUv;'}
         attribute float leafShade;
+        uniform float uCrownShade;
         attribute vec4 leafTint;
         varying vec3 vCard;
         varying float vDay;
@@ -561,10 +571,27 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         ${surfaces ? SURFACE_VERTEX : ''}
         ${flora ? FLORA_VERTEX : ''}
         ${roam ? ROAM_VERTEX : ''}`)
+      .replace('#include <shadowmap_vertex>', !flora ? '#include <shadowmap_vertex>' : `
+        // A swaying leaf looks its shadow up where it stands at rest, where the shadow map was drawn (it is
+        // not drawn anew each frame): a crown's own shade sways with it, and does not stand still across it.
+        #ifdef USE_SHADOWMAP
+          vec4 swayedWorld = worldPosition;
+          {
+            vec4 rest = vec4(transformed - vec3(swayOff.x, 0.0, swayOff.y), 1.0);
+            #ifdef USE_INSTANCING
+              rest = instanceMatrix * rest;
+            #endif
+            worldPosition = modelMatrix * rest;
+          }
+        #endif
+        #include <shadowmap_vertex>
+        #ifdef USE_SHADOWMAP
+          worldPosition = swayedWorld;
+        #endif`)
       .replace('#include <color_vertex>', `#include <color_vertex>
         ${flora ? FLORA_SEASON : 'vec3 leafNow = leafTint.rgb;'}
         #ifdef USE_INSTANCING_COLOR
-          vColor.xyz = mix(color.xyz, leafNow, leafMask) * instanceColor.xyz * (1.0 - leafShade);
+          vColor.xyz = mix(color.xyz, leafNow, leafMask) * instanceColor.xyz * (1.0 - min(0.85, leafShade * uCrownShade));
         #endif
         vDay = 1.0;
         ${day ? `#ifdef USE_INSTANCING

@@ -36,7 +36,7 @@ import { roadLines, ROAD_HALF_WIDTH } from './roads.ts';
 import { Vegetation, type SpotEnv } from './vegetation.ts';
 import { mulberry32, makePerlin } from './rng.ts';
 import { USE, WONDERS, type EraIndex } from './cities.ts';
-import { farGeometry, makeFloraDepthMaterial, makePropMaterial, makeRoamDepthMaterial, instanceGeometry } from './propMaterial.ts';
+import { CROWN_TUNE, farGeometry, makeFloraDepthMaterial, makePropMaterial, makeRoamDepthMaterial, instanceGeometry } from './propMaterial.ts';
 import { GpuTimer } from './gpuTimer.ts';
 import { SPECIES_OF, type KitModel } from './rural/kit.ts';
 import { CREATURE_SCALE } from './creatures.ts';
@@ -994,6 +994,8 @@ export class GlobeRenderer {
   get toneMapped(): boolean { return this.renderer.toneMapping !== THREE.NoToneMapping; }
   // (For trying the ground's relief and its far grain by eye, from the console.)
   tuneGround(relief: number, far: number): void { GROUND_TUNE.relief.value = relief; GROUND_TUNE.far.value = far; }
+  // (For trying the crowns' shade underneath by eye, from the console: 1 as baked.)
+  tuneCrowns(k: number): void { CROWN_TUNE.value = k; }
   // (For trying a light by eye, from the console: the sun's and the fill's strength and the fill's sky colour.)
   tuneLight(patch: Partial<typeof LIGHT>): void { Object.assign(LIGHT, patch); this.sun.intensity = LIGHT.sun; this.sun.color.set(LIGHT.sunColor); this.fill.groundColor.set(LIGHT.fillGround); }
   setToneMapping(on: boolean): void { this.renderer.toneMapping = on ? THREE.NeutralToneMapping : THREE.NoToneMapping; }
