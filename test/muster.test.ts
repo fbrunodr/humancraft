@@ -38,7 +38,7 @@ describe('M1: settlers leave with a citizen', () => {
   it('done, the settlers take a citizen with them, and a city left with one builds no more', () => {
     const { g, c } = fresh();
     // (Grown to two: its second citizen at work on a tile.)
-    c.growth = 1;
+    c.pop++; c.idle++;
     expect(g.placeGrowth(c, g.growthOptions(c)[0]!)).toBe(true);
     expect(c.pop).toBe(2);
     c.building = 'settler'; c.prod = g.costOf('settler');

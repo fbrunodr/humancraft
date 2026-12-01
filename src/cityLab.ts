@@ -232,7 +232,7 @@ function apply(t: number): boolean {
   switch (mode.kind) {
     case 'grow': {
       const o = game.growthOptions(c).find((x) => x.kind === 'rural' && x.tile === t);
-      if (o) { c.growth = 1; game.placeGrowth(c, o); improveWorked(game, c); }
+      if (o) { c.pop++; c.idle++; game.placeGrowth(c, o); game.autoBorough(c); game.autoPlace(c); improveWorked(game, c); }
       if (!game.growthOptions(c).some((x) => x.kind === 'rural')) mode = null;
       break;
     }
@@ -270,7 +270,7 @@ document.body.addEventListener('click', (e) => {
     }
     case 'pop': if (c) { const n = Number(v); if (n > 0) grow(game, c, n); else shrink(game, c, -n); } break;
     case 'place': if (c) mode = mode?.kind === 'grow' ? null : { kind: 'grow' }; break;
-    case 'specialist': if (c) { c.growth = 1; if (!game.placeGrowth(c, { kind: 'specialist', specialist: v as SpecialistKind })) c.growth = 0; } break;
+    case 'specialist': if (c) { c.pop++; c.idle++; if (!game.placeGrowth(c, { kind: 'specialist', specialist: v as SpecialistKind })) { c.pop--; c.idle--; } } break;
     case 'era': if (c) setEra(game, c.owner, Number(v) as EraIndex); break;
     case 'focus': if (c) c.focus = v as FocusKey; break;
     case 'building': {

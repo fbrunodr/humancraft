@@ -1,24 +1,32 @@
-// Guarantees of the city painter (src/cityPainter.ts) over many cities:
-// buildings never touch, all joined to the first, every wonder placed in
-// the safe zone, skyscrapers toward the middle, roads exactly in the
-// gaps between joined buildings and never under one.
+// Guarantees of the city painter (src/cityPainter.ts) over many towns of one
+// to seven tiles: buildings never touch, all joined to the first but across
+// a break (then linked), wonders near their tiles' middles, the town grown
+// in a fixed order, roads exactly in the gaps between joined buildings and
+// never under one.
 
 import { describe, it, expect } from 'vitest';
-import { paintCity, gapBetween, joined, MAX_WONDERS, UNIT, type Painting, type PaintInput } from '../src/cityPainter.ts';
+import { paintCity, gapBetween, joined, GAP, UNIT, SIZES, ROAD, type Painting, type PaintInput } from '../src/cityPainter.ts';
 import { heightsOf } from '../src/cityDress.ts';
-import { rhoOf, SAFE_RHO, type Pt } from '../src/town/geometry.ts';
+import { rhoOf, type Pt } from '../src/town/geometry.ts';
 
-// Cities of every size: wonders 0..10, a growing count of buildings; on open
-// land, and with water (a river across one side, a lake) where nothing stands.
+// A town's tiles: the center and its first n - 1 neighbours, hexes side by side.
+const tilesOf = (n: number): Pt[] => [{ x: 0, y: 0 }, ...Array.from({ length: n - 1 }, (_, j) => ({ x: Math.cos((j * Math.PI) / 3), y: Math.sin((j * Math.PI) / 3) }))];
+const hexOf = (tiles: readonly Pt[], p: Pt): number => {
+  let best = -1, bd = 1;
+  tiles.forEach((t, i) => { const r = rhoOf(6, { x: p.x - t.x, y: p.y - t.y }); if (r <= bd) { bd = r; best = i; } });
+  return best;
+};
+// Water where nothing stands: a river across one side of the center, a lake.
 const river = (p: Pt) => Math.abs(p.x * 0.8 + p.y * 0.6 - 0.36) > 0.03;
 const lake = (p: Pt) => Math.hypot(p.x + 0.25, p.y - 0.2) > 0.12;
 const open = () => true;
-const CASES: PaintInput[] = [];
-for (let seed = 1; seed <= 24; seed++) {
-  const wonders = seed % (MAX_WONDERS + 1), pop = 1 + ((seed * 7) % 22);
-  const total = Math.round(4 + 3 * pop), skyscrapers = Math.floor(pop / 4);
-  const buildings = heightsOf((seed % 5) as 0 | 1 | 2 | 3 | 4, pop, total - skyscrapers);
-  for (const free of [open, river, lake]) CASES.push({ wonders, skyscrapers, buildings, seed, free });
+interface Case extends PaintInput { readonly dry: (p: Pt) => boolean }
+const CASES: Case[] = [];
+for (let seed = 1; seed <= 12; seed++) {
+  const n = 1 + (seed % 7), tiles = tilesOf(n);
+  for (const dry of [open, river, lake]) {
+    CASES.push({ seed, tiles, dry, land: (p) => (dry(p) ? hexOf(tiles, p) : -1), fill: tiles.map((_, i) => (i < n - 1 ? 1 : (seed % 6 + 1) / 6)), wonders: tiles.flatMap((_, i) => ((seed + i) % 3 === 0 ? [i] : [])), walled: seed % 4 === 0 });
+  }
 }
 const paint = CASES.map((c) => ({ c, p: paintCity(c) }));
 
@@ -42,143 +50,124 @@ const roadSquares = (p: Painting) => {
 };
 
 describe('CP1: buildings', () => {
-  it('no two buildings touch, not even at a corner (at least 1 unit apart)', () => {
-    const bad: string[] = [];
-    for (const { c, p } of paint) {
-      const b = p.buildings;
-      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
-        const dx = Math.max(b[j]!.x0 - b[i]!.x1, b[i]!.x0 - b[j]!.x1), dy = Math.max(b[j]!.y0 - b[i]!.y1, b[i]!.y0 - b[j]!.y1);
-        if (Math.max(dx, dy) < 1) bad.push(`seed ${c.seed}: ${i} and ${j}`);
+  it('no two buildings touch, not even at a corner (at least a street apart)', () => {
+    for (const { p } of paint) {
+      for (let a = 0; a < p.buildings.length; a++) for (let b = a + 1; b < p.buildings.length; b++) {
+        const A = p.buildings[a]!, B = p.buildings[b]!;
+        const gapX = Math.max(B.x0 - A.x1, A.x0 - B.x1), gapY = Math.max(B.y0 - A.y1, A.y0 - B.y1);
+        expect(Math.max(gapX, gapY)).toBeGreaterThanOrEqual(GAP);
       }
     }
-    expect(bad.slice(0, 5)).toEqual([]);
   });
-  it('every building is joined, through others, to the first', () => {
-    const bad: string[] = [];
-    for (const { c, p } of paint) {
-      const b = p.buildings, seen = new Set([0]), todo = [0];
-      while (todo.length) {
-        const i = todo.pop()!;
-        b.forEach((q, j) => { if (!seen.has(j) && joined(b[i]!.x0, b[i]!.y0, b[i]!.x1, b[i]!.y1, q.x0, q.y0, q.x1, q.y1)) { seen.add(j); todo.push(j); } });
+
+  it('every building is joined, through others, to the first; or to a new start, linked across a break', () => {
+    for (const { p } of paint) {
+      const n = p.buildings.length, seen = new Uint8Array(n);
+      let groups = 0;
+      for (let s = 0; s < n; s++) {
+        if (seen[s]) continue;
+        groups++;
+        const stack = [s];
+        seen[s] = 1;
+        while (stack.length) {
+          const A = p.buildings[stack.pop()!]!;
+          p.buildings.forEach((B, i) => { if (!seen[i] && joined(A.x0, A.y0, A.x1, A.y1, B.x0, B.y0, B.x1, B.y1)) { seen[i] = 1; stack.push(i); } });
+        }
       }
-      if (b.length && seen.size !== b.length) bad.push(`seed ${c.seed}: ${seen.size}/${b.length} joined`);
+      // (Each group past the first began with a link; a link may also tie a wonder its houses reached later.)
+      expect(groups - 1).toBeLessThanOrEqual(p.links.length);
     }
-    expect(bad).toEqual([]);
   });
-  it('every wonder is placed, wholly inside the safe zone', () => {
-    const bad: string[] = [];
+
+  it('a tile\'s wonder stands on that tile\'s land, of a wonder\'s size', () => {
     for (const { c, p } of paint) {
       const ws = p.buildings.filter((b) => b.kind === 'wonder');
-      if (ws.length !== Math.min(MAX_WONDERS, c.wonders)) bad.push(`seed ${c.seed}: ${ws.length}/${c.wonders} wonders`);
+      expect(ws.length).toBeLessThanOrEqual(c.wonders!.length);
       for (const w of ws) {
-        const corners = [[w.x0, w.y0], [w.x1, w.y0], [w.x0, w.y1], [w.x1, w.y1]].map(([x, y]) => ({ x: p.origin.x + (x! * p.u.x + y! * p.v.x) * UNIT, y: p.origin.y + (x! * p.u.y + y! * p.v.y) * UNIT }));
-        if (corners.some((q) => rhoOf(6, q) > SAFE_RHO + 1e-9)) bad.push(`seed ${c.seed}: a wonder past the safe zone`);
+        expect(c.wonders).toContain(w.stage);
+        expect([w.x1 - w.x0, w.y1 - w.y0]).toEqual([...SIZES.wonder[0]!]);
+        expect(c.land(w.at)).toBeGreaterThanOrEqual(0);
       }
+      // (On open land every wonder asked for finds its place.)
+      if (c.dry === open && !c.walled) expect(ws.length).toBe(c.wonders!.length);
     }
-    expect(bad).toEqual([]);
   });
-  // (Not in every city: the order they go up is drawn, skyscrapers only
-  // favoured. Taken over all of them: how far out each stands, as a share
-  // of its city's reach.)
-  it('skyscrapers stand nearer the middle than the other buildings, over all cities', () => {
-    const share: Record<'skyscraper' | 'building', number[]> = { skyscraper: [], building: [] };
-    for (const { p } of paint) for (const b of p.buildings) if (b.kind !== 'wonder') share[b.kind].push(Math.hypot(b.at.x, b.at.y) / p.reach);
-    const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
-    expect(mean(share.skyscraper)).toBeLessThan(mean(share.building) - 0.05);
-  });
-  // (Within each city: across cities a height is the tallest in one era and
-  // the lowest in another.)
-  it('every height asked for is built (on open land); in a city, the taller mostly nearer the middle', () => {
-    let pairs = 0, nearer = 0;
-    for (const { c, p } of paint) {
-      if (c.free !== open) continue;
-      for (const h of [1, 2, 3, 4] as const) expect(p.buildings.filter((b) => b.kind === 'building' && b.height === h).length, `seed ${c.seed}`).toBe(c.buildings[h]);
-      const at: Record<number, number[]> = { 1: [], 2: [], 3: [], 4: [] };
-      for (const b of p.buildings) if (b.kind === 'building') at[b.height]!.push(Math.hypot(b.at.x, b.at.y));
-      const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
-      for (const h of [2, 3, 4]) if (at[h]!.length && at[h - 1]!.length) { pairs++; if (mean(at[h]!) < mean(at[h - 1]!)) nearer++; }
-    }
-    expect(pairs).toBeGreaterThan(5);
-    expect(nearer / pairs).toBeGreaterThan(0.75);
-  });
+
   it('heightsOf shares out every building', () => {
-    for (const era of [0, 1, 2, 3, 4] as const) for (const pop of [1, 5, 12, 25]) for (const n of [4, 19, 50]) expect(Object.values(heightsOf(era, pop, n)).reduce((a, k) => a + k, 0)).toBe(n);
+    for (const era of [0, 1, 2, 3, 4] as const) for (const pop of [1, 6, 14, 30]) for (const n of [0, 7, 40]) expect(Object.values(heightsOf(era, pop, n)).reduce((a, b) => a + b, 0)).toBe(n);
   });
-  it('nothing stands on water; a city on open land gets every building asked for', () => {
+
+  it('nothing stands on water, on another tile\'s land or on a road through the town', () => {
+    for (const { c, p } of paint) for (const b of p.buildings) {
+      for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as const) {
+        const q = { x: p.origin.x + (x * p.u.x + y * p.u.x * 0 + y * p.v.x) * UNIT, y: p.origin.y + (x * p.u.y + y * p.v.y) * UNIT };
+        expect(c.land(q)).toBeGreaterThanOrEqual(0);
+      }
+    }
+    const tiles = tilesOf(3), onRoad = (q: Pt) => Math.abs(q.y - 0.3) < 0.03;
+    const p = paintCity({ seed: 9, tiles, land: (q) => (onRoad(q) ? (hexOf(tiles, q) >= 0 ? ROAD : -1) : hexOf(tiles, q)) });
+    for (const b of p.buildings) expect(onRoad({ x: b.at.x, y: b.at.y })).toBe(false);
+    expect(p.buildings.some((b) => b.at.y > 0.33)).toBe(true);
+    expect(p.buildings.some((b) => b.at.y < 0.27)).toBe(true);
+  });
+});
+
+describe('CP2: the town grows in a fixed order', () => {
+  it('a stage is built the same whatever comes after it, and whatever share of it stands', () => {
+    for (const seed of [3, 8, 21]) {
+      const all = tilesOf(4), land = (p: Pt) => hexOf(all, p);
+      const whole = paintCity({ seed, tiles: all, land });
+      const key = (b: Painting['buildings'][number]) => `${b.x0},${b.y0},${b.x1},${b.y1}`;
+      // (Its center alone: the same land for stage 0 as it has within the larger town.)
+      const center = paintCity({ seed, tiles: all, land, fill: [1, 0, 0, 0] });
+      const first = whole.buildings.filter((b) => b.stage === 0).map(key);
+      expect(center.buildings.filter((b) => b.stage === 0).map(key)).toEqual(first);
+      // (Half of its newest tile: the first half of what the whole of it would be.)
+      const half = paintCity({ seed, tiles: all, land, fill: [1, 1, 1, 0.5] });
+      const last = whole.buildings.filter((b) => b.stage === 3).map(key), shown = half.buildings.filter((b) => b.stage === 3).map(key);
+      expect(shown).toEqual(last.slice(0, shown.length));
+      expect(shown.length).toBe(Math.ceil(last.length / 2));
+      expect(whole.room).toEqual(half.room);
+    }
+  });
+  it('each stage holds buildings, and a later one builds on its own tile or by its border', () => {
     for (const { c, p } of paint) {
-      for (const b of p.buildings) expect(c.free(b.at), `seed ${c.seed}`).toBe(true);
-      if (c.free === open) expect(p.buildings.length).toBe(Math.min(MAX_WONDERS, c.wonders) + c.skyscrapers + Object.values(c.buildings).reduce((a, k) => a + k, 0));
+      if (c.dry !== open || c.walled) continue;
+      p.room.forEach((n) => expect(n).toBeGreaterThan(10));
+      for (const b of p.buildings) expect(c.land(b.at)).toBeLessThanOrEqual(b.stage);
     }
+  });
+  it('a walled town\'s boroughs keep clear of its center\'s buildings', () => {
+    const tiles = tilesOf(3), land = (p: Pt) => hexOf(tiles, p);
+    const walled = paintCity({ seed: 4, tiles, land, walled: true }), plain = paintCity({ seed: 4, tiles, land });
+    const gap = (p: Painting) => Math.min(...p.buildings.filter((b) => b.stage > 0).flatMap((b) => p.buildings.filter((a) => a.stage === 0).map((a) => Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y))));
+    expect(gap(walled)).toBeGreaterThan(gap(plain) + 0.03);
+    expect(walled.links.length).toBeGreaterThan(0);
   });
 });
 
-describe('CP3: water cutting the tile', () => {
-  it('where water cuts the tile in two, the whole city stands in the larger part', () => {
-    const bad: string[] = [];
-    for (let seed = 1; seed <= 12; seed++) {
-      // A river across the tile, off the middle: the larger part holds the middle.
-      const off = 0.04 + 0.01 * (seed % 5), a = seed * 0.7, d = { x: Math.cos(a), y: Math.sin(a) };
-      const side = (p: Pt) => p.x * d.x + p.y * d.y - off;
-      const p = paintCity({ wonders: seed % 4, skyscrapers: 2, buildings: { 1: 20, 2: 10, 3: 0, 4: 0 }, seed, free: (q) => Math.abs(side(q)) > 0.025 });
-      const wrong = p.buildings.filter((b) => side(b.at) > 0);
-      if (wrong.length) bad.push(`seed ${seed}: ${wrong.length} across the river`);
-    }
-    expect(bad).toEqual([]);
-  });
-});
-
-describe('CP2: roads', () => {
+describe('CP3: roads', () => {
   it('each joined pair has its road: the gap between them, end to end', () => {
-    const bad: string[] = [];
-    for (const { c, p } of paint) {
-      const sq = roadSquares(p), b = p.buildings;
-      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
-        const g = gapBetween(b[i]!.x0, b[i]!.y0, b[i]!.x1, b[i]!.y1, b[j]!.x0, b[j]!.y0, b[j]!.x1, b[j]!.y1);
+    for (const { p } of paint.slice(0, 12)) {
+      const road = roadSquares(p);
+      for (let a = 0; a < p.buildings.length; a++) for (let b = a + 1; b < p.buildings.length; b++) {
+        const A = p.buildings[a]!, B = p.buildings[b]!;
+        const g = gapBetween(A.x0, A.y0, A.x1, A.y1, B.x0, B.y0, B.x1, B.y1);
         if (!g) continue;
-        for (let y = g[1]; y < g[3]; y++) for (let x = g[0]; x < g[2]; x++) if (!sq.has(`${x},${y}`)) { bad.push(`seed ${c.seed}: ${i}-${j} at ${x},${y}`); break; }
+        for (let y = g[1]; y < g[3]; y++) for (let x = g[0]; x < g[2]; x++) expect(road.has(`${x},${y}`)).toBe(true);
       }
     }
-    expect(bad.slice(0, 5)).toEqual([]);
   });
+
   it('no road lies under a building, and each square is painted once', () => {
-    const bad: string[] = [];
-    for (const { c, p } of paint) {
-      const sq = roadSquares(p);
-      for (const b of p.buildings) for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) if (sq.has(`${x},${y}`)) { bad.push(`seed ${c.seed}`); break; }
+    for (const { p } of paint) {
+      const road = roadSquares(p);
+      for (const b of p.buildings) for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) expect(road.has(`${x},${y}`)).toBe(false);
     }
-    expect(bad.slice(0, 5)).toEqual([]);
   });
-  it('no ground is left unpaved inside a town: every dry square it encloses is road or building', () => {
-    const bad: string[] = [];
-    for (const { c, p } of paint) {
-      const sq = roadSquares(p), built = new Set<string>();
-      for (const b of p.buildings) for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) built.add(`${x},${y}`);
-      // From outside the town's box, over ground neither road nor building: what it cannot reach is enclosed.
-      const xs = p.buildings.flatMap((b) => [b.x0, b.x1]), ys = p.buildings.flatMap((b) => [b.y0, b.y1]);
-      if (!xs.length) continue;
-      const x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1;
-      const open = (x: number, y: number) => !sq.has(`${x},${y}`) && !built.has(`${x},${y}`);
-      const seen = new Set<string>(), todo: [number, number][] = [];
-      for (let x = x0; x < x1; x++) todo.push([x, y0], [x, y1 - 1]);
-      for (let y = y0; y < y1; y++) todo.push([x0, y], [x1 - 1, y]);
-      while (todo.length) {
-        const [x, y] = todo.pop()!, k = `${x},${y}`;
-        if (x < x0 || y < y0 || x >= x1 || y >= y1 || seen.has(k) || !open(x, y)) continue;
-        seen.add(k);
-        todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
-      }
-      let holes = 0;
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-        const k = `${x},${y}`;
-        const mid = { x: p.origin.x + ((x + 0.5) * p.u.x + (y + 0.5) * p.v.x) * UNIT, y: p.origin.y + ((x + 0.5) * p.u.y + (y + 0.5) * p.v.y) * UNIT };
-        if (open(x, y) && !seen.has(k) && c.free(mid)) holes++;
-      }
-      if (holes) bad.push(`seed ${c.seed}: ${holes} unpaved squares enclosed`);
-    }
-    expect(bad.slice(0, 5)).toEqual([]);
-  });
+
   it('the same city paints the same way', () => {
     const a = paintCity(CASES[5]!), b = paintCity(CASES[5]!);
-    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 });

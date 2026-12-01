@@ -27,9 +27,10 @@ export function grow(g: Game, c: City, n: number): number {
       g.players[c.owner]!.gold += g.tilePrice(c);
       g.buyTile(c, t);
     }
-    c.growth = 1;
+    c.pop++; c.idle++;
+    g.autoBorough(c);
     g.autoPlace(c);
-    if (c.growth > 0) { c.growth = 0; break; }
+    if (c.idle > 0) { c.idle--; c.pop--; break; }
     added++;
   }
   improveWorked(g, c);

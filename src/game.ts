@@ -23,7 +23,7 @@ import { DEAL_TURNS, DEAL_MIN, isLasting, isMutual, sameItem, givenBy, partyTo, 
 import { MEMOS, MEMO_KEYS, aiAnswers, aiVote, noteDeal, regard, itemText, FRIENDLY, type MemoKey, type Memos } from './diplomacy.ts';
 export { DEAL_TURNS };
 import {
-  USE, FOOD_PER_CITIZEN, ZERO, CITY_REACH, START_REACH, tileCost, GROWTH_TURNS, SPECIALIST_KINDS, AQUEDUCT_KEEP, BUILDINGS as CITY_BUILDINGS,
+  USE, FOOD_PER_CITIZEN, ZERO, CITY_REACH, POP_MAX, boroughsFor, UNEMPLOYED_COHESION, START_REACH, tileCost, GROWTH_TURNS, SPECIALIST_KINDS, AQUEDUCT_KEEP, BUILDINGS as CITY_BUILDINGS,
   addOut, scaleOut, centerYield, ruralYield, improvementFor, governorScore, specialistsWanted, borderRing,
   buildingsYield, withPercents, TEMPLE_KEYS, CATHEDRAL_KEYS, wonderBeside, MAX_CITY_WONDERS, specialistYield, specialistSlots, buildingAllowed, weigh, WONDERS, WONDER_KEYS, ERAS,
   type FocusKey, type GrowthOption, type TileUse, type Output, type SpecialistKind, type WonderKey, type WonderSite, type EraIndex, type ImprovementKey,
@@ -303,7 +303,8 @@ export interface City {
   buildings: Set<BuildingKey>;
   founded: number;
   focus: FocusKey;
-  growth: number; // citizens born but not yet placed (the human places them)
+  spread: number[]; // its boroughs' tiles, in the order it founded them
+  idle: number;   // those of its citizens (pop counts them all) without work: newly grown and not placed yet, or with no work to go to
   specialists: Record<SpecialistKind, number>; // in its buildings' slots, by kind
   wonderTile: number | null;           // where the wonder being built will stand (the center, or a mountain top)
   bought: number;                      // tiles bought (each costs more: cities.ts tileCost)
@@ -1134,7 +1135,7 @@ export class Game {
   canPillage(u: Unit): boolean {
     if (unitDef(u.type).civilian || u.moves <= 0 || domainOf(unitDef(u.type)) !== 'land') return false;
     const t = u.tile, o = this.ownerOf(t);
-    return o >= 0 && o !== u.owner && this.atWar(u.owner, o) && this.builtAt(t) !== null && this.pillaged[t] === 0;
+    return o >= 0 && o !== u.owner && this.atWar(u.owner, o) && (this.builtAt(t) !== null || this.use[t] === USE.urban) && this.pillaged[t] === 0;
   }
 
   // Burns an enemy rural tile: it yields nothing until repaired; the raider takes gold.
@@ -1148,7 +1149,7 @@ export class Game {
     this.useVersion++;
     if (u.owner === HUMAN || victim === HUMAN) {
       const city = this.cityById.get(this.tileCity[t]!);
-      this.log(`${this.players[u.owner].name} pillaged ${city ? `${city.name}'s` : 'a'} ${IMPROVEMENTS[this.builtAt(t)!].name.toLowerCase()}.`);
+      this.log(`${this.players[u.owner].name} pillaged ${city ? `${city.name}'s` : 'a'} ${this.use[t] === USE.urban ? 'borough' : IMPROVEMENTS[this.builtAt(t)!].name.toLowerCase()}.`);
     }
     return true;
   }
@@ -1194,7 +1195,7 @@ export class Game {
     const name = p.cityNames[p.citiesFounded] ?? `${p.name} ${p.citiesFounded + 1}`;
     p.citiesFounded++;
     const city: City = { id: this.nextId++, name, owner: u.owner, tile: u.tile, pop: 1, food: 0, prod: 0,
-      building: null, buildings: new Set(), founded: this.turn, focus: 'balanced', growth: 0, specialists: noSpecialists(), wonderTile: null, bought: 0,
+      building: null, buildings: new Set(), founded: this.turn, focus: 'balanced', spread: [], idle: 0, specialists: noSpecialists(), wonderTile: null, bought: 0,
       hp: CITY_HP, founder: u.owner, razing: false, religions: new Set(), blessed: false, culture: 0, ring: START_REACH };
     this.cities.push(city);
     this.cityById.set(city.id, city);
@@ -1248,8 +1249,7 @@ export class Game {
         this.tileCity[t] = c.id;
         // (Its citizen goes back to its city, to be placed elsewhere.)
         if (worked) {
-          o.pop = Math.max(1, o.pop - 1);
-          o.growth++;
+          o.idle++;
           if (!this.players[o.owner]!.isHuman) this.autoPlace(o);
         }
         this.useVersion++;
@@ -1321,10 +1321,10 @@ export class Game {
     city.owner = newOwner;
     city.razing = false;
     if (city.pop > 1 && !ceded) this.removeCitizen(city);
-    city.growth = 0;
     city.wonderTile = null;
     // Temples and garrisons do not survive a conquest; the rest change hands.
     if (!ceded) for (const b of [...city.buildings]) if (CITY_BUILDINGS[b].lostOnCapture) this.removeBuilding(city, b);
+    if (p && !p.isHuman) this.autoPlace(city);
     this.useVersion++;
     city.food = 0;
     city.prod = 0;
@@ -1377,21 +1377,21 @@ export class Game {
     this.useVersion++;
   }
   // Removes building k (a conquest, the City Lab) and those that need it;
-  // specialists left without a slot leave the city.
+  // specialists left without a slot are out of work.
   removeBuilding(city: City, k: BuildingKey): void {
     if (!city.buildings.delete(k)) return;
     for (const b of [...city.buildings]) if (CITY_BUILDINGS[b].requires === k) this.removeBuilding(city, b);
     for (const s of SPECIALIST_KINDS) {
       const over = -this.specialistRoom(city, s);
-      if (over > 0) { city.specialists[s] -= over; city.pop = Math.max(1, city.pop - over); }
+      if (over > 0) { city.specialists[s] -= over; city.idle += over; }
     }
     this.useVersion++;
   }
 
   // ---------- wonders ----------
 
-  // The wonders standing on tile t (a city's center: any number; a tile
-  // beside it: one).
+  // The wonders standing on tile t (one: on a city's center, a borough, or
+  // a tile beside the city).
   wondersAt(t: number): WonderKey[] {
     const out: WonderKey[] = [];
     for (const [k, at] of this.wondersBuilt) if (at === t) out.push(k);
@@ -1418,17 +1418,17 @@ export class Game {
     }
   }
 
-  // Where wonder k could stand: in the city (its center), if the center
-  // meets its need; beside it, on a tile of the city's next to it with no
+  // Where wonder k could stand: in the city (its center or a borough, one
+  // wonder to each), if the center meets its need; beside it, on a tile of the city's next to it with no
   // wonder yet: a wild mountain, the sea (shallow first; a coastal city),
   // flat land (hills for a wonder that needs them; a hex, wild or worked)
   // meeting its need.
   wonderSpots(city: City, k: WonderKey): number[] {
     const site = WONDERS[k].site, beside = wonderBeside(k);
-    if (!beside) return this.siteOk(city.tile, site) ? [city.tile] : [];
+    if (!beside) return this.siteOk(city.tile, site) ? [city.tile, ...this.boroughs(city)].filter((t) => !this.wondersAt(t).length && !this.pillaged[t]) : [];
     const ok = (t: number) => (beside === 'sea' ? this.isSea(t)
       : beside === 'mountain' ? this.use[t] === USE.wild && this.siteOk(t, 'mountainTop')
-      : !this.isWater(t) && !this.isPentagon(t) && this.relief[t] === (site === 'hills' ? 'hills' : 'flat') && this.use[t] !== USE.center && this.siteOk(t, site));
+      : !this.isWater(t) && !this.isPentagon(t) && this.relief[t] === (site === 'hills' ? 'hills' : 'flat') && this.use[t] !== USE.center && this.use[t] !== USE.urban && this.siteOk(t, site));
     return this.tiles[city.tile].neighbors.filter((t) => this.tileCity[t] === city.id && !this.blockedFor(city, t) && !this.wondersAt(t).length && ok(t))
       .sort((a, b) => Number(this.biome[b] === 'shallowSea') - Number(this.biome[a] === 'shallowSea') || a - b);
   }
@@ -1463,17 +1463,17 @@ export class Game {
     // (Beside its city, it takes the tile: any improvement there gone, a
     // citizen working it back to its city to be placed again, the tile's
     // resource worked by the wonder itself: connected.)
-    if (t !== city.tile) {
+    if (this.use[t] !== USE.center && this.use[t] !== USE.urban) {
       this.improved[t] = this.underway[t] = -1;
       this.buildLeft[t] = 0;
       this.pillaged[t] = 0;
       for (const v of this.units) if (v.work === t) v.work = null;
       if (this.use[t] === USE.rural) {
         this.setUse(t, USE.wild);
-        city.pop = Math.max(1, city.pop - 1);
-        city.growth++;
-        if (!this.players[city.owner]!.isHuman) this.autoPlace(city);
+        city.idle++;
       }
+      // (It opens the land round it to the city's citizens, as a borough does.)
+      if (!this.players[city.owner]!.isHuman) this.autoPlace(city);
     }
     city.building = null;
     city.wonderTile = null;
@@ -1550,7 +1550,7 @@ export class Game {
     if (!this.improveTiles(u).includes(t)) return 'A worker improves the tile it stands on.';
     if (!started && u.moves <= 0) return 'No moves left.';
     if (this.ownerOf(t) !== u.owner) return 'Not your land.';
-    if (this.use[t] === USE.center || this.wondersAt(t).length) return 'Nothing to build here.';
+    if (this.use[t] === USE.center || this.use[t] === USE.urban || this.wondersAt(t).length) return 'Nothing to build here.';
     const k = this.improvementAt(t, u.owner);
     if (!k) return 'Nothing to build here.';
     // (Pillaged: it mends it, as often as it takes.)
@@ -1744,11 +1744,13 @@ export class Game {
     const u = this.use[t], owner = this.ownerOf(t);
     const wonders = this.wondersAt(t).reduce((o, w) => addOut(o, WONDERS[w].yields), ZERO);
     if (u === USE.rural) return addOut(this.workedYield(t, owner), wonders);
-    if (u === USE.wild) return wonders; // a wonder beside the city
+    // (A wonder beside the city, a borough: each works the land under it, unimproved, and its resource.)
+    if (u === USE.wild) return this.wondersAt(t).length ? addOut(wonders, this.yieldWith(t, owner, null)) : ZERO;
+    if (u === USE.urban) return this.pillaged[t] ? wonders : addOut(this.yieldWith(t, owner, null), wonders);
+    const res = this.resourceFor(t, owner), resYield = res ? resourceDef(res).yields : ZERO;
     // The center: the city, its buildings, wonders and specialists.
     const city = this.cityByTile.get(t);
     if (!city) return ZERO;
-    const res = this.resourceFor(t, owner), resYield = res ? resourceDef(res).yields : ZERO;
     const fx = this.effectsOf(this.players[city.owner]!);
     const specialists = SPECIALIST_KINDS.reduce((o, k) => addOut(o, scaleOut(addOut(specialistYield(k), specialistBonus(fx, k)), city.specialists[k])), ZERO);
     return addOut(addOut(addOut(addOut(centerYield(terrain, river), resYield), buildingsYield(city.buildings, city.pop, (k) => this.worked(city, k))), wonders), specialists);
@@ -1766,6 +1768,8 @@ export class Game {
       if (t !== city.tile && this.blockedFor(city, t)) continue;
       sum = addOut(sum, this.tileOutput(t));
     }
+    // (Its citizens without work.)
+    if (city.idle) sum = { ...sum, cohesion: sum.cohesion - UNEMPLOYED_COHESION * city.idle };
     // (Buildings' percentages count everything the city makes.)
     sum = withPercents(sum, city.buildings);
     // Its civ's: the palace and the capital's bonuses, its religion's, and
@@ -1803,8 +1807,11 @@ export class Game {
       if (this.tileCity[t] !== city.id || (this.use[t] === USE.wild && !this.wondersAt(t).length)) continue;
       if (t !== city.tile && this.blockedFor(city, t)) continue;
       wonders = this.wondersAt(t).reduce((o, w) => addOut(o, WONDERS[w].yields), wonders);
+      const under = () => this.yieldWith(t, this.ownerOf(t), null);
       if (this.use[t] === USE.rural) land = addOut(land, this.workedYield(t, this.ownerOf(t)));
-      else if (this.use[t] !== USE.wild && this.cityByTile.get(t)) {
+      else if (this.use[t] === USE.wild) land = addOut(land, under());
+      else if (this.use[t] === USE.urban) { if (!this.pillaged[t]) land = addOut(land, under()); }
+      else if (this.cityByTile.get(t)) {
         const res = this.resourceFor(t, this.ownerOf(t));
         center = addOut(center, addOut(centerYield(this.terrainAt(t), this.map.riverTile[t] === 1), res ? resourceDef(res).yields : ZERO));
         buildings = addOut(buildings, buildingsYield(city.buildings, city.pop, (k) => this.worked(city, k)));
@@ -1818,13 +1825,84 @@ export class Game {
     return { land, center, buildings, wonders, specialists, capital, roads, religion, total };
   }
 
+  // ---------- the town: boroughs and reach ----------
+
+  // The city's boroughs (beside its center).
+  boroughs(city: City): number[] {
+    return city.spread.filter((t) => this.tileCity[t] === city.id && this.use[t] === USE.urban);
+  }
+  // The tiles its citizens' reach comes from: the center, its boroughs, and
+  // the wonders standing beside it.
+  private anchors(city: City, also = -1): number[] {
+    return [city.tile, ...this.tiles[city.tile].neighbors.filter((t) => t === also || (this.tileCity[t] === city.id && (this.use[t] === USE.urban || this.wondersAt(t).length > 0)))];
+  }
+  // The tiles its citizens may work: next to the town (`also`: as if that tile were a borough too).
+  reach(city: City, also = -1): number[] {
+    const anchors = this.anchors(city, also), out = new Set<number>();
+    for (const a of anchors) for (const n of this.tiles[a].neighbors) if (!anchors.includes(n)) out.add(n);
+    return [...out].sort((a, b) => a - b);
+  }
+  // Where it could put a borough: land of its own beside the center, not
+  // a mountain, with no wonder or fort on it, no enemy standing there.
+  boroughSpots(city: City): number[] {
+    return this.tiles[city.tile].neighbors.filter((t) => this.tileCity[t] === city.id && this.use[t] !== USE.urban && !this.isWater(t) && !this.isPentagon(t)
+      && this.relief[t] !== 'mountains' && this.feature[t] !== 'volcano' && this.feature[t] !== 'glacier' && !this.fort[t] && !this.wondersAt(t).length && !this.blockedFor(city, t));
+  }
+  // Whether the city has a borough to found: its size has earned one more
+  // than it has (boroughs are kept when it shrinks), and there is a place.
+  boroughDue(city: City): boolean {
+    return !city.razing && boroughsFor(city.pop) > this.boroughs(city).length && this.boroughSpots(city).length > 0;
+  }
+  // The tiles a borough on t would open to its citizens.
+  boroughOpens(city: City, t: number): number[] {
+    const now = new Set(this.reach(city));
+    return this.reach(city, t).filter((x) => !now.has(x) && this.ownerOf(x) === city.owner && this.use[x] === USE.wild && !!this.improvementAt(x, city.owner));
+  }
+  // The governor's pick: the tile that opens the best land for what it gives up (ties to the lower tile).
+  governorBorough(city: City): number | null {
+    let best: number | null = null, bestS = -Infinity;
+    for (const t of this.boroughSpots(city)) {
+      const gain = this.boroughOpens(city, t).reduce((s, x) => s + weigh(city.focus, this.improvedYield(x, city.owner)), 0);
+      // (What it gives up: its improvement's part of the tile's yield.)
+      const s = gain - (this.improvementAt(t, city.owner) ? weigh(city.focus, this.improvedYield(t, city.owner)) - weigh(city.focus, this.yieldWith(t, city.owner, null)) : 0);
+      if (s > bestS) { best = t; bestS = s; }
+    }
+    return best;
+  }
+  // The town spreads onto tile t: what was built there is built over, a
+  // citizen who worked it is out of work until placed again.
+  foundBorough(city: City, t: number): boolean {
+    if (!this.boroughDue(city) || !this.boroughSpots(city).includes(t)) return false;
+    if (this.use[t] === USE.rural) city.idle++;
+    this.improved[t] = this.underway[t] = -1;
+    this.buildLeft[t] = this.pillaged[t] = 0;
+    for (const w of this.units) if (w.work === t) { w.work = null; w.job = null; }
+    if (city.wonderTile === t) city.wonderTile = null;
+    this.setUse(t, USE.urban);
+    // (Its streets are a road, as the center's are.)
+    if (!this.road[t]) { this.road[t] = 1; this.roadVersion++; }
+    city.spread.push(t);
+    this.record('boroughFounded', city.owner, { city: city.name, tile: t, boroughs: this.boroughs(city).length });
+    if (!this.players[city.owner]!.isHuman) this.autoPlace(city);
+    return true;
+  }
+  // The governor founds every borough the city is due.
+  autoBorough(city: City): void {
+    while (this.boroughDue(city)) {
+      const t = this.governorBorough(city);
+      if (t === null || !this.foundBorough(city, t)) break;
+    }
+  }
+  // Whether a citizen of the city waits for a place there is for it.
+  toPlace(city: City): boolean { return city.idle > 0 && this.growthOptions(city).length > 0; }
+
   // Where the city's next citizen may go: a tile it owns, not worked yet,
   // land that could be improved (not mountains, ice or the deep ocean) and
   // yields something, improved or not; or a specialist in one of its
   // buildings with room.
   growthOptions(city: City): GrowthOption[] {
     const out: GrowthOption[] = [];
-    for (const t of this.tilesWithin(city.tile, CITY_REACH)) {
+    for (const t of this.reach(city)) {
       // (Any tile of its civ within its reach that no citizen works, its own or a sister city's: worked, it becomes this city's.)
       if (this.ownerOf(t) !== city.owner || this.blockedFor(city, t) || this.use[t] !== USE.wild || this.fort[t] || this.wondersAt(t).length || !this.improvementAt(t, city.owner)) continue;
       const y = this.workedYield(t, city.owner);
@@ -1843,9 +1921,10 @@ export class Game {
   // The governor's pick for the city's focus (ties go to the lower tile, so
   // it is deterministic), or null if the city has nowhere to grow.
   governorPick(city: City): GrowthOption | null {
-    const surplus = this.cityYields(city).surplus - FOOD_PER_CITIZEN;
-    const short = this.specialistCount(city) < specialistsWanted(city.pop + 1);
-    const want = this.growthCostOf(city, city.pop + 1) / GROWTH_TURNS;
+    // (The citizen to place is one of its own already: it eats as the others do.)
+    const surplus = this.cityYields(city).surplus;
+    const short = this.specialistCount(city) < specialistsWanted(city.pop);
+    const want = this.growthCostOf(city, city.pop) / GROWTH_TURNS;
     let best: GrowthOption | null = null, bestS = -Infinity;
     for (const o of this.growthOptions(city)) {
       const gain = this.optionYield(o, city.owner);
@@ -1855,15 +1934,14 @@ export class Game {
     return best;
   }
 
-  // Places one pending citizen. Returns false if the option is not legal now.
+  // Places one citizen without work. Returns false if the option is not legal now.
   placeGrowth(city: City, o: GrowthOption): boolean {
-    if (city.growth <= 0) return false;
+    if (city.idle <= 0) return false;
     const legal = this.growthOptions(city).some((x) => sameOption(x, o));
     if (!legal) return false;
     if (o.kind === 'specialist') city.specialists[o.specialist]++;
     else { this.tileCity[o.tile] = city.id; this.setUse(o.tile, USE.rural); }
-    city.growth--;
-    city.pop++;
+    city.idle--;
     return true;
   }
   // A citizen taken off its work (a tile it works, or a specialist's place),
@@ -1877,8 +1955,7 @@ export class Game {
       city.specialists[from.specialist]--;
       this.useVersion++;
     }
-    city.pop--;
-    city.growth++;
+    city.idle++;
     return true;
   }
 
@@ -1898,19 +1975,20 @@ export class Game {
     }
   }
 
-  // Lets the governor place every pending citizen of the city.
+  // Lets the governor place every citizen of the city without work, as far as there is work.
   autoPlace(city: City): void {
-    while (city.growth > 0) {
+    while (city.idle > 0) {
       const o = this.governorPick(city);
-      if (!o || !this.placeGrowth(city, o)) { city.growth = 0; break; }
+      if (!o || !this.placeGrowth(city, o)) break;
     }
   }
 
-  // The city loses a citizen (starvation, a settler, capture): its least
-  // valuable specialist first, then its least valuable rural tile. The
-  // center always stays.
+  // The city loses a citizen (starvation, a settler, capture): one without
+  // work first, then its least valuable specialist, then its least valuable
+  // rural tile. The center always stays.
   removeCitizen(city: City): void {
     if (city.pop <= 1) return;
+    if (city.idle > 0) { city.idle--; city.pop--; this.useVersion++; return; }
     const kinds = SPECIALIST_KINDS.filter((k) => city.specialists[k] > 0);
     const rural = this.cityTiles(city, USE.rural);
     if (kinds.length) {
@@ -1972,19 +2050,24 @@ export class Game {
     }
     // (Walls obsolete: they come down, no more upkeep.)
     if (city.buildings.has('walls') && this.wallsObsolete(city.owner)) { city.buildings.delete('walls'); this.useVersion++; }
+    // (A borough it is due and has not founded: a city taken, a place freed.)
+    if (!p.isHuman) this.autoBorough(city);
     const y = this.cityYields(city);
 
     city.food += y.surplus;
-    const cost = this.growthCostOf(city, city.pop + city.growth);
+    const cost = this.growthCostOf(city, city.pop);
     if (city.food >= cost) {
-      if (!this.growthOptions(city).length) {
-        city.food = cost; // nowhere to put a new citizen: the city stagnates
+      if (city.pop >= POP_MAX) {
+        city.food = cost; // as large as a city grows
       } else {
-        city.growth++;
+        city.pop++;
+        city.idle++;
         city.food = city.buildings.has('aqueduct') ? Math.floor(cost * AQUEDUCT_KEEP) : 0;
-        this.record('cityGrew', city.owner, { city: city.name, pop: city.pop + city.growth });
-        if (p.isHuman) this.log(`${city.name} grew: place a citizen.`);
-        else this.autoPlace(city);
+        this.record('cityGrew', city.owner, { city: city.name, pop: city.pop });
+        if (p.isHuman) {
+          const spreads = this.boroughDue(city);
+          this.log(spreads ? `${city.name} grew, and is ready to spread: choose where its borough goes.` : this.growthOptions(city).length ? `${city.name} grew: place a citizen.` : `${city.name} grew, but has no work for its new citizen.`);
+        } else { this.autoBorough(city); this.autoPlace(city); }
       }
     } else if (city.food < 0) {
       city.food = 0;
@@ -2124,11 +2207,11 @@ export class Game {
 
   // The resource on tile t civ `owner` has the use of: on its land, its
   // improvement built there (Civ V's: a mine on the iron), not pillaged; or
-  // a wonder standing there, which works it as a city would.
+  // the town standing on it (its center, a borough not burnt), or a wonder.
   private connected(t: number, owner: number): ResourceKey | null {
     if (!this.resources[t] || this.ownerOf(t) !== owner || this.pillaged[t]) return null;
     const r = this.resourceFor(t, owner);
-    return r && (this.builtAt(t) === RESOURCE_IMPROVEMENT[r] || this.wondersAt(t).length > 0) ? r : null;
+    return r && (this.builtAt(t) === RESOURCE_IMPROVEMENT[r] || this.wondersAt(t).length > 0 || this.use[t] === USE.center || this.use[t] === USE.urban) ? r : null;
   }
   // The resources on tiles a civ owns, by kind (each counted once; a
   // strategic one once the civ has revealed it).
@@ -2961,7 +3044,7 @@ export class Game {
   endTurn(): void {
     if (this.over) return;
     // Citizens the human left unplaced: the governor places them.
-    for (const c of this.cities) if (c.growth > 0) this.autoPlace(c);
+    for (const c of this.cities) if (c.idle > 0) this.autoPlace(c);
     // (Unanswered offers lapse, a demand ignored as one refused; the computer may make new ones.)
     for (const o of this.dealOffers) if (o.demand) this.remember(o.from, o.to, 'demandRefused');
     this.dealOffers.length = 0;
@@ -2983,6 +3066,8 @@ export class Game {
     for (let t = 0; t < this.N; t++) {
       if (!this.pillaged[t]) continue;
       const o = this.ownerOf(t);
+      // (A burnt borough is rebuilt by its own people, once no enemy stands on it.)
+      if (o >= 0 && this.use[t] === USE.urban) { if (!this.units.some((u) => u.tile === t && this.atWar(u.owner, o))) { this.pillaged[t]!--; this.useVersion++; } continue; }
       if (o < 0 || !this.builtAt(t)) { this.pillaged[t] = 0; this.useVersion++; continue; }
       // (Fallout clears by itself, down to what a worker can mend: the rest is the workers'.)
       if (this.pillaged[t]! > PILLAGE_REPAIR) this.pillaged[t]!--;

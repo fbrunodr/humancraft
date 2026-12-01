@@ -10,7 +10,7 @@
 // In the tile's canonical hex (tile steps); models in their own units with
 // the scale that stands them in tile steps.
 
-import { paintCity, CITY_CELL, MAX_WONDERS, UNIT, UNITS_PER_CELL, type Height, type Painted, type Painting } from './cityPainter.ts';
+import { paintCity, hullRound, CITY_CELL, SIZES, UNITS_PER_CELL, WALL_ROOM, type Height, type Painted, type Painting } from './cityPainter.ts';
 import { CELL, LOT_SIZE, type Floors, type Footprint, type Pt } from './town/geometry.ts';
 import { HOUSE_VARIANTS, houseKind } from './houses.ts';
 import { styleOf, type ArchCiv } from './architecture.ts';
@@ -23,12 +23,18 @@ export interface CityLook {
   readonly civ: ArchCiv;
   readonly era: DressEra;
   readonly pop: number;
-  readonly wonders: readonly SiteModel[];  // built, and 'scaffold' for one going up
+  // The town's tiles' middles (the center's first, at 0 0; its boroughs in
+  // the order founded), and how much of each is built (cityPainter.ts `fill`).
+  readonly tiles: readonly Pt[];
+  readonly fill: readonly number[];
+  // Each tile's wonder (built, or 'scaffold' for one going up), or none.
+  readonly wonders: readonly (SiteModel | null)[];
   readonly walled: boolean;
   readonly seed: number;
-  readonly free: (p: Pt) => boolean;      // dry land in the tile
-  // More land, taken only if the town does not fit on `free` (cityProps.ts: its beach).
-  readonly spare?: (p: Pt) => boolean;
+  // The town's tile whose dry land a point is (its place in `tiles`), or -1.
+  readonly land: (p: Pt) => number;
+  // More land, taken only if the center holds too little on `land` (cityProps.ts: its beach).
+  readonly spare?: (p: Pt) => number;
 }
 export interface DressedBuilding {
   readonly model: LotModelKind;
@@ -38,6 +44,7 @@ export interface DressedBuilding {
   readonly scale: number;                 // model units → tile steps
   readonly sx: number; readonly sz: number; // stretched across its front, and deep (1: as built)
   readonly variant: number;               // a random draw of its own (shade)
+  readonly stage: number;                 // the town's tile it was built with (0: the center)
 }
 export interface DressedCity {
   readonly painting: Painting;
@@ -46,27 +53,15 @@ export interface DressedCity {
   readonly wall: readonly Pt[] | null;    // a closed ring (first point repeated)
 }
 
-// A city's walls: round its buildings (the outline of all their corners,
+// A city's walls: round the buildings of its center (the outline of all their corners,
 // WALL_ROOM out from it), in pieces no longer than WALL_PIECE (a tower at
 // every other joint: cityProps.ts). Closed: the first point repeated.
-const WALL_ROOM = 0.035, WALL_PIECE = 0.13;
+const WALL_PIECE = 0.13;
 function wallRound(p: Painting): Pt[] | null {
   const at = (x: number, y: number): Pt => ({ x: p.origin.x + (x * p.u.x + y * p.v.x) * p.unit, y: p.origin.y + (x * p.u.y + y * p.v.y) * p.unit });
-  const pts = p.buildings.flatMap((b) => [at(b.x0, b.y0), at(b.x1, b.y0), at(b.x1, b.y1), at(b.x0, b.y1)]);
-  if (pts.length < 3) return null;
-  // (The outline: the convex hull, by Andrew's monotone chain.)
-  pts.sort((a, b) => a.x - b.x || a.y - b.y);
-  const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const half = (list: Pt[]) => { const h: Pt[] = []; for (const q of list) { while (h.length >= 2 && cross(h[h.length - 2]!, h[h.length - 1]!, q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
-  const hull = [...half(pts), ...half([...pts].reverse())];
-  // (Each corner out along its corners' bisector, WALL_ROOM from both sides.)
-  const n = hull.length, out = hull.map((q, i) => {
-    const a = hull[(i + n - 1) % n]!, b = hull[(i + 1) % n]!;
-    const na = { x: q.y - a.y, y: a.x - q.x }, nb = { x: b.y - q.y, y: q.x - b.x }, la = Math.hypot(na.x, na.y) || 1, lb = Math.hypot(nb.x, nb.y) || 1;
-    const m = { x: na.x / la + nb.x / lb, y: na.y / la + nb.y / lb }, lm = Math.hypot(m.x, m.y) || 1, cos = Math.max(0.3, (m.x / lm) * (na.x / la) + (m.y / lm) * (na.y / la));
-    // (The hull runs counter-clockwise: its sides' outward normals point right of them.)
-    return { x: q.x + (m.x / lm) * WALL_ROOM / cos, y: q.y + (m.y / lm) * WALL_ROOM / cos };
-  });
+  const out = hullRound(p.buildings.filter((b) => b.stage === 0).flatMap((b) => [at(b.x0, b.y0), at(b.x1, b.y0), at(b.x1, b.y1), at(b.x0, b.y1)]), WALL_ROOM);
+  if (!out) return null;
+  const n = out.length;
   const ring: Pt[] = [];
   out.forEach((a, i) => {
     const b = out[(i + 1) % n]!, k = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / WALL_PIECE));
@@ -127,46 +122,42 @@ export function heightsOf(era: DressEra, pop: number, n: number): Record<Height,
   return out;
 }
 
-// How much smaller a town short of land may be drawn, tried in turn: never
-// under four fifths (smaller, its houses stop reading beside the units).
-const TOWN_SCALES = [1, 0.95, 0.9, 0.85, 0.8] as const;
-// The most buildings and skyscrapers a city shows (its wonders besides).
-const MAX_BUILDINGS = 50;
+// A center with room for fewer buildings than this builds on its spare land too (its beach).
+const CRAMPED = 8;
 
 export function dressCity(c: CityLook): DressedCity {
-  const wonders = c.wonders.slice(0, MAX_WONDERS);
-  const total = Math.min(MAX_BUILDINGS, Math.round(4 + 3 * c.pop));
-  const skyscrapers = c.era >= 4 && c.pop >= SKYSCRAPER_FROM ? Math.min(total, Math.floor(c.pop / SKYSCRAPER_PER)) : 0;
-  // The town on its land (`free`: its tile's painted land, padded), its
-  // buildings' heights decided up front (heightsOf), then its walls round it.
-  // Where the land is too small for all of it (a spit, a strip between
-  // sea and mountain), the town first takes its spare land, then is drawn
-  // smaller, step by step, as far as TOWN_SCALES goes: the first way that
-  // holds everything, or else the one that holds the most.
-  const asked = wonders.length + total;
-  let painting: Painting | null = null;
-  for (const free of c.spare ? [c.free, c.spare] : [c.free]) for (const scale of free === c.free && c.spare ? [1] : TOWN_SCALES) {
-    if (painting && painting.buildings.length >= asked) break;
-    const p = paintCity({ wonders: wonders.length, skyscrapers, buildings: heightsOf(c.era, c.pop, total - skyscrapers), seed: c.seed, free, scale });
-    if (!painting || p.buildings.length > painting.buildings.length) painting = p;
-  }
-  if (!painting) throw new Error('no painting');
-  const shrink = painting.unit / UNIT;
-  const floorsOf = (b: Painted): Floors => (b.kind === 'building' ? b.height : 12);
-  let w = 0;
-  const buildings = painting.buildings.map((b, n): DressedBuilding => {
+  // The town on its land, stage by stage (cityPainter.ts), as much of each
+  // as asked; then its buildings' heights by its era and size, the tallest
+  // nearest the middle; then its walls round its center.
+  const ask = (land: (p: Pt) => number) => paintCity({ seed: c.seed, tiles: c.tiles, land, fill: c.fill, walled: c.walled, wonders: c.wonders.flatMap((w, i) => (w ? [i] : [])) });
+  let painting = ask(c.land);
+  if (c.spare && (painting.room[0] ?? 0) < CRAMPED) { const p = ask(c.spare); if ((p.room[0] ?? 0) > (painting.room[0] ?? 0)) painting = p; }
+  // Heights: each building's rank from the middle (with a draw of its own,
+  // so lower ones mix in among the tall), the tallest shares first.
+  const houses = painting.buildings.map((b, n) => ({ b, n })).filter((x) => x.b.kind === 'building');
+  const rank = houses.map(({ b, n }) => ({ n, b, d: Math.hypot(b.at.x, b.at.y) * (0.75 + 0.5 * mulberry32(c.seed * 131 + n * 7 + 3)()) })).sort((a, b) => a.d - b.d);
+  const want = c.era >= 4 && c.pop >= SKYSCRAPER_FROM ? Math.floor(c.pop / SKYSCRAPER_PER) : 0;
+  const floors = new Map<number, Floors>();
+  // (Skyscrapers: the nearest the middle of those on the largest lots.)
+  let towers = 0;
+  for (const x of rank) if (towers < want && x.b.front >= SIZES.skyscraper[0]![0] && x.b.depth >= SIZES.skyscraper[0]![1]) { floors.set(x.n, 12); towers++; }
+  const rest = rank.filter((x) => !floors.has(x.n)), heights = heightsOf(c.era, c.pop, rest.length);
+  let k = 0;
+  for (const h of [4, 3, 2, 1] as const) for (let i = 0; i < heights[h]; i++) { const x = rest[k++]; if (x) floors.set(x.n, h); }
+  for (; k < rest.length; k++) floors.set(rest[k]!.n, 1);
+  const buildings = painting.buildings.map((b: Painted, n): DressedBuilding => {
     const rand = mulberry32(c.seed * 31 + n + 1);
     if (b.kind === 'wonder') {
-      const model = wonderModelKind(wonders[w++]!);
+      const model = wonderModelKind(c.wonders[b.stage]!);
       const [hw, hd] = halfExtents(model);
       // (Fitted to its rectangle, a hair inside, never stretched.)
       const scale = 0.95 * Math.min((b.front * painting.unit) / (2 * hw), (b.depth * painting.unit) / (2 * hd));
-      return { model, at: b.at, yaw: b.yaw, hw, hd, scale, sx: 1, sz: 1, variant: rand() };
+      return { model, at: b.at, yaw: b.yaw, hw, hd, scale, sx: 1, sz: 1, variant: rand(), stage: b.stage };
     }
-    const { fp, sx, sz } = fitHouse(b.front, b.depth), floors = floorsOf(b);
-    const model = houseKind(styleOf(c.civ, floors), fp, floors, Math.floor(rand() * HOUSE_VARIANTS));
+    const { fp, sx, sz } = fitHouse(b.front, b.depth), fl = floors.get(n) ?? 1;
+    const model = houseKind(styleOf(c.civ, fl), fp, fl, Math.floor(rand() * HOUSE_VARIANTS));
     const [hw, hd] = LOT_SIZE[fp];
-    return { model, at: b.at, yaw: b.yaw, hw: hw * sx, hd: hd * sz, scale: (CITY_CELL / CELL) * shrink, sx, sz, variant: rand() };
+    return { model, at: b.at, yaw: b.yaw, hw: hw * sx, hd: hd * sz, scale: CITY_CELL / CELL, sx, sz, variant: rand(), stage: b.stage };
   });
   return { painting, buildings, roadRgb: ROAD_RGB[c.era], wall: c.walled ? wallRound(painting) : null };
 }

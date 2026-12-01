@@ -33,7 +33,7 @@ describe('K1: workers improve the land', () => {
   it('a worked tile yields its terrain; improved, its improvement\'s yield on top', () => {
     const { g, c, farm } = fresh();
     if (farm === undefined) return;
-    c.growth = 1;
+    c.pop++; c.idle++;
     expect(g.placeGrowth(c, { kind: 'rural', tile: farm, improvement: null })).toBe(true);
     const bare = g.tileOutput(farm);
     expect(bare.food + bare.prod + bare.gold).toBeGreaterThan(0);

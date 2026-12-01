@@ -1,15 +1,27 @@
 // City rules (design doc "Cities: Feel & Play"), Civ V style: a city is
 // its center tile, which holds all of its buildings and wonders (painted
 // there: cityPainter.ts), and the land around it. Every tile it owns is in
-// one of three uses:
+// one of four uses:
 //   center  the city
+//   urban   a borough: the town spread onto a tile beside its center
 //   rural   worked by one of its citizens: its terrain's yields
 //   wild    owned but not worked; yields nothing
-// One citizen, one tile: a city's population is its center plus its rural
-// tiles plus its specialists. Each new citizen is a growth placement the
-// player (or the city's governor) makes: a tile, or a specialist in a slot
-// one of the city's buildings has (a Library's scientist, a Market's
-// merchant, ...). Workers (Civ V's) improve the land, worked or not: the
+// A citizen has work (a rural tile, or a specialist's place in a slot one
+// of the city's buildings has: a Library's scientist, a Market's merchant,
+// ...) or has none: the unemployed eat as the others do, make nothing, and
+// each costs the city cohesion (UNEMPLOYED_COHESION). The player (or the
+// city's governor) places each citizen.
+//
+// The town spreads as it grows: at each size of BOROUGH_AT it takes a tile
+// beside its center, of the player's choosing, as a borough (never farther
+// out: the center and its six neighbours at most). Citizens work the land
+// next to the town: next to the center, a borough, or a wonder standing
+// beside the city (a borough of its own kind). A borough, and a wonder
+// beside the city, work the land under them with no citizen: its terrain's
+// yields and its resource's, but no improvement's (no farm, mine or camp
+// there, nor what techs add to one). A resource under the town (center,
+// borough, wonder) counts as improved: its yield, and the civ has it.
+// One wonder to a tile, the center and its boroughs each holding one. Workers (Civ V's) improve the land, worked or not: the
 // improvement the terrain decides (farm, mine, camp, ...), once their civ
 // knows its first tech (techs.ts STAGE_TECHS), a few turns on the tile
 // (IMPROVE_TURNS); a worked tile adds its improvement's yield to its
@@ -35,6 +47,15 @@
 import { RELIGION_KEYS, RELIGIONS, type ReligionKey } from './religion.ts';
 import { BIOMES, FEATURES, RIVER_GOLD, terrainYield, type TileTerrain, type Yields } from './terrain.ts';
 
+// ---------- boroughs ----------
+
+// The sizes at which a city takes a borough, and the largest it grows.
+export const BOROUGH_AT = [7, 13, 19, 25, 31, 37] as const;
+export const POP_MAX = 42;
+export const boroughsFor = (pop: number): number => BOROUGH_AT.filter((n) => pop >= n).length;
+// What each citizen without work takes from its city's cohesion.
+export const UNEMPLOYED_COHESION = 1;
+
 // ---------- city output: the terrain's yields plus science, culture, faith ----------
 
 // Cohesion: a society holding together (its institutions, its shared
@@ -54,8 +75,10 @@ export const fromYields = (y: Yields): Output => out({ food: y.food, prod: y.pro
 
 // ---------- tile uses ----------
 
-export const USE = { wild: 0, rural: 1, center: 2 } as const;
+export const USE = { wild: 0, rural: 1, center: 2, urban: 3 } as const;
 export type TileUse = (typeof USE)[keyof typeof USE];
+// The town's own tiles: its center and its boroughs.
+export const isTown = (u: number | undefined): boolean => u === USE.center || u === USE.urban;
 
 // ---------- rural improvements ----------
 
@@ -211,11 +234,11 @@ const CIVIC: Record<CivicKey, BuildingDef> = {
   granary:       { name: 'Granary',        cost: 40, yields: out({ food: 1 }), desc: '+1 food.' },
   shrine:        { name: 'Shrine',         cost: 35, yields: out({ faith: 1 }), lostOnCapture: true, desc: '+1 faith.' },
   library:       { name: 'Library',        cost: 45, yields: ZERO, perCitizens: { per: 2, yields: out({ science: 1 }) }, specialists: { kind: 'scientist', slots: 1 }, desc: '+1 science per 2 citizens. 1 scientist slot.' },
-  academy:       { name: 'Academy',        cost: 80, yields: out({ science: 1 }), percent: { science: 25 }, specialists: { kind: 'scientist', slots: 2 }, requires: 'library', desc: '+1 science, +25% science. 2 scientist slots. Needs a Library.' },
+  academy:       { name: 'Academy',        cost: 80, yields: out({ science: 1 }), percent: { science: 25 }, specialists: { kind: 'scientist', slots: 3 }, requires: 'library', desc: '+1 science, +25% science. 3 scientist slots. Needs a Library.' },
   market:        { name: 'Market',         cost: 45, yields: out({ gold: 1 }), percent: { gold: 20 }, specialists: { kind: 'merchant', slots: 1 }, desc: '+1 gold, +20% gold. 1 merchant slot.' },
   countingHouse: { name: 'Counting house', cost: 80, yields: out({ gold: 1 }), percent: { gold: 15 }, specialists: { kind: 'merchant', slots: 1 }, requires: 'market', desc: '+1 gold, +15% gold. 1 merchant slot. Needs a Market.' },
   workshop:      { name: 'Workshop',       cost: 50, yields: out({ prod: 1 }), percent: { prod: 10 }, specialists: { kind: 'engineer', slots: 1 }, desc: '+1 production, +10% production. 1 engineer slot.' },
-  smithy:        { name: 'Smithy',         cost: 80, yields: out({ prod: 1 }), percent: { prod: 15 }, specialists: { kind: 'engineer', slots: 1 }, requires: 'workshop', desc: '+1 production, +15% production. 1 engineer slot. Needs a Workshop.' },
+  smithy:        { name: 'Smithy',         cost: 80, yields: out({ prod: 1 }), percent: { prod: 15 }, specialists: { kind: 'engineer', slots: 2 }, requires: 'workshop', desc: '+1 production, +15% production. 2 engineer slots. Needs a Workshop.' },
   lighthouse:    { name: 'Lighthouse',     cost: 45, yields: ZERO, perImprovement: { improvement: 'boats', yields: out({ food: 1 }) }, needs: 'coast', desc: '+1 food on each fishing ground worked. A coastal city.' },
   shipyard:      { name: 'Shipyard',       cost: 70, yields: ZERO, perImprovement: { improvement: 'boats', yields: out({ prod: 1 }) }, needs: 'coast', requires: 'lighthouse', desc: '+1 production on each fishing ground worked. Needs a Lighthouse.' },
   amphitheater:  { name: 'Amphitheater',   cost: 50, yields: out({ culture: 1 }), percent: { culture: 15 }, specialists: { kind: 'artist', slots: 1 }, desc: '+1 culture, +15% culture. 1 artist slot.' },
@@ -227,12 +250,12 @@ const CIVIC: Record<CivicKey, BuildingDef> = {
   walls:         { name: 'Walls',          cost: 30, yields: ZERO, desc: 'A unit in the city defends 50% stronger (in place of the 20% its streets give).' },
   courthouse:    { name: 'Courthouse',     cost: 60, yields: out({ cohesion: 1 }), desc: '+1 cohesion. Halves the city\'s upkeep.' },
   university:    { name: 'University',     cost: 140, yields: out({ science: 2 }), percent: { science: 25 }, specialists: { kind: 'scientist', slots: 1 }, requires: 'academy', desc: '+2 science, +25% science. 1 scientist slot. Needs an Academy.' },
-  bank:          { name: 'Bank',           cost: 140, yields: out({ gold: 2 }), percent: { gold: 15 }, specialists: { kind: 'merchant', slots: 1 }, requires: 'countingHouse', desc: '+2 gold, +15% gold. 1 merchant slot. Needs a Counting house.' },
-  factory:       { name: 'Factory',        cost: 200, yields: out({ prod: 2 }), percent: { prod: 25 }, specialists: { kind: 'engineer', slots: 1 }, requires: 'smithy', resource: 'coal', desc: '+2 production, +25% production. 1 engineer slot. Needs a Smithy, and Coal.' },
+  bank:          { name: 'Bank',           cost: 140, yields: out({ gold: 2 }), percent: { gold: 15 }, specialists: { kind: 'merchant', slots: 2 }, requires: 'countingHouse', desc: '+2 gold, +15% gold. 2 merchant slots. Needs a Counting house.' },
+  factory:       { name: 'Factory',        cost: 200, yields: out({ prod: 2 }), percent: { prod: 25 }, specialists: { kind: 'engineer', slots: 2 }, requires: 'smithy', resource: 'coal', desc: '+2 production, +25% production. 2 engineer slots. Needs a Smithy, and Coal.' },
   hospital:      { name: 'Hospital',       cost: 180, yields: out({ food: 3 }), requires: 'aqueduct', desc: '+3 food. Needs an Aqueduct.' },
-  stockExchange: { name: 'Stock exchange', cost: 260, yields: out({ gold: 3 }), percent: { gold: 15 }, specialists: { kind: 'merchant', slots: 1 }, requires: 'bank', desc: '+3 gold, +15% gold. 1 merchant slot. Needs a Bank.' },
-  researchLab:   { name: 'Research lab',   cost: 280, yields: out({ science: 3 }), percent: { science: 30 }, specialists: { kind: 'scientist', slots: 1 }, requires: 'university', desc: '+3 science, +30% science. 1 scientist slot. Needs a University.' },
-  broadcastTower: { name: 'Broadcast tower', cost: 260, yields: out({ culture: 3, cohesion: 2 }), percent: { culture: 20 }, specialists: { kind: 'artist', slots: 1 }, requires: 'museum', desc: '+3 culture, +2 cohesion, +20% culture. 1 artist slot. Needs a Museum.' },
+  stockExchange: { name: 'Stock exchange', cost: 260, yields: out({ gold: 3 }), percent: { gold: 15 }, specialists: { kind: 'merchant', slots: 2 }, requires: 'bank', desc: '+3 gold, +15% gold. 2 merchant slots. Needs a Bank.' },
+  researchLab:   { name: 'Research lab',   cost: 280, yields: out({ science: 3 }), percent: { science: 30 }, specialists: { kind: 'scientist', slots: 2 }, requires: 'university', desc: '+3 science, +30% science. 2 scientist slots. Needs a University.' },
+  broadcastTower: { name: 'Broadcast tower', cost: 260, yields: out({ culture: 3, cohesion: 2 }), percent: { culture: 20 }, specialists: { kind: 'artist', slots: 2 }, requires: 'museum', desc: '+3 culture, +2 cohesion, +20% culture. 2 artist slots. Needs a Museum.' },
   forum:         { name: 'Forum',          cost: 55, yields: out({ cohesion: 2 }), percent: { cohesion: 15 }, desc: '+2 cohesion, +15% cohesion.' },
   caravanserai:  { name: 'Caravanserai',   cost: 55, yields: out({ gold: 2 }), desc: '+2 gold.' },
   harbor:        { name: 'Harbor',         cost: 80, yields: ZERO, perImprovement: { improvement: 'boats', yields: out({ gold: 1 }) }, needs: 'coast', requires: 'lighthouse', desc: '+1 gold on each fishing ground worked. Needs a Lighthouse.' },
@@ -240,7 +263,7 @@ const CIVIC: Record<CivicKey, BuildingDef> = {
   observatory:   { name: 'Observatory',    cost: 110, yields: out({ science: 2 }), percent: { science: 10 }, desc: '+2 science, +10% science.' },
   chancery:      { name: 'Chancery',       cost: 120, yields: out({ cohesion: 3 }), percent: { cohesion: 20 }, requires: 'forum', desc: '+3 cohesion, +20% cohesion. Needs a Forum.' },
   railwayStation: { name: 'Railway station', cost: 180, yields: out({ prod: 2, gold: 2 }), resource: 'coal', desc: '+2 production, +2 gold. Needs Coal.' },
-  museum:        { name: 'Museum',         cost: 180, yields: out({ culture: 3 }), percent: { culture: 20 }, specialists: { kind: 'artist', slots: 1 }, requires: 'odeon', desc: '+3 culture, +20% culture. 1 artist slot. Needs an Odeon.' },
+  museum:        { name: 'Museum',         cost: 180, yields: out({ culture: 3 }), percent: { culture: 20 }, specialists: { kind: 'artist', slots: 2 }, requires: 'odeon', desc: '+3 culture, +20% culture. 2 artist slots. Needs an Odeon.' },
   publicSchool:  { name: 'Public school',  cost: 170, yields: out({ cohesion: 1 }), perCitizens: { per: 3, yields: out({ science: 1 }) }, requires: 'library', desc: '+1 cohesion, +1 science per 3 citizens. Needs a Library.' },
   powerPlant:    { name: 'Power plant',    cost: 260, yields: out({ prod: 3 }), percent: { prod: 20 }, requires: 'factory', resource: 'oil', desc: '+3 production, +20% production. Needs a Factory, and Oil.' },
   ministry:      { name: 'Ministry',       cost: 240, yields: out({ cohesion: 4 }), percent: { cohesion: 25 }, requires: 'chancery', desc: '+4 cohesion, +25% cohesion. Needs a Chancery.' },
@@ -385,7 +408,7 @@ export const WONDERS = {
 export type WonderKey = keyof typeof WONDERS;
 export const WONDER_KEYS = Object.keys(WONDERS) as WonderKey[];
 export const isWonderKey = (s: string): s is WonderKey => s in WONDERS;
-// The most wonders a city may have, in it and beside it alike.
+// The most wonders a city may have: one on its center and one on each tile beside it.
 export const MAX_CITY_WONDERS = 7;
 export const wonderBeside = (k: WonderKey): WonderDef['beside'] => (WONDERS[k] as WonderDef).beside;
 

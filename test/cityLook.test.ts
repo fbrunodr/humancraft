@@ -34,11 +34,13 @@ describe('L2: houses grow with the city', () => {
   // (Flat dry ground everywhere.)
   const cp = new CityProps(g, () => ({ dir: new THREE.Vector3(0, 1, 0), ground: 0.01, water: 0, slope: 0, urban: 1 }), (d) => ({ dir: d, ground: 0.01, water: 0, slope: 0, urban: 1, t: 0 }), 1);
   const houses = () => cp.place(city.tile).filter((b) => isHouseKind(b.kind)).length;
-  it('on open land, a city of size n shows 4 + 3n houses on its center', () => {
-    for (const pop of [1, 4, 10]) {
-      city.pop = pop;
-      expect(houses(), `size ${pop}`).toBe(4 + 3 * pop);
-    }
+  it('on open land, a city shows more houses on its center as it grows to its first borough, and no more after', () => {
+    const seen = [1, 3, 6, 7, 10].map((pop) => { city.pop = pop; return houses(); });
+    expect(seen[0]).toBeGreaterThanOrEqual(3);
+    expect(seen[1]).toBeGreaterThan(seen[0]!);
+    expect(seen[2]).toBeGreaterThan(seen[1]!);
+    expect(seen[3]).toBe(seen[2]);
+    expect(seen[4]).toBe(seen[2]);
   });
 });
 

@@ -35,7 +35,7 @@ import { cropRegion } from './rural/look.ts';
 import { roadLines, ROAD_HALF_WIDTH } from './roads.ts';
 import { Vegetation, type SpotEnv } from './vegetation.ts';
 import { mulberry32, makePerlin } from './rng.ts';
-import { USE, WONDERS, type EraIndex } from './cities.ts';
+import { USE, isTown, WONDERS, type EraIndex } from './cities.ts';
 import { CROWN_TUNE, farGeometry, makeFloraDepthMaterial, makePropMaterial, makeRoamDepthMaterial, instanceGeometry } from './propMaterial.ts';
 import { GpuTimer } from './gpuTimer.ts';
 import { SPECIES_OF, type KitModel } from './rural/kit.ts';
@@ -1391,7 +1391,7 @@ export class GlobeRenderer {
             if (u !== t && !inWater && CULTIVATED.has(g.builtAt(t) ?? 'well') && g.ownerOf(t) >= 0 && g.use[t] !== USE.center && (CATALOG[prop.kind].layer === 'Canopy' || CATALOG[prop.kind].layer === 'Understory')) continue;
             // (A neighbor's flora feathering in never stands among the
             // buildings of the tile it is on: a city's center keeps clear.)
-            if (u !== t && !inWater && g.use[t] === USE.center && (!this.cityProps.keepsFloraClear(t) || !this.cityProps.floraClear(t, d))) continue;
+            if (u !== t && !inWater && isTown(g.use[t]) && (!this.cityProps.keepsFloraClear(t) || !this.cityProps.floraClear(t, d))) continue;
             // (Nor on a road between cities, but what grows in the water under a bridge.)
             if (!inWater && !this.cityProps.offRoads(d)) continue;
             if (prop.ancient) ancient = false;
@@ -1883,7 +1883,7 @@ export class GlobeRenderer {
   // whole) when what is built up changed. Returns the tiles whose ground moved.
   private terraform(): number[] {
     const g = this.game;
-    const built = (t: number) => g.use[t] === USE.center || g.ruins[t] === 1 || g.drained[t] === 1;
+    const built = (t: number) => isTown(g.use[t]) || g.ruins[t] === 1 || g.drained[t] === 1;
     let key = '';
     for (let t = 0; t < g.N; t++) if (built(t)) key += `${t},`;
     if (key === this.groundKey) return [];
@@ -1983,9 +1983,9 @@ export class GlobeRenderer {
       const o = t * TILE_ROWS * 4 + 20;
       const u = g.use[t];
       const imp = u !== USE.center && g.ownerOf(t) >= 0 ? g.builtAt(t) : null;
-      td[o] = u === USE.center ? 1 : 0;
+      td[o] = isTown(u) ? 1 : 0;
       td[o + 2] = g.pillaged[t] ? BURNT_CODE : imp ? IMPROVEMENT_CODE[imp] : IMPROVEMENT_CODE.none;
-      td[o + 3] = u === USE.center ? 1 : 0;
+      td[o + 3] = isTown(u) ? 1 : 0;
       // Its crops (the resource's own, if a farm of it) and its farm's stage (its owner's techs).
       // Its fields' straight sides (none for a pasture, or along water).
       const sides = imp === 'farm' || imp === 'plantation' || imp === 'wetland' ? this.cityProps.farmShape(t) : [];
@@ -2596,7 +2596,7 @@ export class GlobeRenderer {
     let urban = 0;
     for (let c = 0; c < 4; c++) {
       const u = g.use[fan.ids[c]];
-      if (u === USE.center) urban += w[c];
+      if (isTown(u)) urban += w[c];
     }
     const lv = this.terrain.at(t, i, wa, wb);
     let slope = 0, bank = 0, coast = 0;
@@ -2731,7 +2731,7 @@ export class GlobeRenderer {
       const hp = Math.round((10 * city.hp) / g.cityMaxHp(city)) / 10;
       // (Its growth and what it builds: its owner's to see.)
       const mine = city.owner === HUMAN, item = city.building;
-      const growth = mine ? Math.round(12 * Math.min(1, city.food / Math.max(1, g.growthCostOf(city, city.pop + city.growth)))) / 12 : null;
+      const growth = mine ? Math.round(12 * Math.min(1, city.food / Math.max(1, g.growthCostOf(city, city.pop)))) / 12 : null;
       const production = mine && item ? Math.round(12 * Math.min(1, city.prod / buildCost(item))) / 12 : null;
       const glyph = !mine || !item ? null : isUnitKey(item) ? unitIcon(item) : isWonder(item) ? 'star' as const : 'building' as const;
       const capital = g.players[city.owner]!.capital === city.id;

@@ -922,9 +922,9 @@ export class Sheets {
     const fig = (v: number): Cell => num(v, v ? String(v) : '—');
     const rows = cities.map((c): Cell[] => {
       const y = g.cityYields(c);
-      const need = g.growthCostOf(c, c.pop + c.growth);
+      const need = g.growthCostOf(c, c.pop);
       // (To sort by: the turns; a city not growing after all that grow, a starving one first of all.)
-      const grow: Cell = c.growth > 0 ? num(0, '<span class="warn">a citizen to place</span>')
+      const grow: Cell = g.boroughDue(c) ? num(0, '<span class="warn">a borough to found</span>') : g.toPlace(c) ? num(0, '<span class="warn">a citizen to place</span>')
         : y.surplus > 0 ? (() => { const t = Math.ceil((need - c.food) / y.surplus); return num(t, `${t} ${t === 1 ? 'turn' : 'turns'}`); })()
         : y.surplus < 0 ? num(-1, '<span class="bad">starving</span>') : num(1e9, '<small>not growing</small>');
       const build: Cell = c.building ? (() => {

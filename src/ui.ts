@@ -7,7 +7,7 @@ import { techDef } from './techs.ts';
 import { politicsDef } from './politics.ts';
 import { RELIGIONS, RELIGION_KEYS, type ReligionKey } from './religion.ts';
 import { resourceDef, empireBonus } from './resources.ts';
-import { BORDER_AT, BORDER_MAX, OUTPUT_KEYS } from './cities.ts';
+import { BORDER_AT, BORDER_MAX, OUTPUT_KEYS, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION } from './cities.ts';
 import { icon, unitIcon, resourceIcon, YIELD_ICON, type IconKey } from './icons.ts';
 import { inkOn } from './mapIcons.ts';
 import { cityUpkeep, FREE_UNITS, UNIT_UPKEEP_PER } from './economy.ts';
@@ -48,7 +48,7 @@ export type Action =
 // What the map shows for the selected city: where a citizen can go
 // ('rural'; a specialist is placed from the panel), or the tiles it could
 // buy ('buy'). `{ wonder }`: picking the mountain of a wonder to start.
-export type Placing = GrowthKind | 'buy' | { readonly wonder: WonderKey } | null;
+export type Placing = GrowthKind | 'buy' | 'borough' | { readonly wonder: WonderKey } | null;
 export const wonderPicked = (p: Placing): WonderKey | null => (p !== null && typeof p === 'object' ? p.wonder : null);
 
 export function assertNever(x: never): never {
@@ -458,8 +458,8 @@ export class UI {
     const g = this.game;
     const y = g.cityYields(c);
     const mine = c.owner === HUMAN, p = g.players[c.owner]!, capital = p.capital === c.id;
-    const cost = g.growthCostOf(c, c.pop + c.growth);
-    const grow = c.growth > 0 ? 'a citizen waits to be placed'
+    const cost = g.growthCostOf(c, c.pop);
+    const grow = c.pop >= POP_MAX ? 'as large as a city grows' : g.toPlace(c) ? 'a citizen waits to be placed'
       : y.surplus > 0 ? `grows in ${plural(Math.ceil((cost - c.food) / y.surplus), 'turn')}` : y.surplus < 0 ? '<span class="bad">starving</span>' : 'not growing';
     const specialists = g.specialistCount(c);
     const rural = g.cityTiles(c, USE.rural).length;
@@ -469,7 +469,10 @@ export class UI {
       place = `<div class="place"><b>Buy a tile</b> <small>${g.tilePrice(c)} gold each (you have ${p.gold}) · click a highlighted tile · <kbd>Esc</kbd> stops</small></div>`;
     } else if (mine && pickW) {
       place = `<div class="place"><b>Where will the ${esc(WONDERS[pickW].name)} stand?</b> <small>${esc(WONDERS[pickW].desc)} Click a highlighted tile · <kbd>Esc</kbd> cancels</small></div>`;
-    } else if (mine && c.growth > 0) {
+    } else if (mine && placing === 'borough') {
+      place = `<div class="place"><b>${esc(c.name)} spreads</b> <small>onto one of the ${plural(g.boroughSpots(c).length, 'highlighted tile')}: the town works that land with no farm or mine on it, and opens the land behind it</small>
+        <div class="buttons"><button data-act="governorPlace" ${tip('Governor', 'Founds it where it opens the best land')}>Governor</button></div></div>`;
+    } else if (mine && g.toPlace(c)) {
       const opts = g.growthOptions(c);
       const free = opts.filter((o) => o.kind === 'rural').length;
       const specs = opts.flatMap((o) => (o.kind === 'specialist' ? [o.specialist] : []));
@@ -491,9 +494,10 @@ export class UI {
     const meter = (ic: IconKey, cls: string, name: string, text: string, f: number) =>
       `<div class="mrow">${icon(ic, cls)}<div class="txt"><b>${name}</b><span>${text}</span></div><div class="meter ${cls}"><i style="width:${(100 * Math.min(1, Math.max(0, f))).toFixed(1)}%"></i></div></div>`;
     const facts = `<div class="facts">
-      <span>Citizens</span><b>${rural} on the land${specialists ? ` · ${plural(specialists, 'specialist')}` : ''}${mine && rural ? '<br><small>the gold tiles: click one to move its citizen</small>' : ''}</b>
+      <span>Citizens</span><b>${rural} on the land${specialists ? ` · ${plural(specialists, 'specialist')}` : ''}${c.idle ? ` · <span class="bad">${c.idle} without work</span> <small>−${c.idle * UNEMPLOYED_COHESION} cohesion</small>` : ''}${mine && rural ? '<br><small>the gold tiles: click one to move its citizen</small>' : ''}</b>
       <span>Upkeep</span><b>${capital ? 'none (capital)' : `${g.upkeepOf(c).toFixed(1)} gold a turn${c.buildings.has('courthouse') ? ' · courthouse' : ''}`}</b>
       <span>Religions</span><b>${c.religions.size ? [...c.religions].map((r) => `<span class="creed" style="--c:${RELIGIONS[r].color}">${esc(RELIGIONS[r].name)}${g.players[c.owner]!.stateReligion === r ? ' <small>state</small>' : ''}</span>`).join(' ') : 'none'}</b>
+      <span>Town</span><b>${(() => { const n = g.boroughs(c).length, next = BOROUGH_AT[n]; return `${plural(n + 1, 'tile')}${next !== undefined && g.boroughSpots(c).length ? ` · spreads at ${next} citizens` : ''}`; })()}</b>
       <span>Borders</span><b>${c.ring} tiles out${c.ring < BORDER_MAX ? ` · next at ${BORDER_AT[c.ring + 1]} culture (${Math.floor(c.culture)})` : ''}</b></div>`;
     const more: string[] = [];
     if (mine && placing !== 'buy' && g.buyableTiles(c).length) more.push(`<button data-act="buyMode" ${tip('Buy tiles', 'A city grows into the ring beyond its first by buying it')}>${icon('grid')} Buy tiles <small>${g.tilePrice(c)} gold</small></button>`);
@@ -613,12 +617,12 @@ export class UI {
       // (Improved or not, worked or not, and what a worker would build there.)
       const land = b ? `${IMPROVEMENTS[b].name}${g.pillaged[t] ? ' (pillaged)' : ''}`
         : `Unimproved${k ? ` <small>(${IMPROVEMENTS[k].name.toLowerCase()}${g.underway[t] >= 0 ? `: being built, ${g.improveTurns(t)} turns left` : ' if improved'})</small>` : ''}`;
-      const what = u === USE.center ? esc(tc.name) : `${land}${u === USE.rural ? ' · worked' : ''} of ${esc(tc.name)}`;
+      const what = u === USE.center ? esc(tc.name) : u === USE.urban ? `Borough of ${esc(tc.name)}${g.pillaged[t] ? ' (burnt)' : ''}` : `${land}${u === USE.rural ? ' · worked' : ''} of ${esc(tc.name)}`;
       lines.push(`${what}${u === USE.wild && !g.wondersAt(t).length ? '' : ` ${outStr(o)}`}`);
     }
     const res = g.resourceFor(t, HUMAN);
     if (res) { const d = resourceDef(res); lines.push(`${icon(resourceIcon(res))} <b>${esc(d.name)}</b> <small>${d.kind}</small> ${outStr(d.yields, true)}${d.kind === 'luxury' ? `<br><small>Its first copy: ${bonusStr(empireBonus(res, g.players[HUMAN]!.era))} to your whole civilization</small>` : d.kind === 'strategic' ? '<br><small>Owned: needed for some units and buildings</small>' : ''}`); }
-    if (tc && !g.tilesWithin(tc.tile, 2).includes(t)) lines.push('<small>Beyond its citizens\' reach: held for its resources, not worked</small>');
+    if (tc && g.use[t] === USE.wild && !g.wondersAt(t).length && !g.reach(tc).includes(t)) lines.push(g.tilesWithin(tc.tile, 2).includes(t) ? '<small>Not next to the town yet: a borough beside it would open it</small>' : '<small>Beyond its citizens\' reach: held for its resources, not worked</small>');
     for (const w of g.wondersAt(t)) lines.push(`${icon('star')} <b>${esc(WONDERS[w].name)}</b> <small>${esc(WONDERS[w].desc)}</small>`);
     const site = g.cities.find((c) => c.wonderTile === t);
     if (site && site.building && isWonder(site.building)) lines.push(`<small>${esc(WONDERS[site.building].name)} under construction</small>`);

@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 import type { Game, City } from './game.ts';
-import { USE, BORDER_MAX, wonderBeside, isWonderKey, type ImprovementKey, type EraIndex } from './cities.ts';
+import { USE, BORDER_MAX, BOROUGH_AT, POP_MAX, isTown, wonderBeside, isWonderKey, type ImprovementKey, type EraIndex } from './cities.ts';
 import { ROOFS, FORT_SIDE, buildingEntry, isFloraModel, isLotModel, placedGeometry, waterRule, type BuildingKind, type LotModelKind, type PlacedKind } from './buildingCatalog.ts';
 import { CLEARANCE, ON_BARE_GROUND, ON_SUMMIT, groundsBox, isWonderModelKind, landHalf, seaScale, siteModelOf, wonderGrounds, wonderModelKind, wonderPieces, type SiteModel, type WonderGrounds, type WonderModelKind } from './wonderModels.ts';
 import { ROUND_SIDES } from './wonders/kit.ts';
@@ -38,7 +38,7 @@ import { len as len2, sub as sub2, type Pt as Pt2 } from './town/geometry.ts';
 import { mulberry32, type Rng } from './rng.ts';
 import { dressCity, type DressEra } from './cityDress.ts';
 import { wearSalt, wornNear } from './rural/wear.ts';
-import { paintCity, CITY_CELL } from './cityPainter.ts';
+import { paintCity, CITY_CELL, GAP, UNIT } from './cityPainter.ts';
 
 // The ground at a spot of a tile (render.ts samples the terrain).
 export interface CitySpot {
@@ -218,11 +218,11 @@ const mix = (a: number, b: number) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85eb
 // An improved tile drawn with a rural drawing: a city's land, a hex, its improvement a kind of work.
 // (Not a city's own tile: a city founded on improved land keeps the improvement in the game's record,
 // and its lodge and carts stood among the city's houses.)
-export const isFarmland = (g: Game, t: number): boolean => g.tileCity[t]! >= 0 && g.use[t] !== USE.center && g.tiles[t].corners.length === 6 && !g.isWater(t)
+export const isFarmland = (g: Game, t: number): boolean => g.tileCity[t]! >= 0 && !isTown(g.use[t]) && g.tiles[t].corners.length === 6 && !g.isWater(t)
   && (() => { const k = g.builtAt(t); return k !== null && WORK_OF[k] !== null; })();
 
-// Built-up tiles: the cities' centers.
-export const isBuilt = (g: Game, t: number): boolean => g.use[t] === USE.center && g.tiles[t].corners.length === 6 && !g.isWater(t);
+// Built-up tiles: the cities' centers and boroughs.
+export const isBuilt = (g: Game, t: number): boolean => isTown(g.use[t]) && g.tiles[t].corners.length === 6 && !g.isWater(t);
 
 
 export class CityProps {
@@ -382,7 +382,7 @@ export class CityProps {
     const g = this.game;
     const wonders = g.cityWonders(city).map((w) => `${w}@${g.wondersBuilt.get(w)}`).join(',');
     const farms = this.farmland(city).map((t) => `${t}:${g.builtAt(t)}:${g.stageAt(t, city.owner)}:${g.pillaged[t]}`).join(';');
-    const sig = `${city.id}|${city.pop}|${g.players[city.owner]!.era}|${city.buildings.has('walls') && !g.wallsObsolete(city.owner) ? 'w' : ''}|${city.wonderTile ?? ''}|${city.building && isWonderKey(city.building) ? city.building : ''}|${this.version}|${wonders}|${farms}|${this.roadsInto(city.tile).map((p) => p.x.toFixed(5)).join(',')}`;
+    const sig = `${city.id}|${city.pop}|${g.boroughs(city).join(',')}|${g.players[city.owner]!.era}|${city.buildings.has('walls') && !g.wallsObsolete(city.owner) ? 'w' : ''}|${city.wonderTile ?? ''}|${city.building && isWonderKey(city.building) ? city.building : ''}|${this.version}|${wonders}|${farms}|${[city.tile, ...g.boroughs(city)].flatMap((t) => this.roadsInto(t)).map((p) => p.x.toFixed(5)).join(',')}`;
     memo?.set(city.id, sig);
     return sig;
   }
@@ -392,7 +392,7 @@ export class CityProps {
     const g = this.game, city = g.cityById.get(g.tileCity[t]);
     if (!city) return null;
     if (g.use[t] === USE.wild && !g.builtAt(t)) return this.landWonderOf(t) ? city : null;
-    return g.use[t] === USE.center || isFarmland(g, t) ? city : null;
+    return isTown(g.use[t]) || isFarmland(g, t) ? city : null;
   }
 
   // Towns out of the player's sight are not laid out again the moment they
@@ -440,7 +440,7 @@ export class CityProps {
     }
     const city = g.cityById.get(g.tileCity[t]);
     if (!city) return '';
-    if (u === USE.center || isFarmland(g, t)) return `town|${this.citySig(city, memo)}`;
+    if (isTown(u) || isFarmland(g, t)) return `town|${this.citySig(city, memo)}`;
     return `${u}|${city.id}|${g.eraAt(t)}|${g.builtAt(t)}|${g.useVersion}`;
   }
 
@@ -503,7 +503,7 @@ export class CityProps {
     if (!city) return [];
     const u = g.use[t];
     const rand = mulberry32((t + 1) * 2654435761 ^ city.id * 40503);
-    if (u !== USE.center && !isFarmland(g, t)) {
+    if (!isTown(u) && !isFarmland(g, t)) {
       const k = g.builtAt(t);
       const here = k === 'boats' || k === 'well' ? this.works(t, k, g.stageAt(t), rand) : k ? this.rural(t, RURAL[k], rand) : [];
       return [...here, ...(this.besideWonder(t) ?? [])];
@@ -566,28 +566,41 @@ export class CityProps {
     // evenly (onTile: no tile is a perfect hex, and the fans' mapping would
     // shear the painting), sized to the tile.
     const { toDir, k: unit } = onTile(g, city.tile);
+    const frame = tileFrame(g, city.tile);
+    const toPt = (d: THREE.Vector3): Pt2 => { const s = d.dot(frame.c) * frame.k; return { x: d.dot(frame.e1) / s, y: d.dot(frame.e2) / s }; };
+    // Its tiles: the center, then its boroughs in the order founded; the
+    // newest as built up as the city has grown toward its next (cities.ts
+    // BOROUGH_AT), the others wholly.
+    const town = [city.tile, ...g.boroughs(city)], placeOf = new Map(town.map((t, i) => [t, i]));
+    const marks = [1, ...BOROUGH_AT, POP_MAX + 1];
+    const fill = town.map((_, i) => (i < town.length - 1 ? 1 : (city.pop - marks[i]! + 1) / (marks[i + 1]! - marks[i]!)));
+    // (Its own land: dry, off a beach (sea or lake), painted as one of its tiles'.)
+    const landOf = (beach: number) => (p: Pt2): number => {
+      const s = this.sampleDir(toDir(p));
+      if (wet(s) || (s.coast ?? 9) < beach) return -1;
+      return s.owner === undefined ? (rhoOf(6, p) <= 1 ? 0 : -1) : placeOf.get(s.owner) ?? -1;
+    };
     const ahead = (p: Pt2, yaw: number) => toDir({ x: p.x + 0.01 * Math.cos(yaw), y: p.y + 0.01 * Math.sin(yaw) });
-    // Every wonder in the city (Machu Picchu stands on its summit, a wild
-    // tile) and the one going up, as scaffolding.
-    const wonders: SiteModel[] = [...g.wondersAt(city.tile).flatMap((w) => (w === 'machuPicchu' ? [] : [w])), ...(city.wonderTile === city.tile ? ['scaffold' as const] : [])];
+    // Each tile's wonder, or the one going up there, as scaffolding.
+    const wonders: (SiteModel | null)[] = town.map((t) => g.wondersAt(t).flatMap((w) => (w === 'machuPicchu' ? [] : [w]))[0] ?? (city.wonderTile === t ? 'scaffold' : null));
     const dressed = dressCity({
       civ: g.players[city.owner]!.name, era: dressEraOf(era), pop: city.pop, wonders, walled, seed: mix(city.id, 0xc17),
-      // (Its own land: dry, off a beach (sea or lake), painted as its tile's,
-      // and so all round it for INSET: breathing room from a river, the sea
-      // and the next tile's land.)
-      free: innerMask(toDir, (d) => this.sampleDir(d), (s) => !wet(s) && (s.coast ?? 9) >= BEACH && (s.owner === undefined || s.owner === city.tile)),
-      // (A town too large for that builds down its beach as well, a strand left at the water: TOWN_STRAND.)
-      spare: (() => { let m: ((p: Pt2) => boolean) | null = null; return (p: Pt2) => (m ??= innerMask(toDir, (d) => this.sampleDir(d), (s) => !wet(s) && (s.coast ?? 9) >= TOWN_STRAND && (s.owner === undefined || s.owner === city.tile)))(p); })(),
+      tiles: town.map((t) => (t === city.tile ? { x: 0, y: 0 } : toPt(g.tiles[t]!.center))), fill,
+      land: landOf(BEACH),
+      // (A center too small for a town builds down its beach as well, a strand left at the water: TOWN_STRAND.)
+      spare: landOf(TOWN_STRAND),
     });
+    // (The tile each stands on: the one painted under it, or its stage's.)
+    const tileUnder = (s: CitySpot, stage: number) => (s.owner !== undefined && placeOf.has(s.owner) ? s.owner : town[stage]!);
     // (The painter keeps them apart and off the water: each stands where painted.)
     dressed.buildings.forEach((b, n) => {
       const s = this.sampleDir(toDir(b.at)), rand = mulberry32(mix(city.id, n + 1));
       if (wet(s)) return;
       const lot = this.standLot(b.model, s.dir, facing(s.dir, ahead(b.at, b.yaw)) + Math.PI / 2, b.hw, b.hd, unit * b.scale, rand, city.owner, [b.sx, b.sz]);
-      put(city.tile, ...lot);
+      put(tileUnder(s, b.stage), ...lot);
       // (A wonder's grounds: the Hanging Gardens' trees on their terraces.)
       const gr = isWonderModelKind(b.model) ? wonderGrounds(siteModelOf(b.model)) : null;
-      if (gr && lot[0]) put(city.tile, ...this.grounds(siteModelOf(b.model as WonderModelKind), gr, lot[0].matrix, unit * b.scale, mulberry32(mix(city.id, n + 0x3b)), sinks, pavings, () => true));
+      if (gr && lot[0]) put(tileUnder(s, b.stage), ...this.grounds(siteModelOf(b.model as WonderModelKind), gr, lot[0].matrix, unit * b.scale, mulberry32(mix(city.id, n + 0x3b)), sinks, pavings, () => true));
     });
     // (Exactly where painted: they meet the buildings' sides.)
     for (const r of dressed.painting.roads) pavings.push({ points: r.map(toDir), paved: era > 0, rgb: dressed.roadRgb, exact: true });
@@ -602,8 +615,7 @@ export class CityProps {
     // The roads into town: from where each reaches the tile's edge on to
     // the nearest of its streets it can reach in a straight line between
     // the buildings (or, with none, up to the buildings toward the middle).
-    const frame = tileFrame(g, city.tile), P = dressed.painting;
-    const toPt = (d: THREE.Vector3): Pt2 => { const s = d.dot(frame.c) * frame.k; return { x: d.dot(frame.e1) / s, y: d.dot(frame.e2) / s }; };
+    const P = dressed.painting;
     const gridOf = (p: Pt2): Pt2 => { const x = p.x - P.origin.x, y = p.y - P.origin.y; return { x: (x * P.u.x + y * P.u.y) / P.unit, y: (x * P.v.x + y * P.v.y) / P.unit }; };
     const tileOf = (x: number, y: number): Pt2 => ({ x: P.origin.x + (x * P.u.x + y * P.v.x) * P.unit, y: P.origin.y + (x * P.u.y + y * P.v.y) * P.unit });
     const inBuilding = (p: Pt2) => { const q = gridOf(p); return P.buildings.some((b) => q.x > b.x0 - 0.5 && q.x < b.x1 + 0.5 && q.y > b.y0 - 0.5 && q.y < b.y1 + 0.5); };
@@ -615,20 +627,34 @@ export class CityProps {
       return out;
     });
     const approaches: THREE.Vector3[][] = [], ways: [Pt2, Pt2][] = [];
-    for (const edge of this.roadsInto(city.tile)) {
-      const e = toPt(edge);
-      let to: Pt2 | null = null, best = Infinity;
-      for (const c of cells) { const d = Math.hypot(c.x - e.x, c.y - e.y); if (d < best && clearWay(e, c)) { best = d; to = c; } }
+    for (const tile of town) for (const edge of this.roadsInto(tile)) {
+      // (Toward the middle of the tile it reaches.)
+      const e = toPt(edge), m = tile === city.tile ? { x: 0, y: 0 } : toPt(g.tiles[tile]!.center);
+      let to: Pt2 | null = null;
+      // (The nearest first: the first it can reach in a straight line is the one.)
+      const near = cells.map((c) => ({ c, d: Math.hypot(c.x - e.x, c.y - e.y) })).filter((x) => x.d < 0.6).sort((p, q) => p.d - q.d);
+      for (const x of near) if (clearWay(e, x.c)) { to = x.c; break; }
       if (!to) {
         // (Straight toward the middle, as far as the buildings.)
-        const l = Math.hypot(e.x, e.y), n = Math.ceil(l / STEP);
+        const l = Math.hypot(e.x - m.x, e.y - m.y), n = Math.max(1, Math.ceil(l / STEP)), on = (k: number): Pt2 => ({ x: e.x + ((m.x - e.x) * k) / n, y: e.y + ((m.y - e.y) * k) / n });
         let i = 0;
-        while (i < n && !inBuilding({ x: e.x * (1 - (i + 1) / n), y: e.y * (1 - (i + 1) / n) })) i++;
-        to = { x: e.x * (1 - i / n), y: e.y * (1 - i / n) };
+        while (i < n && !inBuilding(on(i + 1))) i++;
+        to = on(i);
       }
       const n = Math.max(1, Math.ceil(Math.hypot(to.x - e.x, to.y - e.y) / (2 * STEP)));
       approaches.push([edge.clone(), ...Array.from({ length: n }, (_, i) => toDir({ x: e.x + ((to.x - e.x) * (i + 1)) / n, y: e.y + ((to.y - e.y) * (i + 1)) / n }))]);
       ways.push([e, to]);
+    }
+    // Where the town starts again across a river, a road or its walls: a
+    // street between the two (a bridge where it crosses water: render.ts
+    // drape; a gate where it crosses the walls), as wide as the town's own.
+    for (const [a, b] of P.links) {
+      const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (2 * STEP)));
+      const pts = Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })).filter((p) => !inBuilding(p));
+      if (pts.length < 2) continue;
+      // (Drawn only where it crosses water, as its bridge; through the walls, the gate alone says it.)
+      if (pts.some((p) => wet(this.sampleDir(toDir(p))))) streets.push({ points: pts.map(toDir), halfWidth: pts.map(() => 0.5 * GAP * UNIT * unit), paved: era > 0 });
+      ways.push([pts[0]!, pts[pts.length - 1]!]);
     }
 
     // Walls: a segment between each pair of the ring's points, a tower at
@@ -1118,7 +1144,7 @@ export class CityProps {
   // Whether the flora of tile t keeps clear of what the city's layout puts there.
   keepsFloraClear(t: number): boolean {
     const g = this.game;
-    return g.fort[t] === 1 || g.use[t] === USE.center || isFarmland(g, t) || (g.use[t] === USE.wild && (this.landWonderOf(t) !== null || g.wonderOn(t) === 'machuPicchu'));
+    return g.fort[t] === 1 || isTown(g.use[t]) || isFarmland(g, t) || (g.use[t] === USE.wild && (this.landWonderOf(t) !== null || g.wonderOn(t) === 'machuPicchu'));
   }
 
   // Where a wonder on the sea stands: on the line from the middle of its
@@ -1175,7 +1201,7 @@ export class CityProps {
     const g = this.game, rand = mulberry32((t + 7) * 2246822519);
     if (g.tiles[t].corners.length !== 6) return [];
     const { toDir } = onTile(g, t);
-    const town = paintCity({ wonders: 0, skyscrapers: 0, buildings: { 1: 12, 2: 0, 3: 0, 4: 0 }, seed: mix(t, 0x7ab), free: (p) => { const s = this.sampleDir(toDir(p)); return s.water - s.ground <= DRY; } });
+    const town = paintCity({ seed: mix(t, 0x7ab), tiles: [{ x: 0, y: 0 }], fill: [0.4], land: (p) => (rhoOf(6, p) <= 0.95 && this.sampleDir(toDir(p)).water - this.sampleDir(toDir(p)).ground <= DRY ? 0 : -1) });
     const out: PlacedBuilding[] = [];
     for (const b of town.buildings) {
       if (rand() > 0.35) continue;
@@ -1237,15 +1263,16 @@ export class CityProps {
     const city = this.game.cityById.get(this.game.tileCity[t]);
     if (!city) return true;
     const l = this.layout(city);
-    l.flora ??= this.floraIndex(l, city.tile);
+    l.flora ??= this.floraIndex(l, [city.tile, ...this.game.boroughs(city)]);
     return l.flora(d);
   }
-  private floraIndex(l: CityLayout, center: number): (d: THREE.Vector3) => boolean {
+  private floraIndex(l: CityLayout, town: readonly number[]): (d: THREE.Vector3) => boolean {
     const D = this.game.globe.avgEdgeAngle, gap = FLORA_GAP * D;
     // The town itself: the hull round the buildings of its center, where no
     // tree stands, though a gap between two houses would fit one (a town
     // keeps the trees round it, not among its houses).
-    const hull = townHull([...(l.byTile.get(center) ?? [])].filter((b) => !isFloraModel(b.kind) && b.kind !== 'foundation').flatMap((b) => this.footprint(b)), this.game.tiles[center]!.center);
+    // (One hull to each of its tiles: the town's outline may bend round land that is not its own.)
+    const hulls = town.flatMap((t) => townHull([...(l.byTile.get(t) ?? [])].filter((b) => !isFloraModel(b.kind) && b.kind !== 'foundation').flatMap((b) => this.footprint(b)), this.game.tiles[t]!.center) ?? []);
     // Buildings: each a box in its own frame (its matrix's inverse), bucketed by where it stands.
     const cell = 0.15 * D, key = (p: THREE.Vector3, dx = 0, dy = 0, dz = 0) => `${Math.floor(p.x / cell) + dx},${Math.floor(p.y / cell) + dy},${Math.floor(p.z / cell) + dz}`;
     interface Box { inv: THREE.Matrix4; hx: number; hz: number; gx: number; gz: number; at: THREE.Vector3; reach: number }
@@ -1273,7 +1300,7 @@ export class CityProps {
       return Math.abs(p.x) < bx.hx + bx.gx && Math.abs(p.z) < bx.hz + bx.gz;
     };
     return (d) => {
-      if (hull && hull.near(d, gap)) return false;
+      for (const hull of hulls) if (hull.near(d, gap)) return false;
       for (const bx of big) if (inBox(bx, d)) return false;
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
         for (const bx of cells.get(key(d, dx, dy, dz)) ?? []) if (inBox(bx, d)) return false;
@@ -1334,7 +1361,7 @@ export class CityProps {
   // of an edge: roads.ts) to its town's streets, if the town has one.
   approach(t: number, edge: THREE.Vector3): readonly THREE.Vector3[] | null {
     const city = this.game.cityById.get(this.game.tileCity[t]);
-    if (!city || city.tile !== t) return null;
+    if (!city || !isTown(this.game.use[t])) return null;
     return this.layout(city).approaches.find((a) => a[0]!.distanceTo(edge) < 1e-7) ?? null;
   }
   // Whether flora may grow at d: clear of every road between cities by a

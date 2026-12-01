@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import type { Game } from './game.ts';
-import { USE } from './cities.ts';
+import { USE, isTown } from './cities.ts';
 
 export const ROAD_HALF_WIDTH = 0.03; // half width of a road between cities (tile steps)
 const MAX_ROUTE = 14;         // tiles: no planned link between two cities longer than this (as the crow flies)
@@ -239,7 +239,8 @@ export function roadPiece(sides: readonly number[], around: number): RoadPiece {
 }
 
 export function roadLines(g: Game): RoadLine[] {
-  const city = (t: number) => g.use[t] === USE.center;
+  // (A town's tiles, its center and boroughs alike: a road ends at their sides, and the town's streets carry it on.)
+  const city = (t: number) => isTown(g.use[t]);
   const edgeMid = (a: number, b: number) => {
     const tl = g.tiles[a]!, i = tl.neighbors.indexOf(b), k = tl.corners.length;
     return g.globe.triCenters[tl.corners[i]!]!.clone().add(g.globe.triCenters[tl.corners[(i + 1) % k]!]!).normalize();

@@ -15,7 +15,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ARCH_CIVS, type ArchCiv } from './architecture.ts';
 import { SITE_MODELS, type SiteModel } from './wonderModels.ts';
 import { wonderBeside } from './cities.ts';
-import { corner, toFan, type Pt } from './town/geometry.ts';
+import { corner, rhoOf, toFan, type Pt } from './town/geometry.ts';
 import { Game } from './game.ts';
 import { tileLook } from './look.ts';
 import { buildPaintData, warpAt } from './paint.ts';
@@ -122,7 +122,7 @@ function drawSample(s: Sample, cx: number, cz: number): void {
     }
   }
   // The city.
-  const city = dressCity({ civ: s.civ, era: s.era, pop: s.pop, wonders: s.wonders, walled: s.walled, seed: s.seed, free: (p) => !wet(p) });
+  const city = dressCity({ civ: s.civ, era: s.era, pop: s.pop, wonders: [s.wonders[0] ?? null], walled: s.walled, seed: s.seed, tiles: [{ x: 0, y: 0 }], fill: [Math.min(1, s.pop / 6)], land: (p) => (!wet(p) && rhoOf(6, p) <= 1 ? 0 : -1) });
   const corners = (at: Pt, yaw: number, hw: number, hd: number): Pt[] => {
     const f = { x: Math.cos(yaw), y: Math.sin(yaw) }, side = { x: -f.y, y: f.x };
     return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ({ x: at.x + side.x * a! * hw + f.x * b! * hd, y: at.y + side.y * a! * hw + f.y * b! * hd }));

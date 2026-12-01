@@ -107,7 +107,7 @@ function checkCities(g: Game): string[] {
     const ok = where === 'mountain' ? beside && g.relief[t] === 'mountains' && g.use[t] === USE.wild
       : where === 'sea' ? beside && g.isSea(t)
       : where === 'land' ? beside && !g.isWater(t) && g.relief[t] === (site === 'hills' ? 'hills' : 'flat') && g.use[t] !== USE.center
-      : g.use[t] === USE.center;
+      : g.use[t] === USE.center || (beside && g.use[t] === USE.urban);
     if (!ok) out.push(`WN1 tile ${t}: ${w} not where it stands (${where ?? 'in the city'}, ${site})`);
   }
   for (const c of g.cities) {
@@ -121,6 +121,9 @@ function checkCities(g: Game): string[] {
       const room = specialistSlots(c.buildings, k);
       if (c.specialists[k] < 0 || c.specialists[k] > room) out.push(`C4 ${c.name}: ${c.specialists[k]} ${k} specialists, room for ${room}`);
     }
+    // One wonder to a tile; boroughs only beside the center, never more than its size has earned.
+    for (const t of [c.tile, ...g.tiles[c.tile].neighbors]) if (g.wondersAt(t).length > 1) out.push(`WN3 ${c.name}: ${g.wondersAt(t).length} wonders on tile ${t}`);
+    if (g.boroughs(c).length > 6) out.push(`B2 ${c.name}: ${g.boroughs(c).length} boroughs`);
     if (centers.get(c.id) !== 1) out.push(`C3 ${c.name}: ${centers.get(c.id) ?? 0} centers`);
     const counted = population(g, c);
     if (counted !== c.pop) out.push(`C2 ${c.name}: pop ${c.pop} but ${counted} citizens`);
@@ -128,9 +131,9 @@ function checkCities(g: Game): string[] {
   return out;
 }
 
-// Center + rural tiles + specialists.
+// Center + rural tiles + specialists + those without work.
 function population(g: Game, c: City): number {
-  return 1 + g.cityTiles(c, USE.rural).length + g.specialistCount(c);
+  return 1 + g.cityTiles(c, USE.rural).length + g.specialistCount(c) + c.idle;
 }
 
 const SEEDS = [11, 222, 3333, 44444];

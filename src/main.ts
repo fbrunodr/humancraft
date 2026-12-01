@@ -344,14 +344,15 @@ function startGame(game: Game): void {
   // shows where it can go.
   let placing: Placing = null;
   const placingCity = (): City | null =>
-    (sel?.kind === 'city' && sel.city.owner === HUMAN && (sel.city.growth > 0 || wonderPicked(placing) || placing === 'buy') ? sel.city : null);
-  const PLACE_COLOR: Record<'rural' | 'wonder' | 'buy', number> = { rural: 0x8ce99a, wonder: 0xf5d76e, buy: 0xd4a72c };
+    (sel?.kind === 'city' && sel.city.owner === HUMAN && (game.boroughDue(sel.city) || game.toPlace(sel.city) || wonderPicked(placing) || placing === 'buy') ? sel.city : null);
+  const PLACE_COLOR: Record<'rural' | 'wonder' | 'buy' | 'borough' | 'opens', number> = { rural: 0x8ce99a, wonder: 0xf5d76e, buy: 0xd4a72c, borough: 0xe8a35a, opens: 0x6ab7ff };
   // (The tiles the selected city's citizens work: a click on one takes its citizen off, to be placed again.)
   const WORKED_COLOR = 0xffc94d;
   const REACH_COLOR = 0xe8604a;
   // (A citizen waiting to be placed: the tiles it could work are shown at once, whatever the governor would pick;
   // a specialist's place is taken from the panel.)
-  const defaultPlacing = (c: City): Placing => (c.owner === HUMAN && c.growth > 0 ? 'rural' : null);
+  // (A borough to found comes first: where it goes decides what land there is to work.)
+  const defaultPlacing = (c: City): Placing => (c.owner !== HUMAN ? null : game.boroughDue(c) ? 'borough' : game.toPlace(c) ? 'rural' : null);
 
   // Select a city; if it has something to place, start placing it.
   function selectCity(c: City): void {
@@ -383,6 +384,13 @@ function startGame(game: Game): void {
       for (const t of game.wonderSpots(c, w)) out.push({ tile: t, color: PLACE_COLOR.wonder, opacity: t === pick ? 0.95 : 0.5 });
       return out;
     }
+    // Where its borough could go (the land the one under the pointer would open, shown with it).
+    if (placing === 'borough') {
+      const pick = game.governorBorough(c), spots = game.boroughSpots(c);
+      for (const t of spots) out.push({ tile: t, color: PLACE_COLOR.borough, opacity: t === hover ? 1 : t === pick ? 0.8 : 0.5 });
+      if (spots.includes(hover)) for (const t of game.boroughOpens(c, hover)) out.push({ tile: t, color: PLACE_COLOR.opens, opacity: 0.7 });
+      return out;
+    }
     const pick = game.governorPick(c);
     for (const o of game.growthOptions(c)) {
       if (o.kind !== 'rural' || placing !== 'rural') continue;
@@ -404,7 +412,9 @@ function startGame(game: Game): void {
     if (!p.research && TECH_KEYS.some((k) => !p.techs.has(k))) return ask('Choose research', () => sheets.show('research'));
     if (!p.studying && POLITICS_KEYS.some((k) => !p.politics.has(k))) return ask('Choose politics', () => sheets.show('politics'));
     if (TRAIT_KEYS.some((k) => game.canAdopt(p, k))) return ask('Adopt a trait', () => sheets.show('identity'));
-    const grown = game.cities.find((c) => c.owner === HUMAN && c.growth > 0);
+    const spreads = game.cities.find((c) => c.owner === HUMAN && game.boroughDue(c));
+    if (spreads) return ask('Found a borough', () => { selectCity(spreads); view.focusOn(spreads.tile); });
+    const grown = game.cities.find((c) => c.owner === HUMAN && game.toPlace(c));
     if (grown) return ask('Place a citizen', () => { selectCity(grown); view.focusOn(grown.tile); });
     const idle = game.cities.find((c) => c.owner === HUMAN && !c.building && !wealthy.has(c.id));
     if (idle) return ask('Choose production', () => { selectCity(idle); view.focusOn(idle.tile); });
@@ -426,7 +436,7 @@ function startGame(game: Game): void {
     const struck = game.events.slice(before).find((e) => (e.kind === 'attack' && e.data['defenderOwner'] === HUMAN) || (e.kind === 'cityCaptured' && e.data['from'] === HUMAN));
     const battle = struck ? Number(struck.data['tile']) : -1;
     // A city that grew asks for its citizen first.
-    const grown = game.cities.find((c) => c.owner === HUMAN && c.growth > 0);
+    const grown = game.cities.find((c) => c.owner === HUMAN && (game.boroughDue(c) || game.toPlace(c)));
     if (grown) { selectCity(grown); view.focusOn(grown.tile); } else selectNextUnit();
     if (battle >= 0) view.focusOn(battle);
   }
@@ -535,7 +545,7 @@ function startGame(game: Game): void {
       }
       case 'specialist': {
         const c = placingCity();
-        if (c?.growth) game.placeGrowth(c, { kind: 'specialist', specialist: a.specialist });
+        if (c?.idle) game.placeGrowth(c, { kind: 'specialist', specialist: a.specialist });
         if (c) placing = defaultPlacing(c);
         break;
       }
@@ -544,7 +554,8 @@ function startGame(game: Game): void {
         break;
       case 'governorPlace': {
         const c = placingCity();
-        if (c) game.autoPlace(c);
+        if (c && placing === 'borough') game.autoBorough(c);
+        else if (c) game.autoPlace(c);
         if (c) placing = defaultPlacing(c);
         break;
       }
@@ -607,19 +618,21 @@ function startGame(game: Game): void {
       if (c && placing === 'buy') {
         // (Buying goes on until Esc, or nothing more can be bought.)
         if (game.buyTile(c, t)) { if (!game.buyableTiles(c).length) placing = defaultPlacing(c); refresh(); return; }
+      } else if (c && placing === 'borough') {
+        if (game.foundBorough(c, t)) { placing = defaultPlacing(c); refresh(); return; }
       } else if (c && w) {
         if (game.startWonder(c, w, t)) { placing = defaultPlacing(c); refresh(); return; }
       } else {
         const o = c && placing === 'rural' ? game.growthOptions(c).find((x) => x.kind === 'rural' && x.tile === t) : undefined;
         if (c && o) {
           game.placeGrowth(c, o);
-          placing = c.growth > 0 ? placing : null;
+          placing = defaultPlacing(c);
           refresh();
           return;
         }
       }
       // A tile the selected city's citizen works: the citizen comes off it, to be placed again.
-      if (sel?.kind === 'city' && sel.city.owner === HUMAN && !w && placing !== 'buy' && game.unplace(sel.city, { tile: t })) { placing = 'rural'; refresh(); return; }
+      if (sel?.kind === 'city' && sel.city.owner === HUMAN && !w && placing !== 'buy' && placing !== 'borough' && game.unplace(sel.city, { tile: t })) { placing = 'rural'; refresh(); return; }
       // Clicking cycles through own units on the tile, then the city.
       const options: Selection[] = game.unitsAt(t).filter((u) => u.owner === HUMAN).map((unit) => ({ kind: 'unit', unit }));
       const city = game.cityByTile.get(t);

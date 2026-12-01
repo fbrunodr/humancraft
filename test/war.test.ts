@@ -73,12 +73,12 @@ describe('WR1: a city is its garrison\'s to hold', () => {
 describe('WR2: pillage and repair', () => {
   it('a pillaged tile loses its improvement\'s yield until repaired; the raider takes gold', () => {
     const { g, city } = setup();
-    city.growth = 1;
+    city.pop++; city.idle++;
     g.autoPlace(city);
     let farm = g.cityTiles(city, USE.rural)[0];
     if (farm === undefined) {
       // Make sure there is one: develop the first free land tile with an improvement.
-      city.growth = 1;
+      city.pop++; city.idle++;
       const o = g.growthOptions(city).find((x) => x.kind === 'rural')!;
       g.placeGrowth(city, o);
       farm = o.tile;
