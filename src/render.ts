@@ -5,7 +5,7 @@ import { GlobeCamera } from './camera.ts';
 import { HUMAN, type Game, type Unit, type City } from './game.ts';
 import { GROUND_COVERS, SEA_TINT, SNOW, tileLook, climateDrift, type GroundCover, type TileLook } from './look.ts';
 import { buildTerrainMesh, locate, newSample, type TerrainMesh } from './terrainMesh.ts';
-import { makeTerrainMaterial, makeTerrainDepthMaterial, setTerrainHoles, holeFragment, MAX_HOLES, type TerrainHole, paintViewColor, makeTable, FAN_ROWS, TILE_ROWS, IMPROVEMENT_CODE, BURNT_CODE, CROP_CODE, STAGE_STEP, ROAD_DIRT, ROAD_GRAIN, type TerrainMaterial, WATER_PULL } from './terrainMaterial.ts';
+import { makeTerrainMaterial, makeTerrainDepthMaterial, setTerrainHoles, holeFragment, MAX_HOLES, type TerrainHole, paintViewColor, makeTable, FAN_ROWS, TILE_ROWS, IMPROVEMENT_CODE, BURNT_CODE, CROP_CODE, STAGE_STEP, ROAD_DIRT, ROAD_GRAIN, type TerrainMaterial, WATER_PULL, GROUND_TUNE } from './terrainMaterial.ts';
 import { makeSmoke, type Emitter, type Smoke } from './smoke.ts';
 import { buildPaintData, fanCoords, fanFrames, paintAt, paintDelta, softAt, warpAt, FAN_COORDS, FINE_MAX, FINE_WAVELENGTH, type PaintData, type FanFrame } from './paint.ts';
 import { buildRelief, CONE_RADIUS, CRATER, CRATER_DEPTH, type Relief } from './relief.ts';
@@ -992,6 +992,8 @@ export class GlobeRenderer {
   // Neutral tone mapping on or off (off by default, as on the City samples
   // page; three recompiles the materials itself).
   get toneMapped(): boolean { return this.renderer.toneMapping !== THREE.NoToneMapping; }
+  // (For trying the ground's relief and its far grain by eye, from the console.)
+  tuneGround(relief: number, far: number): void { GROUND_TUNE.relief.value = relief; GROUND_TUNE.far.value = far; }
   // (For trying a light by eye, from the console: the sun's and the fill's strength and the fill's sky colour.)
   tuneLight(patch: Partial<typeof LIGHT>): void { Object.assign(LIGHT, patch); this.sun.intensity = LIGHT.sun; this.sun.color.set(LIGHT.sunColor); this.fill.groundColor.set(LIGHT.fillGround); }
   setToneMapping(on: boolean): void { this.renderer.toneMapping = on ? THREE.NeutralToneMapping : THREE.NoToneMapping; }

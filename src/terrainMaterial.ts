@@ -195,6 +195,10 @@ vec4 paintWeights(int fan, vec3 P, vec4 ids, out vec3 sEdge, out vec4 soft) {
 // its one main cover material; neighbouring biomes blend at their borders.
 // gN collects the materials' normals (object space, tangent part) for
 // normal_fragment_maps.
+// How strongly the ground's materials stand in relief under the sun, and how much of a coarser grain they
+// carry besides (the same textures read FAR_GRAIN_SCALE times their size; 0: none): chosen by eye.
+export const GROUND_TUNE = { relief: { value: 1.8 }, far: { value: 1 } };
+const FAR_GRAIN_SCALE = 6;
 const GROUND_GLSL = /* glsl */ `
 vec3 gN;
 float gGrow; // how much of the ground here is a growing cover (groundColor)
@@ -258,6 +262,15 @@ vec3 groundColor(vec3 c, vec3 soilC, vec4 s0, vec4 s1, vec4 s2, vec3 P) {
     if (k < 0.02) continue;
     vec3 n;
     vec4 t = gSample(layer[i], n, 1.0);
+    // (The same texture read ${FAR_GRAIN_SCALE} times larger, over the fine one, at every distance: from afar,
+    // where the fine one has blurred away, the ground keeps a grain; up close that grain stays where it was,
+    // the fine one within it. gSample drops it in its turn, far enough off.)
+    if (uFarGrain > 0.01) {
+      vec3 n2;
+      vec4 t2 = gSample(layer[i], n2, 1.0 / ${FAR_GRAIN_SCALE}.0);
+      t.r += uFarGrain * (t2.r - 0.5);
+      n += uFarGrain * n2;
+    }
     vec3 tone = gTone(base[i], t.r);
     // (Snow stays white.)
     col += k * (i == L - 1 ? tone : gGrade(tone));
@@ -511,6 +524,8 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
     shader.uniforms['uGround'] = groundUniform();
     // (One repeat of a ground texture: a third of a tile across.)
     shader.uniforms['uGroundScale'] = { value: 1 / (0.3 * paint.r0) };
+    shader.uniforms['uRelief'] = GROUND_TUNE.relief;
+    shader.uniforms['uFarGrain'] = GROUND_TUNE.far;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float ring;
@@ -557,6 +572,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         uniform float uView;
         uniform highp sampler2DArray uGround;
         uniform float uGroundScale;
+        uniform float uRelief, uFarGrain;
         varying vec4 vPc0;
         varying vec2 vPc1;
         varying float vRing;
@@ -1109,7 +1125,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
           normal = tPerturb(-vViewPosition, normal, h);
           // The ground materials' own relief (the globe sits at the origin
           // unturned: object space is world space).
-          normal = normalize(normal + mat3(viewMatrix) * gN * 0.9);
+          normal = normalize(normal + mat3(viewMatrix) * gN * uRelief);
         }`)
       .replace('#include <opaque_fragment>', `{
           // The unknown, where it meets the known land (deeper in, the
