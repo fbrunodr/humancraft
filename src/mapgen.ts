@@ -370,7 +370,9 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
       let ord = orders[zoneAt(kind, biomeTemp(t))][kind];
       // (A painted biome: its floras, whatever the climate.)
       if (painted) ord = looks.flatMap((d, i) => (d.biome === painted ? [i] : []));
-      const pick = ord[continent[t] % ord.length] ?? 0;
+      // (And its look, where that too is painted.)
+      const own = painted ? paint!.look[t] : -1;
+      const pick = own >= 0 && looks[own]?.biome === painted ? own : ord[continent[t] % ord.length] ?? 0;
       look[t] = pick;
       biome[t] = looks[pick].biome;
     }

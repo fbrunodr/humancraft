@@ -16,7 +16,8 @@ import {
   type PaintFile, type PaintedScript, type Painting,
 } from './mapPaint.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, tileCount, type MapSizeKey } from './rules.ts';
-import { biomeDef } from './terrain.ts';
+import { biomeDef, kindOf, lookFlora, KIND_LOOKS, KINDS } from './terrain.ts';
+import { BIOME_FLORA } from './floraData.ts';
 import { cornerGraph } from './rivers.ts';
 import type { BiomeKey } from './terrain.ts';
 
@@ -51,11 +52,18 @@ const BIOME_COLOR: Record<(typeof PAINTABLE_BIOMES)[number], string> = {
 };
 const SEA_COLOR = new THREE.Color('#1d3f73'), LAKE_COLOR = new THREE.Color('#5aa0d8'), LAND_COLOR = new THREE.Color('#87a86a');
 const HILL_TINT = new THREE.Color('#7a6648'), MOUNTAIN_TINT = new THREE.Color('#5d5955'), PEAK = new THREE.Color('#e9e6e1'), LAVA = new THREE.Color('#ff5a1f');
+// (A biome's looks: its colour, each a shade apart, so that they are told apart on the flat map.)
+function lookColor(b: BiomeKey, look: number): THREE.Color {
+  const c = new THREE.Color(BIOME_COLOR[b as keyof typeof BIOME_COLOR]), kind = kindOf(b);
+  if (look < 0 || !kind) return c;
+  const f = lookFlora(kind, look);
+  return f === 0 ? c : f === 1 ? c.offsetHSL(0.03, 0.05, -0.1) : c.offsetHSL(-0.04, 0.08, 0.08);
+}
 function tileColor(p: Painting, t: number, out: THREE.Color): THREE.Color {
   if (p.terrain[t] === SEA) return out.copy(SEA_COLOR);
   if (p.terrain[t] === LAKE) return out.copy(LAKE_COLOR);
   const b = p.biome[t];
-  out.copy(b ? new THREE.Color(BIOME_COLOR[b as keyof typeof BIOME_COLOR]) : LAND_COLOR);
+  out.copy(b ? lookColor(b, p.look[t]!) : LAND_COLOR);
   if (p.relief[t] === HILLS) out.lerp(HILL_TINT, 0.35);
   if (p.relief[t] === MOUNTAINS) out.lerp(MOUNTAIN_TINT, 0.7);
   return out;
@@ -139,7 +147,7 @@ function recolor(list?: Iterable<number>): void {
 
 // ---------- tools ----------
 
-type Tool = { kind: 'terrain'; v: number } | { kind: 'relief'; v: number } | { kind: 'volcano' } | { kind: 'start'; v: 'set' | 'remove' } | { kind: 'biome'; v: BiomeKey | null } | { kind: 'river'; v: 'draw' | 'erase' };
+type Tool = { kind: 'terrain'; v: number } | { kind: 'relief'; v: number } | { kind: 'volcano' } | { kind: 'start'; v: 'set' | 'remove' } | { kind: 'biome'; v: BiomeKey | null; look: number } | { kind: 'river'; v: 'draw' | 'erase' };
 let tool: Tool = { kind: 'terrain', v: LAND };
 let drawing: number[] | null = null; // the river being drawn (one of the painting's own): see rivers, below
 const toolButtons: [HTMLButtonElement, Tool][] = [];
@@ -150,7 +158,7 @@ function addTool(row: string, label: string, color: string, t: Tool): void {
   $(row).append(b);
   toolButtons.push([b, t]);
 }
-const sameTool = (a: Tool, b: Tool) => a.kind === b.kind && (a as { v?: unknown }).v === (b as { v?: unknown }).v;
+const sameTool = (a: Tool, b: Tool) => a.kind === b.kind && (a as { v?: unknown }).v === (b as { v?: unknown }).v && (a as { look?: number }).look === (b as { look?: number }).look;
 const markTool = () => {
   for (const [b, t] of toolButtons) b.classList.toggle('on', sameTool(t, tool));
   const hint = document.getElementById('riverHint');
@@ -165,10 +173,16 @@ addTool('reliefTools', 'Flat', `#${LAND_COLOR.getHexString()}`, { kind: 'relief'
 addTool('reliefTools', 'Hills', `#${LAND_COLOR.clone().lerp(HILL_TINT, 0.35).getHexString()}`, { kind: 'relief', v: HILLS });
 addTool('reliefTools', 'Mountains', `#${LAND_COLOR.clone().lerp(MOUNTAIN_TINT, 0.7).getHexString()}`, { kind: 'relief', v: MOUNTAINS });
 addTool('reliefTools', 'Volcano', '#ff6a2a', { kind: 'volcano' });
-addTool('biomeTools', 'Auto (climate)', `#${LAND_COLOR.getHexString()}`, { kind: 'biome', v: null });
+addTool('biomeTools', 'Auto (climate)', `#${LAND_COLOR.getHexString()}`, { kind: 'biome', v: null, look: -1 });
 // (Named as a kind of land and its look: "Plains · Savanna".)
-const paintName = (b: BiomeKey) => { const d = biomeDef(b); return d.look === d.name ? d.name : `${d.name} · ${d.look}`; };
-for (const b of PAINTABLE_BIOMES) addTool('biomeTools', paintName(b), BIOME_COLOR[b], { kind: 'biome', v: b });
+const paintName = (b: BiomeKey, look = -1) => {
+  const d = biomeDef(b), kind = kindOf(b);
+  if (look >= 0 && kind) { const f = BIOME_FLORA[b].variants[lookFlora(kind, look)]?.name ?? d.look; return f === d.name ? d.name : `${d.name} · ${f}`; }
+  return d.look === d.name ? d.name : `${d.name} · ${d.look}`;
+};
+// (Every look of every kind, each its own paint: the land as it was meant, not as its continent would have it.)
+for (const kind of Object.keys(KINDS) as (keyof typeof KINDS)[]) KIND_LOOKS[kind].forEach((l, i) => addTool('biomeTools', paintName(l.biome, i), `#${lookColor(l.biome, i).getHexString()}`, { kind: 'biome', v: l.biome, look: i }));
+void PAINTABLE_BIOMES;
 addTool('startTools', 'Set start', '#ffd24a', { kind: 'start', v: 'set' });
 addTool('startTools', 'Remove start', '#7a2a2a', { kind: 'start', v: 'remove' });
 addTool('riverTools', 'Draw river', '#3aa0ff', { kind: 'river', v: 'draw' });
@@ -182,10 +196,10 @@ function apply(p: Painting, t: number): void {
   switch (tool.kind) {
     case 'terrain':
       p.terrain[t] = tool.v;
-      if (tool.v !== LAND) { p.relief[t] = FLAT; p.biome[t] = null; }
+      if (tool.v !== LAND) { p.relief[t] = FLAT; p.biome[t] = null; p.look[t] = -1; }
       break;
     case 'relief': p.terrain[t] = LAND; p.relief[t] = tool.v; break;
-    case 'biome': p.terrain[t] = LAND; p.biome[t] = tool.v; break;
+    case 'biome': p.terrain[t] = LAND; p.biome[t] = tool.v; p.look[t] = tool.look; break;
     case 'volcano': p.terrain[t] = LAND; p.relief[t] = MOUNTAINS; p.volcanoes.push(t); break;
     case 'river': case 'start': break; // (set by a click, not painted: riverClick, startClick)
   }
@@ -193,15 +207,15 @@ function apply(p: Painting, t: number): void {
 
 // ---------- undo ----------
 
-interface Snapshot { size: MapSizeKey; terrain: Uint8Array; relief: Uint8Array; biome: (BiomeKey | null)[]; rivers: number[][]; volcanoes: number[]; starts: Record<string, number> }
-const snap = (s: MapSizeKey): Snapshot => { const p = painting(s); return { size: s, terrain: p.terrain.slice(), relief: p.relief.slice(), biome: p.biome.slice(), rivers: p.rivers.map((r) => [...r]), volcanoes: [...p.volcanoes], starts: { ...p.starts } }; };
+interface Snapshot { size: MapSizeKey; terrain: Uint8Array; relief: Uint8Array; biome: (BiomeKey | null)[]; look: Int8Array; rivers: number[][]; volcanoes: number[]; starts: Record<string, number> }
+const snap = (s: MapSizeKey): Snapshot => { const p = painting(s); return { size: s, terrain: p.terrain.slice(), relief: p.relief.slice(), biome: p.biome.slice(), look: p.look.slice(), rivers: p.rivers.map((r) => [...r]), volcanoes: [...p.volcanoes], starts: { ...p.starts } }; };
 const undos: Snapshot[] = [], redos: Snapshot[] = [];
 function restore(from: Snapshot[], to: Snapshot[]): void {
   const s = from.pop();
   if (!s) return;
   to.push(snap(s.size));
   const p = painting(s.size);
-  p.terrain.set(s.terrain); p.relief.set(s.relief); s.biome.forEach((b, i) => { p.biome[i] = b; });
+  p.terrain.set(s.terrain); p.relief.set(s.relief); p.look.set(s.look); s.biome.forEach((b, i) => { p.biome[i] = b; });
   p.rivers = s.rivers.map((r) => [...r]);
   p.volcanoes = [...s.volcanoes];
   p.starts = { ...s.starts };
@@ -396,7 +410,7 @@ function startClick(t: number): void {
 function pick(t: number): void {
   const p = painting(size);
   tool = p.terrain[t] !== LAND ? { kind: 'terrain', v: p.terrain[t]! }
-    : p.biome[t] ? { kind: 'biome', v: p.biome[t]! }
+    : p.biome[t] ? { kind: 'biome', v: p.biome[t]!, look: p.look[t]! }
     : p.relief[t] ? { kind: 'relief', v: p.relief[t]! } : { kind: 'terrain', v: LAND };
   markTool();
 }
@@ -406,7 +420,7 @@ function hover(t: number): void {
   if (t < 0) { el.classList.add('hidden'); return; }
   const p = painting(size), [la, lo] = latLon(globeFor(size).tiles[t]!.center);
   const what = p.terrain[t] === SEA ? 'Sea' : p.terrain[t] === LAKE ? 'Lake'
-    : `${p.volcanoes.includes(t) ? 'Volcano' : ['Flat', 'Hills', 'Mountains'][p.relief[t]!]} · ${p.biome[t] ? paintName(p.biome[t]!) : 'biome by climate'}`;
+    : `${p.volcanoes.includes(t) ? 'Volcano' : ['Flat', 'Hills', 'Mountains'][p.relief[t]!]} · ${p.biome[t] ? paintName(p.biome[t]!, p.look[t]!) + (p.look[t]! < 0 ? ' (look by continent)' : '') : 'biome by climate'}`;
   const begins = Object.keys(p.starts).filter((k) => p.starts[k] === t).join(', ');
   el.innerHTML = `${what}${begins ? ` · <b>${begins} begin here</b>` : ''}<br><small>tile ${t} · ${Math.abs(la).toFixed(1)}°${la >= 0 ? 'N' : 'S'} ${Math.abs(lo).toFixed(1)}°${lo >= 0 ? 'E' : 'W'}</small>`;
   el.classList.remove('hidden');
@@ -488,13 +502,13 @@ $('copy').addEventListener('click', () => {
   if (from === size) return;
   record();
   const q = resample(painting(from), globeFor(from), globeFor(size)), p = painting(size);
-  p.terrain.set(q.terrain); p.relief.set(q.relief); q.biome.forEach((b, i) => { p.biome[i] = b; });
+  p.terrain.set(q.terrain); p.relief.set(q.relief); p.look.set(q.look); q.biome.forEach((b, i) => { p.biome[i] = b; });
   dirty.add(size); recolor(); changed();
 });
 $('clear').addEventListener('click', () => {
   record();
   const p = painting(size);
-  p.terrain.fill(SEA); p.relief.fill(FLAT); p.biome.fill(null); p.rivers = []; p.volcanoes = []; p.starts = {}; drawing = null;
+  p.terrain.fill(SEA); p.relief.fill(FLAT); p.biome.fill(null); p.look.fill(-1); p.rivers = []; p.volcanoes = []; p.starts = {}; drawing = null;
   dirty.add(size); recolor(); drawRivers(); drawStarts(); changed();
 });
 $('save').addEventListener('click', () => { void save(); });

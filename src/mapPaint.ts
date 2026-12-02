@@ -17,6 +17,9 @@ export interface Painting {
   terrain: Uint8Array;           // SEA, LAND or LAKE
   relief: Uint8Array;            // FLAT, HILLS or MOUNTAINS (land only)
   biome: (BiomeKey | null)[];    // painted biome (land only), or null: the climate's
+  // Which of its kind's looks a painted tile shows (terrain.ts KIND_LOOKS: its place in its kind's list), or -1:
+  // its continent's choice among its biome's. (A look is of one biome: painted with it.)
+  look: Int8Array;
   // Rivers drawn by hand, each the corners it runs through from source to mouth (rivers.ts: a corner is a
   // triangle of the grid, a river runs along tile borders). If there are any, the map has these and no others.
   rivers: number[][];
@@ -30,7 +33,7 @@ export interface Painting {
 
 // Each layer is one character per tile, run-length coded ("120.3#": 120
 // tiles of '.', then 3 of '#').
-export interface StoredPainting { terrain: string; relief: string; biome: string; rivers?: number[][]; volcanoes?: number[]; starts?: Record<string, number> }
+export interface StoredPainting { terrain: string; relief: string; biome: string; look?: string; rivers?: number[][]; volcanoes?: number[]; starts?: Record<string, number> }
 export type PaintFile = Partial<Record<MapSizeKey, StoredPainting>>;
 
 const TERRAIN_CH = '.#o';
@@ -40,6 +43,7 @@ export const PAINTABLE_BIOMES = [
   'mediterranean', 'hotDesert', 'savanna', 'monsoonForest', 'jungle',
 ] as const satisfies readonly BiomeKey[];
 const BIOME_CH = '-ItTcspFRmdvMJ'; // '-' = the climate's, then PAINTABLE_BIOMES in order
+const LOOK_CH = '-abcdefgh'; // '-' = its continent's, then a kind's looks in order
 
 export function encodeRuns(chars: string): string {
   let out = '';
@@ -63,6 +67,7 @@ export function store(p: Painting): StoredPainting {
     terrain: encodeRuns(Array.from(p.terrain, (v) => TERRAIN_CH[v]!).join('')),
     relief: encodeRuns(Array.from(p.relief, (v) => RELIEF_CH[v]!).join('')),
     biome: encodeRuns(p.biome.map((b) => BIOME_CH[b ? PAINTABLE_BIOMES.indexOf(b as typeof PAINTABLE_BIOMES[number]) + 1 : 0]!).join('')),
+    ...(p.look.some((l) => l >= 0) ? { look: encodeRuns(Array.from(p.look, (l) => LOOK_CH[l + 1]!).join('')) } : {}),
     ...(p.rivers.length ? { rivers: p.rivers.map((r) => [...r]) } : {}),
     ...(p.volcanoes.length ? { volcanoes: [...p.volcanoes] } : {}),
     ...(Object.keys(p.starts).length ? { starts: { ...p.starts } } : {}),
@@ -75,13 +80,14 @@ export function load(s: StoredPainting, n: number): Painting {
     terrain: code(s.terrain, TERRAIN_CH),
     relief: code(s.relief, RELIEF_CH),
     biome: Array.from(b, (i) => (i ? PAINTABLE_BIOMES[i - 1]! : null)),
+    look: s.look ? Int8Array.from(decodeRuns(s.look, n), (c) => LOOK_CH.indexOf(c) - 1) : new Int8Array(n).fill(-1),
     rivers: (s.rivers ?? []).map((r) => [...r]),
     volcanoes: [...(s.volcanoes ?? [])],
     starts: { ...(s.starts ?? {}) },
   };
 }
 
-export const blank = (n: number): Painting => ({ terrain: new Uint8Array(n), relief: new Uint8Array(n), biome: new Array<BiomeKey | null>(n).fill(null), rivers: [], volcanoes: [], starts: {} });
+export const blank = (n: number): Painting => ({ terrain: new Uint8Array(n), relief: new Uint8Array(n), biome: new Array<BiomeKey | null>(n).fill(null), look: new Int8Array(n).fill(-1), rivers: [], volcanoes: [], starts: {} });
 
 // ---------- between sizes ----------
 
@@ -95,6 +101,7 @@ export function resample(p: Painting, from: Globe, to: Globe): Painting {
     out.terrain[t.id] = p.terrain[near]!;
     out.relief[t.id] = p.relief[near]!;
     out.biome[t.id] = p.biome[near]!;
+    out.look[t.id] = p.look[near]!;
   }
   return out;
 }

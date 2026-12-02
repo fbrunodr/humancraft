@@ -1108,6 +1108,11 @@ const file: PaintFile = {};
 let failed = false;
 for (const size of [EARTH_SIZE]) {
   const { paint, globe, notes } = paintSize(size);
+  // (Each tile's look, painted in the map editor, is kept from the map as it stands, where its biome is still the same.)
+  try {
+    const was = (JSON.parse(readFileSync(new URL('../src/maps/earth.json', import.meta.url), 'utf8')) as PaintFile)[size];
+    if (was) { const old = load(was, globe.tiles.length); for (let t = 0; t < globe.tiles.length; t++) if (old.biome[t] && old.biome[t] === paint.biome[t]) paint.look[t] = old.look[t]!; }
+  } catch { /* (no map yet) */ }
   file[size] = store(paint);
   let land = 0, lakes = 0, hills = 0, mountains = 0;
   for (let t = 0; t < globe.tiles.length; t++) {
