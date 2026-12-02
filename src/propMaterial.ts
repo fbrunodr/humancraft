@@ -351,24 +351,32 @@ const ROAM_DECL = `
         float way = 0.0, s = 0.0, f0 = 0.5;
         float ang = 0.0;
         if (wander > 0.0) {
-          vec2 z = 0.8 * roamSpot(n - 1.0, h), a = 0.8 * roamSpot(n, h), b = 0.8 * roamSpot(n + 1.0, h), c = 0.8 * roamSpot(n + 2.0, h);
-          float L = max(length(b - a), 1e-7);
+          // Its way: round a smooth closed loop of its own within its circle (a wobbling ellipse: its own size, tilt
+          // and way round), a stretch of it at a time. A loop has no corners: it never turns faster than the loop
+          // bends, as it did between spots picked anywhere (a spot behind it meant a turn on the spot, walking).
+          float R = 0.8 * wander, dirn = roamHash(1.0, h) < 0.5 ? -1.0 : 1.0;
+          float ea = 0.7 + 0.15 * roamHash(2.0, h), eb = 0.6 + 0.2 * roamHash(3.0, h), ec = 0.08 * roamHash(4.0, h), ed = 0.08 * roamHash(5.0, h);
+          float pe = 6.2831853 * roamHash(6.0, h), pf = 6.2831853 * roamHash(7.0, h), q = 6.2831853 * roamHash(8.0, h), cq = cos(q), sq = sin(q);
+          // (Where it stands before and after this stretch, along the loop: about an eighth of the way round each time.)
+          float t0 = dirn * (n * 0.8 + 0.35 * roamHash(n + 0.75, h)) + 6.2831853 * h, t1 = dirn * ((n + 1.0) * 0.8 + 0.35 * roamHash(n + 1.75, h)) + 6.2831853 * h;
+          float L = max(R * 0.7 * abs(t1 - t0), 1e-7);
           float fw = clamp(1.5 * L / (stride / 1.25) / T, 0.06, 0.7);
           f0 = 1.0 - fw;
           s = clamp((f - f0) / fw, 0.0, 1.0);
-          float e = s * s * (3.0 - 2.0 * s);
-          vec2 ma = L * normalize(b - z + 1e-7), mb = L * normalize(c - a + 1e-7);
-          vec2 p = (2.0 * e * e * e - 3.0 * e * e + 1.0) * a + (e * e * e - 2.0 * e * e + e) * ma + (-2.0 * e * e * e + 3.0 * e * e) * b + (e * e * e - e * e) * mb;
-          vec2 d = vec2(0.0);
-          // (The way walked so far: the curve's length, summed along it.)
+          float e = s * s * (3.0 - 2.0 * s), t = mix(t0, t1, e);
+          vec2 p = vec2(ea * cos(t) + ec * sin(2.0 * t + pe), eb * sin(t) + ed * cos(2.0 * t + pf));
+          vec2 v = vec2(0.0);
+          // (The way walked so far: the loop's length from where it stood, summed along it.)
           for (int i = 0; i <= 8; i++) {
-            float t = e * float(i) / 8.0;
-            d = (6.0 * t * t - 6.0 * t) * (a - b) + (3.0 * t * t - 4.0 * t + 1.0) * ma + (3.0 * t * t - 2.0 * t) * mb;
-            way += length(d) * (i == 0 || i == 8 ? 1.0 : (i - 2 * (i / 2) == 1 ? 4.0 : 2.0));
+            float u = mix(t0, t, float(i) / 8.0);
+            v = vec2(-ea * sin(u) + 2.0 * ec * cos(2.0 * u + pe), eb * cos(u) - 2.0 * ed * sin(2.0 * u + pf));
+            way += length(v) * (i == 0 || i == 8 ? 1.0 : (i - 2 * (i / 2) == 1 ? 4.0 : 2.0));
           }
-          way *= e / 24.0;
+          way *= R * abs(t - t0) / 24.0;
+          p = R * vec2(cq * p.x - sq * p.y, sq * p.x + cq * p.y);
+          v = dirn * vec2(cq * v.x - sq * v.y, sq * v.x + cq * v.y);
           off = vec3(p.x, 0.0, p.y);
-          ang = atan(d.y, d.x);
+          ang = atan(v.y, v.x);
         } else {
           // (No room: round its small loop, a few steps at a time.)
           float side = h < 0.5 ? -1.0 : 1.0;
