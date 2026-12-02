@@ -19,7 +19,7 @@ import { CELL, FOOTPRINT_CELLS, wallHeight, type Floors, type Footprint } from '
 import { mulberry32 } from './rng.ts';
 import type { Style } from './architecture.ts';
 import {
-  BAND, E, P, SMOKE, VARIANTS, VARIANT, VARIANT_LOOK, useOf, box, chimney, cypress, fence, frustum, gable, hip, onFace, palm, patch, pick, place, plant, ring, shrub, smokeFrom, storeys, tree, windows, yard, faceWidth,
+  BAND, E, P, SMOKE, VARIANTS, VARIANT, VARIANT_LOOK, useOf, box, chimney, cypress, fence, frustum, gable, hip, onFace, palm, patch, pick, place, plant, ring, shrub, smokeFrom, storeys, tree, trim, windows, yard, faceWidth,
   type Body, type Build, type Face, type G, type Lot, type Trade,
 } from './houseKit.ts';
 import { HOUSE_STYLES } from './styles/houses.ts';
@@ -462,6 +462,7 @@ function mirror(g: G): void {
 // street between tall houses is dim); its flat tops (terraces, roofs of
 // beaten earth) a tone of their own, darker and warmer than its walls, so
 // a roof reads as a roof.
+const EAVES_SHADE = 0.8, RIDGE_SHADE = 1.08;
 const FOOT_SHADE = [0.42, 0.39, 0.36] as const, TOP_SHADE = [0.68, 0.61, 0.54] as const;
 function ground(g: G): void {
   const pos = g.getAttribute('position'), col = g.getAttribute('color'), S = wallHeight(1);
@@ -470,7 +471,12 @@ function ground(g: G): void {
     a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
     const ny = b.sub(a).cross(c.sub(a)).normalize().y;
     const wall = Math.abs(ny) < 0.3, top = ny > 0.95 && a.y > 0.3 * S;
-    if (!wall && !top) continue;
+    if (!wall && !top) {
+      // (A pitched roof's slope: darker down at its eaves, lighter up at its ridge, as weather leaves it.)
+      const lo = Math.min(pos.getY(t), pos.getY(t + 1), pos.getY(t + 2)), hi = Math.max(pos.getY(t), pos.getY(t + 1), pos.getY(t + 2));
+      if (ny > 0.3 && hi - lo > 0.3 * S) for (let v = t; v < t + 3; v++) { const k = EAVES_SHADE + (RIDGE_SHADE - EAVES_SHADE) * ((pos.getY(v) - lo) / (hi - lo)); col.setXYZ(v, col.getX(v) * k, col.getY(v) * k, col.getZ(v) * k); }
+      continue;
+    }
     for (let v = t; v < t + 3; v++) {
       const u = Math.min(1, Math.max(0, pos.getY(v) / S)), k = wall ? 1 - u * u * (3 - 2 * u) : 1, to = wall ? FOOT_SHADE : TOP_SHADE;
       col.setXYZ(v, col.getX(v) * (1 + (to[0] - 1) * k), col.getY(v) * (1 + (to[1] - 1) * k), col.getZ(v) * (1 + (to[2] - 1) * k));
@@ -510,8 +516,10 @@ export function houseSmoke(kind: HouseKind): readonly (readonly [number, number,
   return smokes.get(kind) ?? [];
 }
 
-export function houseGeometry(kind: HouseKind): G {
-  let g = cache.get(kind);
+// (`shaded` false: as painted, without the shade baked into its colours (ground), built afresh: for the check of
+// faces sharing a plane, which tells them apart by their colours.)
+export function houseGeometry(kind: HouseKind, shaded = true): G {
+  let g = shaded ? cache.get(kind) : undefined;
   if (!g) {
     const { style, fp, floors, variant } = parseHouseKind(kind);
     const [cw, cd] = FOOTPRINT_CELLS[fp];
@@ -525,7 +533,7 @@ export function houseGeometry(kind: HouseKind): G {
       if (trade) built = lot.use === 'shop' ? trade.shops[variant % VARIANTS === 2 ? 0 : 1](lot) : trade.works(lot);
       else {
         Object.assign(VARIANT, { free: true, v: variant, body: null, wall: null, roof: null, roofY: null });
-        try { built = [...STYLE_BUILD[style](lot), ...wing(lot)]; } finally { VARIANT.free = false; }
+        try { built = [...STYLE_BUILD[style](lot), ...wing(lot)]; built.push(...trim(lot, built)); } finally { VARIANT.free = false; }
       }
     } finally { SMOKE.at = null; }
     const parts = built.map((p) => p.index ? p.toNonIndexed() : p);
@@ -536,6 +544,7 @@ export function houseGeometry(kind: HouseKind): G {
     for (const p of parts) p.dispose();
     g.setAttribute('leafMask', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
     g.computeVertexNormals();
+    if (!shaded) return g;
     ground(g);
     cache.set(kind, g);
   }

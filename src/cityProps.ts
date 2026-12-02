@@ -73,7 +73,8 @@ export interface Street {
 // A square, drawn by render.ts as paving on the ground (or a worked rural
 // area, in its ground colour).
 // (`layer`: what a wonder lays on the ground, a higher layer over a lower.)
-export interface Paving { points: THREE.Vector3[]; paved: boolean; rgb?: RGB; exact?: boolean; layer?: number }
+// (`earth`: a town's own ground, trodden earth as its middle tile's is: that tile.)
+export interface Paving { points: THREE.Vector3[]; paved: boolean; rgb?: RGB; exact?: boolean; layer?: number; earth?: number }
 // A wonder's sink as dug (wonderModels.ts Sink), drawn by render.ts: its
 // rim (directions, round it), its floor's triangles (indices into the
 // rim), the heights of its floor and water (as a spot's `ground`: over
@@ -108,6 +109,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 // A house's own shade of its style's colours (t 0..1, its draw): lighter or
 // darker than its neighbours, a little warmer or cooler, as walls plastered
 // and weathered in different years are; a street is never one flat tone.
+// The last dress era (cityDress.ts DressEra) whose towns stand on earth, not paving.
+const EARTH_UNTIL = 1;
 function houseTint(t: number): THREE.Color {
   const k = 0.82 + 0.24 * t, w = ((t * 7.13) % 1) - 0.5;
   return new THREE.Color(k * (1 + 0.05 * w), k, k * (1 - 0.09 * w));
@@ -613,7 +616,9 @@ export class CityProps {
       if (gr && lot[0]) put(tileUnder(s, b.stage), ...this.grounds(siteModelOf(b.model as WonderModelKind), gr, lot[0].matrix, unit * b.scale, mulberry32(mix(city.id, n + 0x3b)), sinks, pavings, () => true));
     });
     // (Exactly where painted: they meet the buildings' sides.)
-    for (const r of dressed.painting.roads) pavings.push({ points: r.map(toDir), paved: era > 0, rgb: dressed.roadRgb, exact: true });
+    // (Trodden earth between the houses until the Renaissance paves the town: EARTH_UNTIL.)
+    const earth = dressEraOf(era) <= EARTH_UNTIL ? { earth: city.tile } : {};
+    for (const r of dressed.painting.roads) pavings.push({ points: r.map(toDir), paved: era > 0, rgb: dressed.roadRgb, exact: true, ...earth });
     // (A wonder's lot paved as the streets right up to them: its model,
     // fitted a hair inside and square where its lot may not be, leaves no
     // grass showing round it.)
@@ -1567,7 +1572,8 @@ export class CityProps {
     const bare = isWonderModelKind(kind) && ON_BARE_GROUND.has(kind.slice('wonder|'.length));
     let base = bare ? (low + high) / 2 : high;
     // (A wonder on a pad barely sunk either: its pad stays over the town's paving, wonders/kit.ts PAD_Y.)
-    const sink = (bare || isWonderModelKind(kind) ? 0.00002 : 0.00012) * this.scale, shade = 0.92 + 0.12 * rand();
+    // (Nor a house: its yard lies over its foundation's top, a hair under it, and shows.)
+    const sink = (bare || isWonderModelKind(kind) || isHouseKind(kind) ? 0.00002 : 0.00012) * this.scale, shade = 0.92 + 0.12 * rand();
     // (One with something held up over the ground, as FAST's dish: raised
     // until the ground keeps under it everywhere, a sixteenth of a town cell
     // to spare. Its underside sampled over the model every few thousandths.)
@@ -1596,7 +1602,8 @@ export class CityProps {
       const fu = this.scale * PROP_SCALE * FOUNDATION_UNIT, fs = 0.0002 * this.scale;
       out.push({
         kind: 'foundation',
-        matrix: new THREE.Matrix4().compose(dir.clone().multiplyScalar(1 + low - fs), q, new THREE.Vector3((2 * lw * s * 1.0) / fu, (base - low + fs) / fu, (2 * ld * s * 1.0) / fu)),
+        // (Its top a hair under the lot's own ground, which is sunk: the yard shows, its path and its lawn, not the foundation's stone over it.)
+        matrix: new THREE.Matrix4().compose(dir.clone().multiplyScalar(1 + low - fs), q, new THREE.Vector3((2 * lw * s * 1.0) / fu, Math.max(fs, base - sink - 0.00002 * this.scale - low + fs) / fu, (2 * ld * s * 1.0) / fu)),
         color: new THREE.Color(1, 1, 1).multiplyScalar(0.92 + 0.1 * rand()),
         leaf: new THREE.Color(FOUNDATION_STYLE[((owner % FOUNDATION_STYLE.length) + FOUNDATION_STYLE.length) % FOUNDATION_STYLE.length]!),
       });

@@ -134,17 +134,27 @@ export function onFace(b: Body, face: Face, along: number, y: number, w: number,
 export const faceWidth = (b: Body, f: Face) => (f === 'front' || f === 'back' ? b.w : b.d);
 // Windows on a face, floor by floor: as many as fit `spacing` apart (the
 // middle of the ground floor of the front left for the door when `door`).
+const WINDOW_GROW = 1.3;
 export interface WinOpts { w: number; h: number; spacing: number; sill: number; color: number; frame?: number | undefined; shutter?: number | undefined; door?: boolean; floors: number; storey: number; base: number }
 export function windows(b: Body, face: Face, o: WinOpts): G[] {
   const out: G[] = [], fw = faceWidth(b, face), n = Math.max(1, Math.floor((fw - 0.004) / o.spacing));
+  // (Larger than the style names them, WINDOW_GROW, where their bay has the room: openings that read from where a
+  // town is looked at. Each set in its wall: a reveal round it in the wall's shade, a sill under it catching the
+  // light (the sill on houses of one or two floors: a taller one has too many windows for it); a home's, whose walls' colour is known.)
+  const bay = fw / n, wall = VARIANT.free && o.floors <= 4 ? VARIANT.wall : null;
+  const gw = Math.max(o.w, Math.min(o.w * WINDOW_GROW, bay * (o.shutter !== undefined ? 0.36 : 0.6))), gh = Math.max(o.h, Math.min(o.h * WINDOW_GROW, o.storey - o.sill - 0.001));
+  const frame = o.frame ?? (wall !== null ? shade(wall, 0.64) : undefined);
   for (let f = 0; f < o.floors; f++) {
     for (let i = 0; i < n; i++) {
-      const along = (i - (n - 1) / 2) * (fw / n);
-      if (o.door && f === 0 && face === 'front' && Math.abs(along) < fw / n / 2) continue;
+      const along = (i - (n - 1) / 2) * bay;
+      if (o.door && f === 0 && face === 'front' && Math.abs(along) < bay / 2) continue;
       const y = b.y + o.base + f * o.storey + o.sill;
-      if (o.frame !== undefined) out.push(onFace(b, face, along, y - 0.0005, o.w + 0.001, o.h + 0.001, o.frame, FRAME));
-      out.push(onFace(b, face, along, y, o.w, o.h, o.color));
-      if (o.shutter !== undefined) for (const s of [-1, 1]) out.push(onFace(b, face, along + s * (o.w / 2 + o.w * 0.28), y, o.w * 0.5, o.h, o.shutter));
+      // (Beside the door, as the style drew them: its door is as wide as it left room for.)
+      const beside = o.door === true && f === 0 && face === 'front', w = beside ? o.w : gw, h = beside ? o.h : gh;
+      if (frame !== undefined) out.push(onFace(b, face, along, y - 0.0005, w + 0.001, h + 0.001, frame, FRAME));
+      out.push(onFace(b, face, along, y, w, h, o.color));
+      if (wall !== null && o.floors <= 2) out.push(onFace(b, face, along, y - 0.0007, w + 0.0014, 0.0005, shade(wall, 1.16), E * 1.5));
+      if (o.shutter !== undefined) for (const s of [-1, 1]) out.push(onFace(b, face, along + s * (w / 2 + w * 0.28), y, w * 0.5, h, o.shutter));
     }
   }
   return out;
@@ -171,10 +181,38 @@ export function place(l: Lot, cw: number, cd: number, setback: number): Body {
   return b;
 }
 // The ground of the lot, a path from the door to the street.
+// (Both darker and earthier than the style names them, YARD_SHADE, PATH_SHADE: ground lived on, under walls that
+// stand lighter than it; the path the paler of the two, as feet wear it.)
+const YARD_SHADE = [0.62, 0.57, 0.5] as const, PATH_SHADE = [0.8, 0.76, 0.7] as const;
+const shaded = (c: number, k: readonly [number, number, number]): number =>
+  (Math.round(((c >> 16) & 255) * k[0]) << 16) | (Math.round(((c >> 8) & 255) * k[1]) << 8) | Math.round((c & 255) * k[2]);
+// The shade a building casts on the ground at its foot whatever the sun (the sky's light shut out by its walls): a
+// band of the yard round its body, darkest against the walls (CONTACT_SHADE), fading out CONTACT_REACH from them (no
+// farther than the lot's edge).
+// (Over all a style lays flat in its yard, which lie at 0.0003 to 0.0009, a ten-thousandth apart: on a plane of its own, never one of theirs.)
+const CONTACT_REACH = 0.005, CONTACT_SHADE = 0.34, CONTACT_Y = 0.00105;
+function contact(l: Lot, b: Body, c: number): G[] {
+  const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, y = CONTACT_Y;
+  const X0 = Math.max(-l.lw * 0.98, x0 - CONTACT_REACH), X1 = Math.min(l.lw * 0.98, x1 + CONTACT_REACH), Z0 = Math.max(-l.ld * 0.98, z0 - CONTACT_REACH), Z1 = Math.min(l.ld * 0.98, z1 + CONTACT_REACH);
+  const inner = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const, outer = [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]] as const;
+  return inner.map((p, k) => {
+    const q = inner[(k + 1) % 4]!, P1 = outer[k]!, Q1 = outer[(k + 1) % 4]!;
+    // (A plane's four corners moved to the band's: the first two against the wall.)
+    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pos = g.getAttribute('position');
+    pos.setXYZ(0, p[0], y, p[1]); pos.setXYZ(1, q[0], y, q[1]); pos.setXYZ(2, P1[0], y, P1[1]); pos.setXYZ(3, Q1[0], y, Q1[1]);
+    const out = P(g, c), col = out.getAttribute('color'), op = out.getAttribute('position');
+    for (let v = 0; v < col.count; v++) {
+      const near = Math.abs(op.getX(v) - Math.max(x0, Math.min(x1, op.getX(v)))) + Math.abs(op.getZ(v) - Math.max(z0, Math.min(z1, op.getZ(v)))) < 1e-6;
+      if (near) col.setXYZ(v, col.getX(v) * CONTACT_SHADE, col.getY(v) * CONTACT_SHADE, col.getZ(v) * CONTACT_SHADE);
+    }
+    return out;
+  });
+}
 export function yard(l: Lot, b: Body, ground: number, path: number, pathW = 0.005): G[] {
-  const out = [patch(2 * l.lw * 0.98, 2 * l.ld * 0.98, ground)];
+  const out = [patch(2 * l.lw * 0.98, 2 * l.ld * 0.98, shaded(ground, YARD_SHADE))];
   const front = b.z + b.d / 2, len = l.ld - front;
-  if (len > 0.001) out.push(patch(pathW, len, path, b.x, front + len / 2, 0.0005));
+  if (len > 0.001) out.push(patch(pathW, len, shaded(path, PATH_SHADE), b.x, front + len / 2, 0.0005));
+  out.push(...contact(l, b, shaded(ground, YARD_SHADE)));
   return out;
 }
 // A fence or wall round the lot (open at the path).
@@ -342,3 +380,106 @@ export const steps = (from: number, to: number, step: number): number[] => {
   for (let y = from; y < to - 1e-9; y += step) out.push(y);
   return out;
 };
+
+// ---------- what every home gains ----------
+
+// What a home's own style did not give it, added to any style's (houses.ts houseGeometry, after the style built it):
+// where its roof is flat, a parapet's lip and its shadow under it, beams' ends out of an earthen wall, things left
+// on the roof (a rug, jars, a shade of cloth on poles), stairs up the side of a two-floor house; under a pitched
+// roof, the eaves' shadow along the walls' tops; an awning over the door; in the yard, crates, jars, a barrel,
+// firewood, washing on a line. Each only where there is room: nothing built stands there already (taken), and the
+// body's box does reach its top at its full size (some styles' step in, or stand on posts: those keep only the yard's).
+const CLOTH = [0xb5452f, 0x2f7f86, 0xd9a441, 0x3f5fa8, 0xe6dcc4, 0x8a3f6a] as const;
+// (The shadow lines under a parapet and the eaves: nearer the wall than a style's own bands, BAND, which lie over them.)
+const SHADOW_BAND = BAND * 0.5;
+const WOOD = 0x5a4030, CLAY = 0x9a6244, CRATE = 0x8a6a45, LOGS = 0x6a4a30;
+// (By its faces, not its corners: a wide step or a platform has none near its middle. A face counts where its
+// outline's box on the ground reaches the spot and it rises over y0.)
+function taken(built: readonly G[], x: number, z: number, r: number, y0: number): boolean {
+  for (const g0 of built) {
+    const g = g0.index ? g0.toNonIndexed() : g0, p = g.getAttribute('position');
+    for (let t = 0; t + 2 < p.count; t += 3) {
+      if (Math.max(p.getY(t), p.getY(t + 1), p.getY(t + 2)) <= y0) continue;
+      if (Math.min(p.getX(t), p.getX(t + 1), p.getX(t + 2)) < x + r && Math.max(p.getX(t), p.getX(t + 1), p.getX(t + 2)) > x - r
+        && Math.min(p.getZ(t), p.getZ(t + 1), p.getZ(t + 2)) < z + r && Math.max(p.getZ(t), p.getZ(t + 1), p.getZ(t + 2)) > z - r) return true;
+    }
+  }
+  return false;
+}
+function reaches(built: readonly G[], x: number, y: number, z: number): boolean {
+  for (const g of built) {
+    const p = g.getAttribute('position');
+    for (let v = 0; v < p.count; v++) if (Math.abs(p.getX(v) - x) < 0.0009 && Math.abs(p.getY(v) - y) < 0.0009 && Math.abs(p.getZ(v) - z) < 0.0009) return true;
+  }
+  return false;
+}
+export function trim(l: Lot, built: readonly G[]): G[] {
+  const b = VARIANT.body, wall = VARIANT.wall;
+  if (!b || wall === null || l.floors === 12) return [];
+  const out: G[] = [], r = l.rand, top = b.y + b.h, x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+  const all = (): readonly G[] => [...built, ...out];
+  const cloth = (): number => CLOTH[Math.floor(r() * CLOTH.length)]!;
+  const boxed = reaches(built, x1, top, z1) && reaches(built, x0, top, z0);
+  const flat = VARIANT.roof === null, warm = ((wall >> 16) & 255) > (wall & 255) * 1.15, storey = b.h / l.floors;
+  if (boxed) {
+    if (flat) {
+      out.push(ring(b.w + 0.0009, 0.0015, b.d + 0.0009, shade(wall, 1.1), { x: b.x, y: top, z: b.z }));
+      out.push(...ALL.map((f) => onFace(b, f, 0, top - 0.0009, faceWidth(b, f), 0.0009, shade(wall, 0.62), SHADOW_BAND)));
+      // Beams' ends along the front, under the roof they carry.
+      if (warm && l.floors <= 2 && r() < 0.7) {
+        const n = Math.max(2, Math.floor(b.w / 0.0046));
+        for (let i = 0; i < n; i++) out.push(...box(0.0007, 0.0007, 0.0018, WOOD, { x: x0 + ((i + 0.5) * b.w) / n, y: top - 0.0032, z: z1 + 0.00073 }));
+      }
+      // On the roof, toward its corners.
+      if (l.floors <= 3 && b.w > 0.014 && b.d > 0.012) {
+        const spots = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([sx, sz]) => [b.x + sx * (b.w / 2 - 0.0052), b.z + sz * (b.d / 2 - 0.0045)] as const);
+        let n = 0;
+        for (const [x, z] of spots) {
+          if (n >= 2 || r() < 0.4 || taken(all(), x, z, 0.0042, top + 0.0001)) continue;
+          n++;
+          const k = r();
+          if (k < 0.4) {
+            // A rug laid out, a band of another colour across it.
+            out.push(patch(0.0062, 0.0042, cloth(), x, z, top + 0.00045), patch(0.0062, 0.0011, cloth(), x, z, top + 0.0006));
+          } else if (k < 0.7) {
+            for (const [dx, dz, s] of [[-0.0012, 0, 1], [0.0011, 0.0008, 0.8], [0.0002, -0.0014, 0.7]] as const) out.push(...drum(0.0009 * s, 0.0006 * s, 0.0022 * s, 5, CLAY, { x: x + dx, y: top, z: z + dz }, shade(CLAY, 0.5)));
+          } else {
+            // A shade: a cloth on four poles.
+            for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) out.push(cyl(0.00025, 0.00025, 0.0042, 3, WOOD, { x: x + sx * 0.0028, y: top, z: z + sz * 0.002 }));
+            out.push(P(new THREE.PlaneGeometry(0.0062, 0.0046).rotateX(-Math.PI / 2 + 0.1), cloth(), { x, y: top + 0.0042, z }));
+          }
+        }
+      }
+      // Stairs up the side to the roof.
+      if (l.floors === 2 && r() < 0.5 && x1 + 0.0036 < l.lw * 0.94 && !taken(all(), x1 + 0.0018, b.z, 0.0016, 0.0012)) {
+        const n = 7, run = Math.min(b.d * 0.8, 0.02);
+        for (let i = 0; i < n; i++) out.push(...box(0.003, ((i + 1) * b.h) / n, run / n, wall, { x: x1 + 0.0015, z: z1 - 0.001 - (run * (i + 0.5)) / n }));
+      }
+    } else out.push(...ALL.map((f) => onFace(b, f, 0, top - 0.0016, faceWidth(b, f), 0.0016, shade(wall, 0.6), SHADOW_BAND)));
+    // An awning over the door: a cloth sloping out from the wall on two poles.
+    if (l.ld - z1 > 0.0065 && r() < 0.45 && !taken(all(), b.x, z1 + 0.003, 0.003, 0.0016)) {
+      const sh = storey * 0.8, w = 0.0088;
+      out.push(P(new THREE.PlaneGeometry(w, 0.0052).rotateX(-Math.PI / 2 + 0.4), cloth(), { x: b.x, y: sh, z: z1 + 0.0024 }));
+      for (const sx of [-1, 1]) out.push(cyl(0.00025, 0.00025, sh - 0.001, 3, WOOD, { x: b.x + sx * w * 0.46, z: z1 + 0.0047 }));
+    }
+  }
+  // In the yard, against the walls.
+  const spots: (readonly [number, number])[] = [[x0 - 0.0034, b.z], [x1 + 0.0034, b.z - b.d * 0.25], [b.x - b.w * 0.25, z0 - 0.0034], [b.x + b.w * 0.3, z0 - 0.0034]];
+  let n = 0;
+  for (const [x, z] of spots) {
+    if (n >= 2 || r() < 0.35 || Math.abs(x) > l.lw * 0.9 - 0.003 || Math.abs(z) > l.ld * 0.9 - 0.003 || taken(all(), x, z, 0.0033, 0.0012)) continue;
+    n++;
+    const k = r();
+    if (k < 0.25) out.push(...box(0.0028, 0.0026, 0.0028, CRATE, { x, z }, shade(CRATE, 1.15)), ...box(0.002, 0.0019, 0.002, shade(CRATE, 0.85), { x: x + 0.0027, z: z + 0.0004 }, CRATE));
+    else if (k < 0.45) for (const [dx, dz, s] of [[-0.0011, 0, 1], [0.0011, 0.0006, 0.75]] as const) out.push(...drum(0.001 * s, 0.0007 * s, 0.0024 * s, 5, CLAY, { x: x + dx, z: z + dz }, shade(CLAY, 0.5)));
+    else if (k < 0.6) out.push(...drum(0.0013, 0.0013, 0.0027, 6, 0x7a5a3a, { x, z }, 0x5a4030));
+    else if (k < 0.8) out.push(...box(0.0052, 0.0019, 0.0021, LOGS, { x, z }, shade(LOGS, 1.2)));
+    else if (l.floors <= 2) {
+      // Washing on a line between two poles.
+      const along = Math.abs(x - b.x) > Math.abs(z - b.z);
+      for (const e of [-1, 1]) out.push(cyl(0.00025, 0.00025, 0.0048, 3, WOOD, along ? { x, z: z + e * 0.003 } : { x: x + e * 0.003, z }));
+      for (const e of [-1, 0, 1]) out.push(P(new THREE.PlaneGeometry(0.0015, 0.0021), cloth(), along ? { x, y: 0.0034, z: z + e * 0.0018, ry: Math.PI / 2 } : { x: x + e * 0.0018, y: 0.0034, z }));
+    }
+  }
+  return out;
+}

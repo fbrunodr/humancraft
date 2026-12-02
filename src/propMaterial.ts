@@ -615,6 +615,33 @@ float surfaceShade(vec3 c, vec3 P, vec3 N) {
 }
 `;
 
+// A house's weather (makePropMaterial `weather`, with `surfaces`): what shows of a wall's or a roof's surface from
+// where towns are looked at, when a brick is finer than a pixel: plaster and paint in patches lighter and darker,
+// the rain's streaks down the walls, a roof's own blotches; the fine grit only near. Each house its own (vSurfP is
+// shifted by where it stands: SURFACE_SEED).
+const SURFACE_SEED = /* glsl */ `
+  #ifdef USE_INSTANCING
+    vSurfP += (fract(sin(instanceMatrix[3].xyz * 91731.7) * 43758.5453) - 0.5) * uStorey * 40.0;
+  #endif
+`;
+const WEATHER_FRAGMENT = /* glsl */ `
+float weatherShade(vec3 c, vec3 P, vec3 N) {
+  float S = uStorey;
+  if (dot(c, vec3(0.3, 0.59, 0.11)) < 0.03) return 1.0; // (windows, doors: dark glass and wood)
+  if (abs(N.y) < 0.3) {
+    vec2 t = normalize(vec2(-N.z, N.x) + 1e-5);
+    vec2 q = vec2(dot(P.xz, t), P.y);
+    float mottle = 0.6 * sNoise(q / (S * 0.9)) + 0.4 * sNoise(q / (S * 0.28)) - 0.5;
+    float streak = smoothstep(0.5, 0.9, sNoise(vec2(q.x / (S * 0.11), q.y / (S * 1.7)))) * smoothstep(0.35, 0.7, sNoise(q / (S * 1.3) + 7.0));
+    float grit = sShow(q.y, S * 0.05) * 0.14 * (sNoise(q / (S * 0.05)) - 0.5);
+    return 1.0 + 0.26 * mottle - 0.2 * streak + grit;
+  }
+  vec2 q = P.xz;
+  float blotch = 0.6 * sNoise(q / (S * 0.8)) + 0.4 * sNoise(q / (S * 0.25)) - 0.5;
+  return 1.0 + 0.24 * blotch + sShow(q.x, S * 0.06) * 0.12 * (sNoise(q / (S * 0.06)) - 0.5);
+}
+`;
+
 // `flora` (trees, shrubs, ground cover): smooth shading over the models'
 // clump normals (propCatalog.ts: fluffy foliage), crowns darker underneath
 // (leafShade), and the leaves stirring in the wind (`time`, seconds, kept
@@ -641,7 +668,7 @@ function animalSheet(): { value: THREE.Texture | null } {
   }
   return ANIMALS;
 }
-export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Vector3, flora?: FloraUniforms, smooth = false, roam?: { value: number }, surfaces?: number): THREE.MeshStandardMaterial {
+export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Vector3, flora?: FloraUniforms, smooth = false, roam?: { value: number }, surfaces?: number, weather = false): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: smooth ? 0.85 : 1, flatShading: !flora && !smooth, side: THREE.DoubleSide });
   const day = sunDir !== undefined;
   mat.onBeforeCompile = (shader) => {
@@ -656,6 +683,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         ${roam ? ROAM_NORMAL : ''}`)
       .replace('#include <common>', `#include <common>
         ${surfaces ? 'varying vec3 vSurfP; varying vec3 vSurfN;' : ''}
+        ${surfaces && weather ? 'uniform float uStorey;' : ''}
         ${roam ? ROAM_DECL : ''}
         ${flora ? FLORA_VERTEX_DECL : 'attribute float leafMask; attribute vec3 cardUv;'}
         attribute float leafShade;
@@ -668,6 +696,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCard = cardUv;
         ${surfaces ? SURFACE_VERTEX : ''}
+        ${surfaces && weather ? SURFACE_SEED : ''}
         ${flora ? FLORA_VERTEX : ''}
         ${roam ? ROAM_VERTEX : ''}`)
       .replace('#include <shadowmap_vertex>', !flora ? '#include <shadowmap_vertex>' : `
@@ -706,7 +735,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         varying float vDay;
         varying vec3 vCard;
         ${flora ? 'varying float vBare; varying vec3 vInst;' : ''}
-        ${surfaces ? `varying vec3 vSurfP; varying vec3 vSurfN; uniform float uStorey; ${SURFACE_FRAGMENT}` : ''}
+        ${surfaces ? `varying vec3 vSurfP; varying vec3 vSurfN; uniform float uStorey; ${SURFACE_FRAGMENT} ${weather ? WEATHER_FRAGMENT : ''}` : ''}
         ${flora ? `uniform float uImpostorRows; ${CARD_TEXEL} ${BARK_GLSL}` : ''}
         ${GRADE_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -729,7 +758,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         if (vCard.z > 6.5 && vCard.z < 7.5) diffuseColor.rgb *= texture2D(uAnimals, vCard.xy).rgb;`).replace('#include <common>', `#include <common>
         uniform sampler2D uAnimals;`);
     if (surfaces) frag = frag.replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= surfaceShade(diffuseColor.rgb, vSurfP, normalize(vSurfN));`);
+        diffuseColor.rgb *= ${weather ? 'weatherShade' : 'surfaceShade'}(diffuseColor.rgb, vSurfP, normalize(vSurfN));`);
     if (flora) frag = frag.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         if (abs(vCard.z) > 0.5) normal *= faceDirection;
         // (The turf is lit from above on both sides, as a farm's crops and the ground under it are: no card darker for the way it faces.)
@@ -777,7 +806,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
     shader.fragmentShader = frag;
   };
   // Distinct programs per bounce, saturation and sun.
-  mat.customProgramCacheKey = () => `prop-${bounce}-${saturation}-${day}-${!!flora}-${smooth}-${!!roam}-${surfaces ?? 0}`;
+  mat.customProgramCacheKey = () => `prop-${bounce}-${saturation}-${day}-${!!flora}-${smooth}-${!!roam}-${surfaces ?? 0}-${weather}`;
   return mat;
 }
 

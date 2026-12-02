@@ -76,7 +76,7 @@ function wallRound(p: Painting): Pt[] | null {
 export type DressEra = 0 | 1 | 2 | 3 | 4;
 export const DRESS_ERA_NAME: readonly string[] = ['Ancient', 'Classical–Medieval', 'Renaissance', 'Industrial', 'Modern–Information'];
 // Roads by era: dirt, paving, asphalt.
-const ROAD_RGB: Record<DressEra, RGB> = { 0: [0.55, 0.49, 0.39], 1: [0.58, 0.57, 0.54], 2: [0.58, 0.57, 0.54], 3: [0.58, 0.57, 0.54], 4: [0.3, 0.3, 0.31] };
+const ROAD_RGB: Record<DressEra, RGB> = { 0: [0.55, 0.49, 0.39], 1: [0.47, 0.45, 0.42], 2: [0.47, 0.45, 0.42], 3: [0.47, 0.45, 0.42], 4: [0.3, 0.3, 0.31] };
 // Skyscrapers: one per this many citizens, from the Modern era (none
 // before) and from this size (none in a smaller city).
 const SKYSCRAPER_PER = 3;

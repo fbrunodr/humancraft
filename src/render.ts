@@ -208,7 +208,11 @@ const PAINT_LAYER = 0.00001; // how far each layer of what a wonder lays on the 
 const ROAD_KERB = [0.62, 0.59, 0.54] as const;
 // What the road material draws (roadUv.z): a track's packed earth, paved
 // streets, a town's paving, asphalt, a railway (ballast, sleepers, rails).
-const ROAD_KIND = { dirt: 0, paved: 1, square: 2, asphalt: 3, rail: 4 } as const;
+const ROAD_KIND = { dirt: 0, paved: 1, square: 2, asphalt: 3, rail: 4, earth: 5 } as const;
+// A town's trodden earth (ROAD_KIND.earth): its tile's packed earth, TOWN_EARTH_BARE of the way on to bare dirt (no
+// grass left in it), at this shade (darker than the walls standing on it, as ground walked on all day is), and the
+// soil scan's repeat over it (tile steps).
+const TOWN_EARTH_BARE = 0.5, TOWN_EARTH_SHADE = 0.8, TOWN_EARTH_REPEAT = 0.22;
 const ASPHALT_RGB = [0.27, 0.27, 0.28] as const, ASPHALT_EDGE = [0.48, 0.46, 0.42] as const;
 const BALLAST_RGB = [0.45, 0.42, 0.38] as const, BALLAST_EDGE = [0.38, 0.35, 0.31] as const;
 // A railway's half width: this share of a road's.
@@ -392,6 +396,8 @@ export class GlobeRenderer {
   // (Only the walls textured, as stone: propMaterial.ts SURFACE_FRAGMENT, at a storey's size; their
   // towers plain, one colour: on their narrow faces the courses only made stripes.)
   private readonly wallMat: THREE.MeshStandardMaterial;
+  // (A town's houses: weathered, propMaterial.ts WEATHER_FRAGMENT.)
+  private readonly houseMat: THREE.MeshStandardMaterial;
   // (People, animals, plants: round, smooth-shaded.)
   private readonly smoothMat = makePropMaterial(0.25, 0.7, this.sunDir, undefined, true, this.floraTime);
   private readonly roamDepth = makeRoamDepthMaterial(this.floraTime);
@@ -495,6 +501,7 @@ export class GlobeRenderer {
   constructor(canvas: HTMLCanvasElement, game: Game) {
     this.game = game;
     this.wallMat = makePropMaterial(0.32, 0.6, this.sunDir, undefined, false, undefined, wallHeight(1) * (CITY_CELL / CELL) * game.globe.avgEdgeAngle * Math.sqrt(3));
+    this.houseMat = makePropMaterial(0.32, 0.6, this.sunDir, undefined, false, undefined, wallHeight(1) * (CITY_CELL / CELL) * game.globe.avgEdgeAngle * Math.sqrt(3), true);
     this.scale = game.globe.avgEdgeAngle / REF_EDGE;
     this.cropFar.value = CROP_FAR * game.globe.avgEdgeAngle;
     // (Multisampled on the canvas: near, frames are drawn straight to it;
@@ -1677,7 +1684,7 @@ export class GlobeRenderer {
           // (A farm's crops are drawn with the flora, and hide from high up as its understory does.)
           // (Shrubs and fences of cards are drawn with it too, casting their shadows as trees do.)
           const cards = isRuralModelKind(kind) && isFloraRural(kind), crop = cards && isCropRural(kind);
-          mesh = new THREE.InstancedMesh(instanceGeometry(this.geometryOf(kind), cap), isFloraKind(kind) || cards ? this.propMat : isRuralModelKind(kind) && isSmoothRural(kind) ? this.smoothMat : kind === 'wallSegment' || kind === 'wallGate' ? this.wallMat : this.buildingMat, cap);
+          mesh = new THREE.InstancedMesh(instanceGeometry(this.geometryOf(kind), cap), isFloraKind(kind) || cards ? this.propMat : isRuralModelKind(kind) && isSmoothRural(kind) ? this.smoothMat : kind === 'wallSegment' || kind === 'wallGate' ? this.wallMat : isHouseKind(kind) ? this.houseMat : this.buildingMat, cap);
           // (The turf belongs to its tile as its trees do: shown from as far.)
           mesh.userData['hideAbove'] = kind === 'turf' ? Infinity : isFloraKind(kind) ? HIDE_ABOVE[CATALOG[kind].layer] : Infinity;
           // (Crops hide once the camera is higher than they reach, cullProps.)
@@ -1727,7 +1734,7 @@ export class GlobeRenderer {
             for (const [name, attr] of Object.entries((house ? houseFarGeometry(kind) : turf ? turfFarGeometry() : rural ? ruralFarGeometry(kind as RuralModelKind) : this.farGeometryOf(kind as CatalogKind)).attributes)) geo.setAttribute(name, attr);
             geo.setAttribute('leafTint', leaf);
             if (rural) geo.setAttribute('wander', wander);
-            far = new THREE.InstancedMesh(geo, house ? this.buildingMat : rural ? mesh.material : this.propMat, mesh.instanceMatrix.count);
+            far = new THREE.InstancedMesh(geo, house ? this.houseMat : rural ? mesh.material : this.propMat, mesh.instanceMatrix.count);
             if (house) mesh.userData['farAt'] = HOUSE_FAR;
             if (rural) mesh.userData['farAt'] = RURAL_FAR;
             far.instanceMatrix = mesh.instanceMatrix;
@@ -2176,6 +2183,14 @@ export class GlobeRenderer {
     }
     for (const pv of this.cityProps.pavings()) {
       const n0 = batches.top.pos.length;
+      if (pv.earth !== undefined) {
+        // (A town's own ground: its middle tile's packed earth all over it, the soil's grain laid in one frame round that middle, so no join shows.)
+        const c = g.tiles[pv.earth]!.center, e1 = new THREE.Vector3(0, 1, 0).cross(c).normalize(), e2 = new THREE.Vector3().copy(c).cross(e1), D = g.globe.avgEdgeAngle;
+        this.pave(pv.points, dirt(pv.earth)[0].map((k, i) => (k + (ROAD_DIRT[i]! * ROAD_SHADE - k) * TOWN_EARTH_BARE) * TOWN_EARTH_SHADE) as unknown as readonly [number, number, number], at, lift + ROAD_LAYER * this.scale, batches.top.pos, batches.top.col, pv.exact);
+        const P = batches.top.pos, q = new THREE.Vector3();
+        for (let i = n0; i < P.length; i += 3) { q.set(P[i]!, P[i + 1]!, P[i + 2]!).normalize(); batches.top.uv.push(q.dot(e1) / D, q.dot(e2) / D, ROAD_KIND.earth); }
+        continue;
+      }
       this.pave(pv.points, pv.rgb ?? (pv.paved ? PAVED_RGB : DIRT_RGB), at, lift + (ROAD_LAYER + (pv.layer ?? 0) * PAINT_LAYER) * this.scale, batches.top.pos, batches.top.col, pv.exact);
       for (let i = n0; i < batches.top.pos.length; i += 3) batches.top.uv.push(0, 0, 2);
     }
@@ -3221,7 +3236,12 @@ function makeRoadMaterial(offset: number, depthWrite: boolean): THREE.MeshLamber
         float kind = vRoadUv.z;
         float u = vRoadUv.x, a = abs(u);
         if (kind > 1.5 && kind < 2.5) diffuseColor.rgb *= grain;
-        else if (kind > 3.5) {
+        else if (kind > 4.5) {
+          // A town's trodden earth: the soil's grain, in patches more worn and less (lighter where feet pack it hard).
+          vec4 t = texture(uGround, vec3(vRoadUv.xy / ${TOWN_EARTH_REPEAT}, ${GROUND_LAYER.soil}.0));
+          float worn = roadNoise(vec3(vRoadUv.xy * 9.0, 0.0)) * 0.6 + roadNoise(vec3(vRoadUv.xy * 31.0, 3.0)) * 0.4;
+          diffuseColor.rgb *= (1.0 + (2.0 * t.r - 1.0) * 0.5) * (0.84 + 0.3 * worn) * grain;
+        } else if (kind > 3.5) {
           // A railway: a bed of ballast (gravel), sleepers across it, two
           // steel rails along them; seen from far, the ballast alone with a
           // darker line where the track is.
