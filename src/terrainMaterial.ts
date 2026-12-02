@@ -199,6 +199,8 @@ vec4 paintWeights(int fan, vec3 P, vec4 ids, out vec3 sEdge, out vec4 soft) {
 // carry besides (the same textures read FAR_GRAIN_SCALE times their size; 0: none): chosen by eye.
 export const GROUND_TUNE = { relief: { value: 1.8 }, far: { value: 1 } };
 const FAR_GRAIN_SCALE = 6;
+// A mine's spoil: its rock read again at this scale (a fifth: five times as large), this strongly in brightness and in relief.
+const SPOIL_FAR_SCALE = '0.2', SPOIL_FAR = '1.1', SPOIL_FAR_RELIEF = '1.6';
 const GROUND_GLSL = /* glsl */ `
 vec3 gN;
 float gGrow; // how much of the ground here is a growing cover (groundColor)
@@ -923,6 +925,12 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
                 // fine), streaked darker with ore; pale dust round it.
                 vec3 rn;
                 vec4 rt = gSample(${GROUND_LAYER.rock}.0, rn, 1.6);
+                // (And the same rock read far larger, its creases broad enough to be seen from the board: from there the
+                // fine one has blurred away, and the spoil was a flat grey blot on the land.)
+                vec3 rn2;
+                vec4 rt2 = gSample(${GROUND_LAYER.rock}.0, rn2, ${SPOIL_FAR_SCALE});
+                rt.r += ${SPOIL_FAR} * (rt2.r - 0.5);
+                rn += ${SPOIL_FAR_RELIEF} * rn2;
                 float streak = smoothstep(0.55, 0.7, tFbm(P / (0.06 * uR0) + 6.6, 2));
                 vec3 spoil = mix(vec3(0.5, 0.48, 0.44), soil, 0.25) * (1.0 - 0.3 * streak);
                 vec3 dust = mix(land, vec3(0.6, 0.57, 0.5), 0.6);
