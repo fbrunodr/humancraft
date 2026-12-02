@@ -455,6 +455,29 @@ function mirror(g: G): void {
   }
 }
 
+// A house's shade as it stands (baked in its colours, so its far models
+// carry it too): its walls darker toward the ground, where the sky's light
+// reaches least and the street's dust and damp gather (over a storey's
+// height: a taller house's walls take it over their whole height, as a
+// street between tall houses is dim); its flat tops (terraces, roofs of
+// beaten earth) a tone of their own, darker and warmer than its walls, so
+// a roof reads as a roof.
+const FOOT_SHADE = [0.42, 0.39, 0.36] as const, TOP_SHADE = [0.68, 0.61, 0.54] as const;
+function ground(g: G): void {
+  const pos = g.getAttribute('position'), col = g.getAttribute('color'), S = wallHeight(1);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
+    const ny = b.sub(a).cross(c.sub(a)).normalize().y;
+    const wall = Math.abs(ny) < 0.3, top = ny > 0.95 && a.y > 0.3 * S;
+    if (!wall && !top) continue;
+    for (let v = t; v < t + 3; v++) {
+      const u = Math.min(1, Math.max(0, pos.getY(v) / S)), k = wall ? 1 - u * u * (3 - 2 * u) : 1, to = wall ? FOOT_SHADE : TOP_SHADE;
+      col.setXYZ(v, col.getX(v) * (1 + (to[0] - 1) * k), col.getY(v) * (1 + (to[1] - 1) * k), col.getZ(v) * (1 + (to[2] - 1) * k));
+    }
+  }
+}
+
 // A lot model as seen from afar (render.ts swaps it in when the town is a
 // few pixels across): its small triangles left out (windows, signs, trim,
 // goods, posts: under FAR_AREA each), its walls, roofs and stacks kept.
@@ -513,6 +536,7 @@ export function houseGeometry(kind: HouseKind): G {
     for (const p of parts) p.dispose();
     g.setAttribute('leafMask', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
     g.computeVertexNormals();
+    ground(g);
     cache.set(kind, g);
   }
   return g;

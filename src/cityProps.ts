@@ -18,7 +18,7 @@ import { CLEARANCE, ON_BARE_GROUND, ON_SUMMIT, groundsBox, isWonderModelKind, la
 import { ROUND_SIDES } from './wonders/kit.ts';
 import type { TerrainHole } from './terrainMaterial.ts';
 import { CATALOG, type CatalogKind } from './propCatalog.ts';
-import { WORKS_VARIANT, houseKind } from './houses.ts';
+import { WORKS_VARIANT, houseKind, isHouseKind } from './houses.ts';
 import { styleOf } from './architecture.ts';
 import { LOT_SIZE, rhoOf, type Floors, type Footprint } from './town/geometry.ts';
 import { roadLines, ROAD_HALF_WIDTH } from './roads.ts';
@@ -105,6 +105,13 @@ export interface PlacedBuilding {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+// A house's own shade of its style's colours (t 0..1, its draw): lighter or
+// darker than its neighbours, a little warmer or cooler, as walls plastered
+// and weathered in different years are; a street is never one flat tone.
+function houseTint(t: number): THREE.Color {
+  const k = 0.82 + 0.24 * t, w = ((t * 7.13) % 1) - 0.5;
+  return new THREE.Color(k * (1 + 0.05 * w), k, k * (1 - 0.09 * w));
+}
 export const DRY = -0.00008; // like the flora: the water this far under the ground
 // A wonder on the sea (the Great Lighthouse): its islet's radius (model
 // units, wonders/kit.ts); its scale is its own (wonderModels.ts seaScale).
@@ -1581,7 +1588,7 @@ export class CityProps {
     const out: PlacedBuilding[] = [{
       kind,
       matrix: new THREE.Matrix4().compose(dir.clone().multiplyScalar(1 + base - sink), q, new THREE.Vector3(s * stretch[0], s, s * stretch[1])),
-      color: new THREE.Color(shade, shade, shade),
+      color: isHouseKind(kind) ? houseTint((shade - 0.92) / 0.12) : new THREE.Color(shade, shade, shade),
       leaf: new THREE.Color(1, 1, 1),
     }];
     // (None under a wonder on the bare ground: it is set into the slope.)
