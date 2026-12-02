@@ -12,7 +12,7 @@ import { stageLook } from '../src/rural/stages.ts';
 import { KIT_MODELS, kitModel } from '../src/rural/kit.ts';
 import { unitModel } from '../src/unitModels.ts';
 import { cityUpkeep } from '../src/economy.ts';
-import { BORDER_AT, CITY_REACH, USE } from '../src/cities.ts';
+import { BOROUGH_AT, CITY_REACH } from '../src/cities.ts';
 import { UNITS, BUILDINGS, WONDERS, GAME_SPEEDS, type BuildKey, type BuildingKey } from '../src/rules.ts';
 import type { Item, Offer } from '../src/deals.ts';
 
@@ -191,37 +191,28 @@ describe('S3: resources are scarce and fair', () => {
 });
 
 describe('S4: borders and upkeep', () => {
-  it('borders grow with a city\'s culture past the tiles its citizens work; a rival cannot settle inside them', () => {
+  it('a city\'s land grows only as its town does: a borough takes the tiles beside it that no one owns', () => {
     const g = fresh();
     const c = settle(g, HUMAN);
-    const at = (r: number) => g.tilesWithin(c.tile, r).filter((t) => g.tileCity[t] === c.id).length;
-    expect(at(3)).toBe(at(1));
-    c.culture = BORDER_AT[3];
-    for (let i = 0; i < 2; i++) { g.endTurn(); g.over = null; }
-    expect(c.ring).toBeGreaterThanOrEqual(3);
-    const far = g.tilesWithin(c.tile, 3).filter((t) => !g.tilesWithin(c.tile, 2).includes(t) && g.tileCity[t] === c.id);
-    expect(far.length).toBeGreaterThan(0);
-    const land = far.find((t) => !g.isWater(t) && g.relief[t] !== 'mountains' && !g.isPentagon(t));
+    const owned = () => g.tileCity.reduce((n, x) => n + (x === c.id ? 1 : 0), 0);
+    // (At first: the tiles round its center, no farther.)
+    const first = owned();
+    expect(g.tilesWithin(c.tile, 3).filter((t) => g.tileCity[t] === c.id).every((t) => g.tilesWithin(c.tile, 1).includes(t))).toBe(true);
+    // (Turns alone move no border, however long.)
+    for (let i = 0; i < 3; i++) { g.endTurn(); g.over = null; }
+    expect(owned()).toBe(first);
+    // (A borough does: the tiles beside it, and only those.)
+    c.pop = BOROUGH_AT[0]!;
+    const spot = g.boroughSpots(c)[0];
+    if (spot === undefined) return;
+    const free = g.tiles[spot]!.neighbors.filter((t) => g.tileCity[t] === -1);
+    expect(g.foundBorough(c, spot)).toBe(true);
+    for (const t of free) expect(g.tileCity[t]).toBe(c.id);
+    expect(owned()).toBe(first + free.length);
+    const land = free.find((t) => !g.isWater(t) && g.relief[t] !== 'mountains' && !g.isPentagon(t));
     if (land !== undefined) expect(g.canFoundCity(land, 1)).toBe(false);
     // (Citizens only work within reach.)
     for (const o of g.growthOptions(c)) if (o.kind === 'rural') expect(g.tilesWithin(c.tile, CITY_REACH)).toContain(o.tile);
-    for (let t = 0; t < g.N; t++) if (g.use[t] === USE.rural && g.tileCity[t] === c.id) expect(g.tilesWithin(c.tile, CITY_REACH)).toContain(t);
-  });
-  it('a city with far more culture takes a rival\'s border tiles, never those next to its city', () => {
-    const g = fresh();
-    const c = settle(g, HUMAN);
-    const site = g.tilesWithin(c.tile, 4).find((t) => g.approxDist(t, c.tile) > 3.5 && g.canFoundCity(t, 1) && g.tilesWithin(t, 1).every((x) => g.tileCity[x] === -1));
-    if (site === undefined) return;
-    const r = g.foundCity(g.createUnit('settler', 1, site))!;
-    r.culture = BORDER_AT[3];
-    g.endTurn(); g.over = null;
-    expect(r.ring).toBe(3);
-    c.culture = 40 * BORDER_AT[4];
-    for (let i = 0; i < 2; i++) { g.endTurn(); g.over = null; }
-    const flipped = g.events.filter((e) => e.kind === 'tileFlipped');
-    expect(flipped.length).toBeGreaterThan(0);
-    for (const t of g.tilesWithin(r.tile, 1)) expect(g.tileCity[t] === r.id || g.tileCity[t] === -1 || g.tileCity[t] === c.id && g.approxDist(t, r.tile) >= 1.5).toBe(true);
-    expect(g.tileCity[r.tile]).toBe(r.id);
   });
   it('each city costs more than the last, a far one more than a near one; a courthouse halves it', () => {
     const total = (n: number) => Array.from({ length: n - 1 }, () => cityUpkeep(5, n - 1, false, 0)).reduce((a, b) => a + b, 0);

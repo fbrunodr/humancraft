@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 import type { Game, City } from './game.ts';
-import { USE, BORDER_MAX, BOROUGH_AT, POP_MAX, isTown, wonderBeside, isWonderKey, type ImprovementKey, type EraIndex } from './cities.ts';
+import { USE, BOROUGH_AT, POP_MAX, isTown, wonderBeside, isWonderKey, type ImprovementKey, type EraIndex } from './cities.ts';
 import { ROOFS, FORT_SIDE, buildingEntry, isFloraModel, isLotModel, placedGeometry, waterRule, type BuildingKind, type LotModelKind, type PlacedKind } from './buildingCatalog.ts';
 import { CLEARANCE, ON_BARE_GROUND, ON_SUMMIT, groundsBox, isWonderModelKind, landHalf, seaScale, siteModelOf, wonderGrounds, wonderModelKind, wonderPieces, type SiteModel, type WonderGrounds, type WonderModelKind } from './wonderModels.ts';
 import { ROUND_SIDES } from './wonders/kit.ts';
@@ -371,8 +371,8 @@ export class CityProps {
   // Its improved tiles with drawings.
   private farmland(city: City): number[] {
     const g = this.game;
-    // (Every tile it owns, out to its widest border: its ring may lag what it holds.)
-    return g.tilesWithin(city.tile, Math.max(city.ring, BORDER_MAX)).filter((t) => g.tileCity[t] === city.id && isFarmland(g, t));
+    // (Every tile it owns: two out as its town takes them; farther in a game saved when borders reached five.)
+    return g.tilesWithin(city.tile, 5).filter((t) => g.tileCity[t] === city.id && isFarmland(g, t));
   }
 
   // While the renderer goes over the world once (render.ts syncWorld) the

@@ -172,10 +172,8 @@ function renderBuilder(): void {
   const wonders = WONDER_KEYS.map((k) => {
     const here = game.cityWonders(c).includes(k);
     const elsewhere = game.wondersBuilt.has(k) && !here;
-    // (Machu Picchu: a mountain beside the city the lab can buy for it will do.)
-    const buyable = WONDERS[k].site === 'mountainTop' && game.buyableTiles(c).some((x) => game.tiles[c.tile].neighbors.includes(x) && game.relief[x] === 'mountains' && game.feature[x] !== 'volcano');
     const full = !here && !game.wonderRoom(c);
-    return btn(`data-lab="wonder" data-v="${k}"`, WONDERS[k].name, { active: here, disabled: elsewhere || full || (!here && !game.wonderSpots(c, k).length && !buyable), title: elsewhere ? 'Built elsewhere (once in the world)' : full ? `This city has its ${MAX_CITY_WONDERS} wonders` : WONDERS[k].desc });
+    return btn(`data-lab="wonder" data-v="${k}"`, WONDERS[k].name, { active: here, disabled: elsewhere || full || (!here && !game.wonderSpots(c, k).length), title: elsewhere ? 'Built elsewhere (once in the world)' : full ? `This city has its ${MAX_CITY_WONDERS} wonders` : WONDERS[k].desc });
   }).join('');
   const maxHp = game.cityMaxHp(c);
   box.innerHTML = `<h3>${esc(c.name)} <small>size ${c.pop} · ${esc(p.name)} · ${ERAS[p.era].name}</small></h3>

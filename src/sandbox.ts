@@ -6,7 +6,7 @@
 import { TECH_KEYS, techDef } from './techs.ts';
 import { POLITICS_KEYS, politicsDef } from './politics.ts';
 import type { Game, City } from './game.ts';
-import { USE, POP_MAX, WONDERS, WONDER_KEYS, BUILDING_KEYS, type BuildingKey, type WonderKey, type FocusKey, type EraIndex } from './cities.ts';
+import { USE, POP_MAX, WONDER_KEYS, BUILDING_KEYS, type BuildingKey, type WonderKey, type FocusKey, type EraIndex } from './cities.ts';
 import { domainOf, isUnitKey, unitDef, type UnitKey } from './rules.ts';
 
 export function foundCity(g: Game, tile: number, owner: number): City | null {
@@ -17,16 +17,11 @@ export function foundCity(g: Game, tile: number, owner: number): City | null {
 }
 
 // Adds n citizens, placed by the governor (by the city's focus), its
-// boroughs founded as its size earns them. Out of land in reach, it buys
-// the governor's tile of the ring beyond (the lab pays); with no work left
+// boroughs founded as its size earns them. With no work left
 // it grows all the same, its new citizens without work (as in the game).
 export function grow(g: Game, c: City, n: number): number {
   let added = 0;
   for (let i = 0; i < n && c.pop < POP_MAX; i++) {
-    if (!g.growthOptions(c).length) {
-      const t = g.governorTileToBuy(c);
-      if (t !== null) { g.players[c.owner]!.gold += g.tilePrice(c); g.buyTile(c, t); }
-    }
     c.pop++; c.idle++;
     g.autoBorough(c);
     g.autoPlace(c);
@@ -66,14 +61,9 @@ export function addBuilding(g: Game, c: City, k: BuildingKey): boolean {
   return true;
 }
 
-// Builds wonder k (Machu Picchu: on tile t, or the governor's mountain,
-// bought for it if the city has none yet; the lab pays).
+// Builds wonder k (Machu Picchu: on tile t, or the governor's mountain).
 export function addWonder(g: Game, c: City, k: WonderKey, t?: number): boolean {
   if (g.wondersBuilt.has(k)) return false;
-  if (WONDERS[k].site === 'mountainTop' && !g.wonderSpots(c, k).length) {
-    const m = g.buyableTiles(c).find((x) => g.tiles[c.tile].neighbors.includes(x) && g.relief[x] === 'mountains' && g.feature[x] !== 'volcano');
-    if (m !== undefined) { g.players[c.owner]!.gold += g.tilePrice(c); g.buyTile(c, m); }
-  }
   const spot = t ?? g.governorWonderSpot(c, k);
   return spot !== null && g.placeWonder(c, k, spot);
 }

@@ -18,10 +18,8 @@ import { OUTPUT_KEYS, out, ZERO, addOut, type Output, type OutputKey, type Impro
 //   freeUnits      units kept without upkeep
 //   moves          +n moves for land units (only mounted ones, if `mounted`)
 //   heal           extra HP a unit recovers each turn it rests
-//   tilePrice      +pct% on buying tiles
 //   buyCost        +pct% on buying items with gold
 //   growth         +pct% on the food a city needs to grow (negative: less)
-//   border         +pct% culture toward a city's borders
 //   wealth         +pct points of production turned to gold with nothing to build
 //   improvement    flat yields on every worked tile with an improvement
 //   resource       flat yields on every worked tile with a resource of a kind
@@ -46,10 +44,8 @@ export type Effect =
   | { readonly k: 'freeUnits'; readonly n: number }
   | { readonly k: 'moves'; readonly n: number; readonly mounted?: true }
   | { readonly k: 'heal'; readonly n: number }
-  | { readonly k: 'tilePrice'; readonly pct: number }
   | { readonly k: 'buyCost'; readonly pct: number }
   | { readonly k: 'growth'; readonly pct: number }
-  | { readonly k: 'border'; readonly pct: number }
   | { readonly k: 'wealth'; readonly pct: number }
   | { readonly k: 'improvement'; readonly imp: ImprovementKey; readonly o: Output }
   | { readonly k: 'resource'; readonly kind: ResourceKindTarget; readonly o: Output }
@@ -59,7 +55,7 @@ export type Effect =
   | { readonly k: 'tithe'; readonly n: number }
   | { readonly k: 'fortified' };
 
-type Pct = 'combat' | 'homeDefense' | 'vsCities' | 'cityStrength' | 'upkeep' | 'buildingUpkeep' | 'tilePrice' | 'buyCost' | 'growth' | 'border' | 'wealth' | 'missions';
+type Pct = 'combat' | 'homeDefense' | 'vsCities' | 'cityStrength' | 'upkeep' | 'buildingUpkeep' | 'buyCost' | 'growth' | 'wealth' | 'missions';
 type Count = 'freeUnits' | 'heal' | 'tithe';
 
 // Builders, for the tables.
@@ -143,10 +139,8 @@ export function describe(e: Effect): string {
     case 'freeUnits': return `${sign(e.n)} units without upkeep`;
     case 'moves': return `${sign(e.n)} move${e.n === 1 ? '' : 's'} for ${e.mounted ? 'mounted' : 'land'} units`;
     case 'heal': return `${sign(e.n)} HP healed per turn`;
-    case 'tilePrice': return `${sign(e.pct)}% tile purchase cost`;
     case 'buyCost': return `${sign(e.pct)}% gold purchase cost`;
     case 'growth': return `${sign(e.pct)}% food needed to grow`;
-    case 'border': return `${sign(e.pct)}% border growth`;
     case 'wealth': return `${sign(e.pct)}% more gold from idle production`;
     case 'improvement': return `${flats(e.o)} on each worked ${IMPROVEMENT_NAME[e.imp]}`;
     case 'resource': return `${flats(e.o)} on each worked ${e.kind} resource`;

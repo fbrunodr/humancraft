@@ -7,7 +7,7 @@ import { techDef } from './techs.ts';
 import { politicsDef } from './politics.ts';
 import { RELIGIONS, RELIGION_KEYS, type ReligionKey } from './religion.ts';
 import { resourceDef, empireBonus } from './resources.ts';
-import { BORDER_AT, BORDER_MAX, OUTPUT_KEYS, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION } from './cities.ts';
+import { OUTPUT_KEYS, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION } from './cities.ts';
 import { icon, unitIcon, resourceIcon, YIELD_ICON, type IconKey } from './icons.ts';
 import { inkOn } from './mapIcons.ts';
 import { cityUpkeep, FREE_UNITS, UNIT_UPKEEP_PER } from './economy.ts';
@@ -37,7 +37,6 @@ export type Action =
   | { type: 'unspecialist'; specialist: SpecialistKind }
   | { type: 'governorPlace' }
   | { type: 'focus'; focus: FocusKey }
-  | { type: 'buyMode' }
   | { type: 'missionary'; religion: ReligionKey }
   | { type: 'buy'; currency: 'gold' | 'faith' }
   | { type: 'selectUnit'; id: number }
@@ -46,9 +45,8 @@ export type Action =
   | { type: 'next' };
 
 // What the map shows for the selected city: where a citizen can go
-// ('rural'; a specialist is placed from the panel), or the tiles it could
-// buy ('buy'). `{ wonder }`: picking the mountain of a wonder to start.
-export type Placing = GrowthKind | 'buy' | 'borough' | { readonly wonder: WonderKey } | null;
+// ('rural'; a specialist is placed from the panel). `{ wonder }`: picking the mountain of a wonder to start.
+export type Placing = GrowthKind | 'borough' | { readonly wonder: WonderKey } | null;
 export const wonderPicked = (p: Placing): WonderKey | null => (p !== null && typeof p === 'object' ? p.wonder : null);
 
 export function assertNever(x: never): never {
@@ -61,7 +59,7 @@ const isBuildKey = (s: string): s is BuildKey => (BUILDABLE as string[]).include
 function parseAction(el: HTMLElement): Action | null {
   const type = el.dataset['act'];
   switch (type) {
-    case 'found': case 'improve': case 'stop': case 'road': case 'fort': case 'fortify': case 'wake': case 'skip': case 'disband': case 'endTurn': case 'next': case 'governorPlace': case 'pillage': case 'raze': case 'buyMode': case 'preach': case 'upgrade':
+    case 'found': case 'improve': case 'stop': case 'road': case 'fort': case 'fortify': case 'wake': case 'skip': case 'disband': case 'endTurn': case 'next': case 'governorPlace': case 'pillage': case 'raze': case 'preach': case 'upgrade':
       return { type };
     case 'selectUnit': case 'selectCity': {
       const id = Number(el.dataset['id']);
@@ -465,9 +463,7 @@ export class UI {
     const rural = g.cityTiles(c, USE.rural).length;
     let place = '';
     const pickW = wonderPicked(placing);
-    if (mine && placing === 'buy') {
-      place = `<div class="place"><b>Buy a tile</b> <small>${g.tilePrice(c)} gold each (you have ${p.gold}) · click a highlighted tile · <kbd>Esc</kbd> stops</small></div>`;
-    } else if (mine && pickW) {
+    if (mine && pickW) {
       place = `<div class="place"><b>Where will the ${esc(WONDERS[pickW].name)} stand?</b> <small>${esc(WONDERS[pickW].desc)} Click a highlighted tile · <kbd>Esc</kbd> cancels</small></div>`;
     } else if (mine && placing === 'borough') {
       place = `<div class="place"><b>${esc(c.name)} spreads</b> <small>onto one of the ${plural(g.boroughSpots(c).length, 'highlighted tile')}: the town works that land with no farm or mine on it, and opens the land behind it</small>
@@ -497,10 +493,8 @@ export class UI {
       <span>Citizens</span><b>${rural} on the land${specialists ? ` · ${plural(specialists, 'specialist')}` : ''}${c.idle ? ` · <span class="bad">${c.idle} without work</span> <small>−${c.idle * UNEMPLOYED_COHESION} cohesion</small>` : ''}${mine && rural ? '<br><small>the gold tiles: click one to move its citizen</small>' : ''}</b>
       <span>Upkeep</span><b>${capital ? 'none (capital)' : `${g.upkeepOf(c).toFixed(1)} gold a turn${c.buildings.has('courthouse') ? ' · courthouse' : ''}`}</b>
       <span>Religions</span><b>${c.religions.size ? [...c.religions].map((r) => `<span class="creed" style="--c:${RELIGIONS[r].color}">${esc(RELIGIONS[r].name)}${g.players[c.owner]!.stateReligion === r ? ' <small>state</small>' : ''}</span>`).join(' ') : 'none'}</b>
-      <span>Town</span><b>${(() => { const n = g.boroughs(c).length, next = BOROUGH_AT[n]; return `${plural(n + 1, 'tile')}${next !== undefined && g.boroughSpots(c).length ? ` · spreads at ${next} citizens` : ''}`; })()}</b>
-      <span>Borders</span><b>${c.ring} tiles out${c.ring < BORDER_MAX ? ` · next at ${BORDER_AT[c.ring + 1]} culture (${Math.floor(c.culture)})` : ''}</b></div>`;
+      <span>Town</span><b>${(() => { const n = g.boroughs(c).length, next = BOROUGH_AT[n]; return `${plural(n + 1, 'tile')}${next !== undefined && g.boroughSpots(c).length ? ` · spreads at ${next} citizens` : ''}`; })()}</b></div>`;
     const more: string[] = [];
-    if (mine && placing !== 'buy' && g.buyableTiles(c).length) more.push(`<button data-act="buyMode" ${tip('Buy tiles', 'A city grows into the ring beyond its first by buying it')}>${icon('grid')} Buy tiles <small>${g.tilePrice(c)} gold</small></button>`);
     // (A missionary of each religion the city holds, raised with faith.)
     if (mine) for (const r of c.religions) {
       const why = g.missionaryBlock(HUMAN, c, r);

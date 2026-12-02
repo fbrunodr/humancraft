@@ -9,7 +9,7 @@ export type GameEventKind =
   | 'start' | 'turn' | 'summary'
   | 'research' | 'researched' | 'politics' | 'politicsDone' | 'trait' | 'government' | 'policies'
   | 'religionFounded' | 'preached' | 'stateReligion'
-  | 'cityFounded' | 'cityGrew' | 'boroughFounded' | 'cityCaptured' | 'cityDestroyed' | 'tileBought' | 'tileFlipped' | 'improve' | 'road'
+  | 'cityFounded' | 'cityGrew' | 'boroughFounded' | 'cityCaptured' | 'cityDestroyed' | 'improve' | 'road'
   | 'build' | 'built' | 'bought' | 'buildLost'
   | 'unitCreated' | 'move' | 'attack' | 'unitLost' | 'pillage' | 'raze' | 'upgrade' | 'rebase' | 'intercept' | 'nuke'
   | 'war' | 'peace' | 'peaceOffered' | 'trade' | 'tradeProposed' | 'tradeEnded' | 'cityCeded' | 'unFounded' | 'unVote' | 'shortfall' | 'victory';

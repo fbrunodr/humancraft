@@ -129,11 +129,6 @@ export function aiTurn(g: Game, p: Player): void {
     const fc = g.buyCost(c, 'faith');
     // (Or whatever faith buys, once more of it is laid by than its missionaries will ever spend: faith kept is faith wasted.)
     if (fc !== null && p.faith >= fc && (!(c.building! in UNITS) || (military + coming <= armyTarget && g.rng() < P.faithUnits) || p.faith > 600 * g.pace)) g.buy(c, 'faith');
-    // Running out of room to grow: buy the best tile of the ring beyond (while the gold lasts).
-    while (g.growthOptions(c).filter((o) => o.kind !== 'specialist').length < 2) {
-      const t = g.governorTileToBuy(c);
-      if (t === null || !g.buyTile(c, t)) break;
-    }
   }
 
   // Gold to spare modernizes the army: the weakest units first.

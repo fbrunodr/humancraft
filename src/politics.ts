@@ -59,7 +59,7 @@ export const POLICIES = {
   warEconomy:        mil('War Economy', prodPct('military', 50), yieldPct('culture', -10)),
   // ---- economic ----
   urbanPlanning:     eco('Urban Planning', yieldPct('prod', 10)),
-  landSurveyors:     eco('Land Surveyors', pct('tilePrice', -30)),
+  landSurveyors:     eco('Land Surveyors', pct('growth', -10)),
   colonization:      eco('Colonization', prodPct('settler', 50)),
   sacredKingship:    eco('Sacred Kingship', capital({ gold: 2, faith: 2 })),
   tribute:           eco('Tribute', capital({ gold: 3 })),
@@ -98,7 +98,7 @@ export const POLICIES = {
   civicPride:        soc('Civic Pride', capital({ culture: 3, cohesion: 2 })),
   citizenship:       soc('Citizenship', yieldPct('cohesion', 15), pct('growth', -5)),
   aesthetics:        soc('Aesthetics', yieldPct('culture', 10), yieldPct('faith', 10)),
-  frontierSettlement: soc('Frontier Settlement', pct('border', 50)),
+  frontierSettlement: soc('Frontier Settlement', prodPct('settler', 30)),
   monasticism:       soc('Monasticism', yieldPct('faith', 15), yieldPct('science', 5)),
   pilgrimage:        soc('Pilgrimage', pct('missions', 50), count('tithe', 1)),
   meritocracy:       soc('Meritocracy', yieldPct('cohesion', 20)),

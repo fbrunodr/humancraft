@@ -35,12 +35,11 @@
 // the player picks: Machu Picchu on a mountain, the Great Lighthouse on the
 // sea, the Pyramids and Stonehenge on flat land.
 //
-// A city starts with the tiles around its center; its borders then grow
-// ring by ring with the culture it makes (BORDER_AT), out to BORDER_MAX
-// tiles, claiming tiles no one owns yet. Its citizens only ever work the
-// tiles within CITY_REACH (Civ IV's "fat cross"): the land beyond is held
-// for its resources and so that no rival can settle there. Tiles within
-// reach may also be bought with gold (game.ts buyTile).
+// A city starts with the tiles around its center (START_REACH). Its land
+// grows only as its town does: each borough its citizens found takes the
+// tiles beside it that no one owns yet (game.ts foundBorough). No tile is
+// bought, and culture moves no border. Its citizens only ever work the
+// tiles within CITY_REACH.
 //
 // Pure rules only: the state lives in Game, the look in render.ts.
 
@@ -148,18 +147,6 @@ const BIOME_IMPROVEMENT: Record<keyof typeof BIOMES, ImprovementKey | null> = {
 
 export const CITY_REACH = 2;      // the farthest a city's worked tiles are from its center
 export const START_REACH = 1;     // what a new city owns
-// The city's culture so far (its own) that brings its borders out to each
-// ring (index: the ring), and the farthest they go.
-export const BORDER_AT = [0, 0, 12, 80, 500, 3000] as const;
-export const BORDER_MAX = 5;
-export function borderRing(culture: number): number {
-  let r = START_REACH;
-  while (r < BORDER_MAX && culture >= BORDER_AT[r + 1]!) r++;
-  return r;
-}
-// What buying a tile costs: more for each the city has bought already.
-export const tileCost = (bought: number): number => 25 + 15 * bought;
-
 // The center's yield.
 export const CENTER_BONUS = out({ food: 1, prod: 1, gold: 1, science: 1, culture: 1, cohesion: 1 });
 // (At least one food spare at size 1: every city can grow, however poor its land.)

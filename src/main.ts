@@ -344,8 +344,8 @@ function startGame(game: Game): void {
   // shows where it can go.
   let placing: Placing = null;
   const placingCity = (): City | null =>
-    (sel?.kind === 'city' && sel.city.owner === HUMAN && (game.boroughDue(sel.city) || game.toPlace(sel.city) || wonderPicked(placing) || placing === 'buy') ? sel.city : null);
-  const PLACE_COLOR: Record<'rural' | 'wonder' | 'buy' | 'borough' | 'opens', number> = { rural: 0x8ce99a, wonder: 0xf5d76e, buy: 0xd4a72c, borough: 0xe8a35a, opens: 0x6ab7ff };
+    (sel?.kind === 'city' && sel.city.owner === HUMAN && (game.boroughDue(sel.city) || game.toPlace(sel.city) || wonderPicked(placing)) ? sel.city : null);
+  const PLACE_COLOR: Record<'rural' | 'wonder' | 'borough' | 'opens', number> = { rural: 0x8ce99a, wonder: 0xf5d76e, borough: 0xe8a35a, opens: 0x6ab7ff };
   // (The tiles the selected city's citizens work: a click on one takes its citizen off, to be placed again.)
   const WORKED_COLOR = 0xffc94d;
   const REACH_COLOR = 0xe8604a;
@@ -369,15 +369,9 @@ function startGame(game: Game): void {
     if (sel?.kind === 'unit' && sel.unit.owner === HUMAN && sel.unit.moves > 0 && canShoot(sel.unit.type) && domainOf(unitDef(sel.unit.type)) !== 'air') {
       for (const t of game.fireReach(sel.unit)) out.push({ tile: t, color: REACH_COLOR, opacity: game.isEnemyOccupied(t, HUMAN) ? 0.7 : 0.22 });
     }
-    if (sel?.kind === 'city' && sel.city.owner === HUMAN && placing !== 'buy' && !wonderPicked(placing)) for (const t of game.cityTiles(sel.city, USE.rural)) out.push({ tile: t, color: WORKED_COLOR, opacity: 0.95 });
+    if (sel?.kind === 'city' && sel.city.owner === HUMAN && !wonderPicked(placing)) for (const t of game.cityTiles(sel.city, USE.rural)) out.push({ tile: t, color: WORKED_COLOR, opacity: 0.95 });
     const c = placingCity();
     if (!c || !placing) return out;
-    // The tiles it could buy (dimmer when it cannot pay).
-    if (placing === 'buy') {
-      const pay = game.players[c.owner]!.gold >= game.tilePrice(c);
-      for (const t of game.buyableTiles(c)) out.push({ tile: t, color: PLACE_COLOR.buy, opacity: pay ? 0.7 : 0.3 });
-      return out;
-    }
     const w = wonderPicked(placing);
     if (w) {
       const pick = game.governorWonderSpot(c, w);
@@ -452,7 +446,7 @@ function startGame(game: Game): void {
     if (sel?.kind === 'city' && sel.city.owner !== HUMAN) sel = { kind: 'tile', tile: sel.city.tile };
     const pc = placingCity();
     if (!pc) placing = null;
-    else if (wonderPicked(placing) || placing === 'buy') { /* picking a wonder's tile, or tiles to buy */ }
+    else if (wonderPicked(placing)) { /* picking a wonder's tile */ }
     else if (placing === null) placing = defaultPlacing(pc);
     view.syncWorld(sel);
     view.syncOverlay(sel, hover, previewPath(), marks());
@@ -565,9 +559,6 @@ function startGame(game: Game): void {
       case 'missionary':
         if (sel?.kind === 'city') game.trainMissionary(HUMAN, sel.city, a.religion);
         break;
-      case 'buyMode':
-        if (sel?.kind === 'city' && sel.city.owner === HUMAN) placing = 'buy';
-        break;
       case 'buy':
         if (sel?.kind === 'city' && sel.city.owner === HUMAN) game.buy(sel.city, a.currency);
         break;
@@ -615,10 +606,7 @@ function startGame(game: Game): void {
       // Placing: a click on a highlighted tile places the citizen there.
       const c = placingCity();
       const w = wonderPicked(placing);
-      if (c && placing === 'buy') {
-        // (Buying goes on until Esc, or nothing more can be bought.)
-        if (game.buyTile(c, t)) { if (!game.buyableTiles(c).length) placing = defaultPlacing(c); refresh(); return; }
-      } else if (c && placing === 'borough') {
+      if (c && placing === 'borough') {
         if (game.foundBorough(c, t)) { placing = defaultPlacing(c); refresh(); return; }
       } else if (c && w) {
         if (game.startWonder(c, w, t)) { placing = defaultPlacing(c); refresh(); return; }
@@ -632,7 +620,7 @@ function startGame(game: Game): void {
         }
       }
       // A tile the selected city's citizen works: the citizen comes off it, to be placed again.
-      if (sel?.kind === 'city' && sel.city.owner === HUMAN && !w && placing !== 'buy' && placing !== 'borough' && game.unplace(sel.city, { tile: t })) { placing = 'rural'; refresh(); return; }
+      if (sel?.kind === 'city' && sel.city.owner === HUMAN && !w && placing !== 'borough' && game.unplace(sel.city, { tile: t })) { placing = 'rural'; refresh(); return; }
       // Clicking cycles through own units on the tile, then the city.
       const options: Selection[] = game.unitsAt(t).filter((u) => u.owner === HUMAN).map((unit) => ({ kind: 'unit', unit }));
       const city = game.cityByTile.get(t);
@@ -663,9 +651,9 @@ function startGame(game: Game): void {
     if (a) { e.preventDefault(); act(a); return; }
     if (e.key === 'n' || e.key === 'Tab') { e.preventDefault(); selectNextUnit(); refresh(); }
     else if (e.key === 'Escape') {
-      // Close a sheet first; then cancel picking a wonder's tile (or buying tiles); otherwise deselect; then the military panel; then the menu.
+      // Close a sheet first; then cancel picking a wonder's tile ; otherwise deselect; then the military panel; then the menu.
       if (sheets.isOpen) sheets.close();
-      else if ((wonderPicked(placing) || placing === 'buy') && sel?.kind === 'city') placing = defaultPlacing(sel.city);
+      else if (wonderPicked(placing) && sel?.kind === 'city') placing = defaultPlacing(sel.city);
       else if (sel) { sel = null; placing = null; }
       else if (ui.closeMilitary()) { /* (the military panel, as a sheet would be) */ }
       else openMenu(true);

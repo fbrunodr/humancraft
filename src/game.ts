@@ -23,8 +23,8 @@ import { DEAL_TURNS, DEAL_MIN, isLasting, isMutual, sameItem, givenBy, partyTo, 
 import { MEMOS, MEMO_KEYS, aiAnswers, aiVote, noteDeal, regard, itemText, FRIENDLY, type MemoKey, type Memos } from './diplomacy.ts';
 export { DEAL_TURNS };
 import {
-  USE, isTown, FOOD_PER_CITIZEN, ZERO, CITY_REACH, POP_MAX, boroughsFor, UNEMPLOYED_COHESION, START_REACH, tileCost, GROWTH_TURNS, SPECIALIST_KINDS, AQUEDUCT_KEEP, BUILDINGS as CITY_BUILDINGS,
-  addOut, scaleOut, centerYield, ruralYield, improvementFor, governorScore, specialistsWanted, borderRing,
+  USE, isTown, FOOD_PER_CITIZEN, ZERO, CITY_REACH, POP_MAX, boroughsFor, UNEMPLOYED_COHESION, START_REACH, GROWTH_TURNS, SPECIALIST_KINDS, AQUEDUCT_KEEP, BUILDINGS as CITY_BUILDINGS,
+  addOut, scaleOut, centerYield, ruralYield, improvementFor, governorScore, specialistsWanted,
   buildingsYield, withPercents, TEMPLE_KEYS, CATHEDRAL_KEYS, wonderBeside, MAX_CITY_WONDERS, specialistYield, specialistSlots, buildingAllowed, weigh, WONDERS, WONDER_KEYS, ERAS,
   type FocusKey, type GrowthOption, type TileUse, type Output, type SpecialistKind, type WonderKey, type WonderSite, type EraIndex, type ImprovementKey,
 } from './cities.ts';
@@ -143,8 +143,6 @@ export type HistoryKey = keyof typeof HISTORY;
 export const HISTORY_KEYS = Object.keys(HISTORY) as HistoryKey[];
 // The capital's palace.
 export const PALACE = { prod: 1, gold: 2, science: 2, culture: 2 } as const;
-// A rival city takes a border tile when its culture presses this much harder.
-export const CLASH_MARGIN = 1.5;
 // The most a civ's effects take off the food to grow (%).
 export const GROWTH_CUT_MAX = 40;
 // Buying: gold per point of production left (faith for religious buildings).
@@ -307,14 +305,11 @@ export interface City {
   idle: number;   // those of its citizens (pop counts them all) without work: newly grown and not placed yet, or with no work to go to
   specialists: Record<SpecialistKind, number>; // in its buildings' slots, by kind
   wonderTile: number | null;           // where the wonder being built will stand (the center, or a mountain top)
-  bought: number;                      // tiles bought (each costs more: cities.ts tileCost)
   hp: number;                          // the center's hit points (0: a melee unit can take it)
   founder: number;                     // the civ that founded it
   razing: boolean;                     // burning down, a citizen a turn
   religions: Set<ReligionKey>;         // the religions it holds (never lost: religion.ts)
   blessed: boolean;                    // what it is building was bought with faith
-  culture: number;                     // culture it made so far (its borders grow with it)
-  ring: number;                        // how far its borders reach (cities.ts borderRing)
 }
 
 // Sieges (design doc "Cities: Feel & Play", war): a city's center has hit
@@ -1195,8 +1190,8 @@ export class Game {
     const name = p.cityNames[p.citiesFounded] ?? `${p.name} ${p.citiesFounded + 1}`;
     p.citiesFounded++;
     const city: City = { id: this.nextId++, name, owner: u.owner, tile: u.tile, pop: 1, food: 0, prod: 0,
-      building: null, buildings: new Set(), founded: this.turn, focus: 'balanced', spread: [], idle: 0, specialists: noSpecialists(), wonderTile: null, bought: 0,
-      hp: CITY_HP, founder: u.owner, razing: false, religions: new Set(), blessed: false, culture: 0, ring: START_REACH };
+      building: null, buildings: new Set(), founded: this.turn, focus: 'balanced', spread: [], idle: 0, specialists: noSpecialists(), wonderTile: null,
+      hp: CITY_HP, founder: u.owner, razing: false, religions: new Set(), blessed: false, };
     this.cities.push(city);
     this.cityById.set(city.id, city);
     this.cityByTile.set(city.tile, city);
@@ -1223,86 +1218,14 @@ export class Game {
     return city;
   }
 
-  // A city owns the tiles within its borders' ring that no one owns yet.
-  private claimTerritory(city: City): void {
+  // A city owns the tiles round its center (and, when a borough is founded, round that: `from`) that no one owns yet.
+  private claimTerritory(city: City, from = city.tile): void {
     let any = false;
-    for (const t of this.tilesWithin(city.tile, city.ring)) {
+    for (const t of this.tilesWithin(from, START_REACH)) {
       if (this.tileCity[t] === -1) { this.tileCity[t] = city.id; any = true; }
     }
     if (any) this.useVersion++;
   }
-  // Border clashes (Civ IV's): a tile two or more steps from the city
-  // holding it goes to a rival's city whose culture presses on it much
-  // harder (influence: its culture over the square of one plus the
-  // distance; CLASH_MARGIN times more). A citizen who worked it goes back to
-  // its city, to be placed again; wonders' tiles never change hands.
-  private contestBorders(): void {
-    const influence = (c: City, d: number) => c.culture / ((1 + d) * (1 + d));
-    for (const c of this.cities) {
-      for (const [t, d] of this.tilesWithinMap(c.tile, c.ring)) {
-        const o = this.cityById.get(this.tileCity[t]!);
-        if (!o || o.owner === c.owner || d < 2 || this.wondersAt(t).length) continue;
-        const od = Math.round(this.approxDist(t, o.tile));
-        if (od < 2 || influence(c, d) <= CLASH_MARGIN * influence(o, od)) continue;
-        const worked = this.use[t] === USE.rural;
-        if (worked) this.setUse(t, USE.wild);
-        this.tileCity[t] = c.id;
-        // (Its citizen goes back to its city, to be placed elsewhere.)
-        if (worked) {
-          o.idle++;
-          if (!this.players[o.owner]!.isHuman) this.autoPlace(o);
-        }
-        this.useVersion++;
-        this.record('tileFlipped', c.owner, { tile: t, from: o.owner, city: c.name });
-        this.remember(o.owner, c.owner, 'borderFlip');
-        if (o.owner === HUMAN) this.log(`${c.name}'s culture took a tile from ${o.name}.`);
-        else if (c.owner === HUMAN) this.log(`${c.name}'s culture won a tile from ${o.name}.`);
-      }
-    }
-  }
-
-  // Its culture so far brings a city's borders out ring by ring (cities.ts).
-  private growBorders(city: City): void {
-    const ring = borderRing(city.culture);
-    if (ring <= city.ring) return;
-    city.ring = ring;
-    this.claimTerritory(city);
-    if (city.owner === HUMAN) this.log(`${city.name}'s borders expanded.`);
-  }
-
-  // ---------- buying tiles ----------
-
-  // The tiles a city could buy: within its reach, owned by no one, touching
-  // a tile of its own.
-  buyableTiles(city: City): number[] {
-    return this.tilesWithin(city.tile, CITY_REACH).filter((t) => this.tileCity[t] === -1
-      && this.tiles[t].neighbors.some((n) => this.tileCity[n] === city.id));
-  }
-  tilePrice(city: City): number { return Math.round(tileCost(city.bought) * (1 + total(this.effectsOf(this.players[city.owner]!), 'tilePrice') / 100)); }
-  canBuyTile(city: City, t: number): boolean {
-    return this.players[city.owner]!.gold >= this.tilePrice(city) && this.buyableTiles(city).includes(t);
-  }
-  // The governor's pick of a tile to buy: what it would yield worked, for
-  // the city's focus (ties to the lower tile).
-  governorTileToBuy(city: City): number | null {
-    let best: number | null = null, bestS = -Infinity;
-    for (const t of this.buyableTiles(city)) {
-      const k = this.improvementAt(t);
-      const s = k ? weigh(city.focus, this.improvedYield(t, city.owner)) : -1;
-      if (s > bestS) { best = t; bestS = s; }
-    }
-    return best;
-  }
-  buyTile(city: City, t: number): boolean {
-    if (!this.canBuyTile(city, t)) return false;
-    this.players[city.owner]!.gold -= this.tilePrice(city);
-    this.record('tileBought', city.owner, { city: city.name, tile: t, resource: this.resources[t] });
-    this.tileCity[t] = city.id;
-    city.bought++;
-    this.useVersion++;
-    return true;
-  }
-
   // A city changes hands: taken (plundered, a citizen lost, its temples and barracks gone), or `ceded` in a deal (whole).
   private captureCity(city: City, newOwner: number, ceded = false): void {
     const old = this.players[city.owner];
@@ -1315,7 +1238,6 @@ export class Game {
     else if (city.founder === newOwner) this.remember(newOwner, old.id, 'liberated');
     // (Ceded: the old owner's units in it march out.)
     if (ceded) for (const u of this.units.filter((x) => x.tile === city.tile && x.owner === old.id)) { const home = this.cities.find((c) => c.owner === old.id && c !== city); const t = home ? this.freeTileNear(u.type, u.owner, home.tile, 4) : null; if (t !== null) u.tile = t; else this.removeUnit(u); }
-    city.ring = Math.min(city.ring, borderRing(city.culture));
     if (old && old.capital === city.id) old.capital = this.cities.filter((c) => c.owner === old.id && c !== city).sort((a, b) => a.founded - b.founded)[0]?.id ?? null;
     if (p && p.capital === null) p.capital = city.id;
     city.owner = newOwner;
@@ -1856,7 +1778,8 @@ export class Game {
   // The tiles a borough on t would open to its citizens.
   boroughOpens(city: City, t: number): number[] {
     const now = new Set(this.reach(city));
-    return this.reach(city, t).filter((x) => !now.has(x) && this.ownerOf(x) === city.owner && this.use[x] === USE.wild && !!this.improvementAt(x, city.owner));
+    // (Its own, or no one's yet: the borough takes those.)
+    return this.reach(city, t).filter((x) => !now.has(x) && (this.ownerOf(x) === city.owner || this.tileCity[x] === -1) && this.use[x] === USE.wild && !!this.improvementAt(x, city.owner));
   }
   // The governor's pick: the tile that opens the best land for what it gives up (ties to the lower tile).
   governorBorough(city: City): number | null {
@@ -1882,6 +1805,8 @@ export class Game {
     // (Its streets are a road, as the center's are: hasRoad. The roads beside it are drawn anew, to join it.)
     this.roadVersion++;
     city.spread.push(t);
+    // (The city's land grows with its town, and only so: the tiles beside the borough that no one owns are its own now.)
+    this.claimTerritory(city, t);
     this.record('boroughFounded', city.owner, { city: city.name, tile: t, boroughs: this.boroughs(city).length });
     if (!this.players[city.owner]!.isHuman) this.autoPlace(city);
     return true;
@@ -2127,9 +2052,6 @@ export class Game {
     this.addScience(p, y.science);
     this.addCohesion(p, y.cohesion);
     this.addCulture(p, y.culture);
-    // (Toward its borders, at the game's pace: the rings come as much later as everything else.)
-    city.culture += (y.culture * (1 + total(this.effectsOf(p), 'border') / 100)) / this.pace;
-    this.growBorders(city);
     this.turnIncome[p.id] = addOut(this.turnIncome[p.id] ?? ZERO, y);
   }
 
@@ -3058,7 +2980,6 @@ export class Game {
     for (const p of this.players) if (p.alive) this.addLuxuries(p);
     this.settleDeals();
     for (const p of this.players) if (p.alive) this.settleAccounts(p);
-    this.contestBorders();
     this.fadeMemos();
     this.expel();
     this.convene();
@@ -3205,7 +3126,7 @@ export class Game {
       const r = unitDef(u.type).sight ?? 2;
       for (const x of domainOf(unitDef(u.type)) === 'air' ? this.tilesWithin(u.tile, r) : this.sightFrom(u.tile, r)) known[x] = 1;
     }
-    for (const c of this.cities) if (c.owner === id) for (const x of this.tilesWithin(c.tile, Math.max(2, c.ring))) known[x] = 1;
+    for (const c of this.cities) if (c.owner === id) for (const x of this.tilesWithin(c.tile, 2)) known[x] = 1;
   }
 
   updateVisibility(): void {
