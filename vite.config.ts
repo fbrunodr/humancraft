@@ -80,6 +80,7 @@ export default defineConfig({
         mapEditor: resolve(import.meta.dirname, 'map_editor.html'),
         buildings: resolve(import.meta.dirname, 'buildings.html'),
         units: resolve(import.meta.dirname, 'units.html'),
+        animals: resolve(import.meta.dirname, 'animals.html'),
         wonders: resolve(import.meta.dirname, 'wonders.html'),
         icons: resolve(import.meta.dirname, 'icons.html'),
       },

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildModel, burst, cone, cyl, oct, part, seg, tf, type Tf } from '../propCatalog.ts';
 import { FENCE_BANDS } from '../propMaterial.ts';
-import { CREATURE_SCALE } from '../creatures.ts';
+import { CREATURE_SCALE, type Boned } from '../creatures.ts';
 import { RESOURCE_MODELS, RESOURCE_MODEL_KEYS } from './resourceModels.ts';
 import { clustered } from '../lod.ts';
 import { kitModel, KIT_MODELS, FIGURES, SPECIES_OF, CRAB, type KitModel } from './kit.ts';
@@ -330,6 +330,9 @@ function gaitOf(g: THREE.BufferGeometry, m: string): Float32Array {
     return out;
   }
   if (beast) {
+    // (Its legs as its skin has them, where it parts into four below the belly: legsApart. Else from its feet, below.)
+    const parted = legsApart(g);
+    if (parted) return parted;
     // A beast's legs, found from its feet: what touches the ground (the lowest twentieth of it) is four
     // feet, one to each quarter round their middle; a leg is what stands over its foot, below the hips, within
     // a reach of it that widens upward (a hind leg slants). Nothing else swings: not the belly between the
@@ -362,6 +365,64 @@ function gaitOf(g: THREE.BufferGeometry, m: string): Float32Array {
   }
   return out;
 }
+// A beast's legs, by its skin: the highest level under which its skin is in four parts that each reach the
+// ground (below its belly, its legs hang apart from one another; a head lowered to graze does not reach the
+// ground, a tail neither). Each such part is a leg, whole, and swings from that level: no leg is taken in
+// part, and where it joins the body it does not move at all, so nothing tears. The legs go in diagonal pairs,
+// by where their feet stand. Null where no level parts it so (a trunk on the ground, legs that touch).
+function legsApart(g: THREE.BufferGeometry): Float32Array | null {
+  const pos = g.getAttribute('position'), n = pos.count;
+  g.computeBoundingBox();
+  const b = g.boundingBox!, tall = b.max.y - b.min.y, low = b.min.y + 0.05 * tall, eps = 1e-4 * tall;
+  // (Its vertices by place: one skin, though each triangle has its own.)
+  const ids = new Map<string, number>(), of = new Int32Array(n), ys: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(pos.getX(i) / eps)},${Math.round(pos.getY(i) / eps)},${Math.round(pos.getZ(i) / eps)}`;
+    let id = ids.get(k);
+    if (id === undefined) { id = ys.length; ids.set(k, id); ys.push(pos.getY(i)); }
+    of[i] = id;
+  }
+  const V = ys.length, parent = new Int32Array(V);
+  const find = (x: number): number => { while (parent[x] !== x) { parent[x] = parent[parent[x]!]!; x = parent[x]!; } return x; };
+  for (let cut = b.min.y + 0.62 * tall; cut > b.min.y + 0.15 * tall; cut -= 0.015 * tall) {
+    for (let v = 0; v < V; v++) parent[v] = v;
+    const inPart = new Uint8Array(V);
+    for (let t = 0; t + 2 < n; t += 3) {
+      const a = of[t]!, c = of[t + 1]!, d = of[t + 2]!;
+      if (ys[a]! >= cut || ys[c]! >= cut || ys[d]! >= cut) continue;
+      inPart[a] = inPart[c] = inPart[d] = 1;
+      parent[find(a)] = find(c); parent[find(c)] = find(d);
+    }
+    // (The parts that reach the ground, and how many vertices each has.)
+    const grounded = new Map<number, number>();
+    for (let v = 0; v < V; v++) if (inPart[v] && ys[v]! <= low) grounded.set(find(v), 0);
+    if (grounded.size !== 4) continue;
+    for (let v = 0; v < V; v++) if (inPart[v]) { const r = find(v); if (grounded.has(r)) grounded.set(r, grounded.get(r)! + 1); }
+    if ([...grounded.values()].some((k) => k < 6)) continue;
+    // Each leg's foot (the middle of what of it touches the ground), and the four feet's middle.
+    const feet = new Map<number, { x: number; z: number; k: number }>();
+    for (let i = 0; i < n; i++) {
+      const v = of[i]!;
+      if (!inPart[v] || ys[v]! > low) continue;
+      const r = find(v), f = feet.get(r) ?? { x: 0, z: 0, k: 0 };
+      f.x += pos.getX(i); f.z += pos.getZ(i); f.k++;
+      feet.set(r, f);
+    }
+    let cx = 0, cz = 0;
+    for (const f of feet.values()) { f.x /= f.k; f.z /= f.k; cx += f.x / 4; cz += f.z / 4; }
+    const out = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const v = of[i]!;
+      if (!inPart[v]) continue;
+      const f = feet.get(find(v));
+      if (!f) continue;
+      out[i * 2] = cut - ys[v]!;
+      out[i * 2 + 1] = (f.x >= cx ? 1 : -1) * (f.z >= cz ? 1 : -1);
+    }
+    return out;
+  }
+  return null;
+}
 const cache = new Map<RuralModelKind, THREE.BufferGeometry>();
 export function ruralGeometry(kind: RuralModelKind): THREE.BufferGeometry {
   let g = cache.get(kind);
@@ -376,6 +437,8 @@ export function ruralGeometry(kind: RuralModelKind): THREE.BufferGeometry {
       const p = p0.index ? p0.toNonIndexed() : p0;
       if (p.getAttribute('uv')) p.deleteAttribute('uv');
       if (!p.getAttribute('normal')) p.computeVertexNormals();
+      // (Each part has its place in a texture, or none: a textured animal's parts merge with the plain.)
+      if (!p.getAttribute('cardUv')) p.setAttribute('cardUv', new THREE.BufferAttribute(new Float32Array(p.getAttribute('position').count * 3), 3));
       if (!p.getAttribute('leafMask')) {
         const col = p.getAttribute('color'), mask = new Float32Array(col.count);
         for (let i = 0; i < col.count; i++) {
@@ -389,6 +452,8 @@ export function ruralGeometry(kind: RuralModelKind): THREE.BufferGeometry {
     });
     g = mergeGeometries(parts)!;
     if (!g) throw new Error(`rural model ${kind}`);
+    // (A boned animal, one part: its bones go with it.)
+    if (parts.length === 1 && parts[0]!.userData['rig']) g.userData['rig'] = parts[0]!.userData['rig'];
     for (const p of parts) p.dispose();
     cache.set(kind, g);
   }
@@ -400,8 +465,11 @@ export function ruralGeometry(kind: RuralModelKind): THREE.BufferGeometry {
       const col = g.getAttribute('color'), crab = new THREE.Color(CRAB);
       for (let i = 0; i < roam.length; i++) if (Math.abs(col.getX(i) - crab.r) + Math.abs(col.getY(i) - crab.g) + Math.abs(col.getZ(i) - crab.b) > 1e-3) roam[i] = 0;
     }
+    // (A boned animal: its bones in its `gait`, and half its stride its `roam`: animalRig.ts, the material's ROAM.)
+    const rig = g.userData['rig'] as Boned | undefined;
+    if (rig) roam.fill((rig.stride * CREATURE_SCALE) / 2);
     g.setAttribute('roam', new THREE.Float32BufferAttribute(roam, 1));
-    g.setAttribute('gait', new THREE.Float32BufferAttribute(gaitOf(g, m), 2));
+    g.setAttribute('gait', new THREE.Float32BufferAttribute(rig ? rig.gait : gaitOf(g, m), 2));
   }
   return g;
 }
@@ -425,7 +493,7 @@ export const tallOf = (kind: RuralModelKind): number => { const g = ruralGeometr
 // coarse grid (lod.ts clustered: FAR_CELLS to its longest side), colours and what walks kept as they are.
 // render.ts draws them in its place where trees take their far models.
 const FAR_CELLS = 7;
-const FAR_RURAL: ReadonlySet<string> = new Set(['horse', 'cow', 'pied', 'ox', 'sheep', 'mouflon', 'deer', 'stag', 'elephant', 'fox', 'ploughTeam', 'haycart']);
+const FAR_RURAL: ReadonlySet<string> = new Set(['horse', 'wildHorse', 'cow', 'pied', 'ox', 'sheep', 'mouflon', 'deer', 'stag', 'elephant', 'fox', 'ploughTeam', 'haycart']);
 export const hasRuralFar = (kind: RuralModelKind): boolean => FAR_RURAL.has(kind.slice('rural|'.length));
 const farCache = new Map<RuralModelKind, THREE.BufferGeometry>();
 export function ruralFarGeometry(kind: RuralModelKind): THREE.BufferGeometry {

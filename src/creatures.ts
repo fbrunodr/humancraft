@@ -14,13 +14,16 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import HORSE from './models/horse.json';
+import WILD_HORSE from './models/wildHorse.json';
 import COW from './models/cow.json';
+import PIED from './models/pied.json';
 import OX from './models/ox.json';
 import SHEEP from './models/sheep.json';
 import MOUFLON from './models/mouflon.json';
 import DEER from './models/deer.json';
 import STAG from './models/stag.json';
 import ELEPHANT from './models/elephant.json';
+import { bakeRig, packBones, HEAD, type Rig } from './animalRig.ts';
 import { hull, spike, gem, plate, R, type HullOpts, type LpPaint, type Ring, type V3 } from './lowpoly.ts';
 
 // A metre, in tile steps (a cow stands about 0.005 at the withers).
@@ -207,7 +210,7 @@ const body = (rump: V3, rings: readonly (readonly [number, number, number, numbe
   hullF([R(rump, 0, 0), ...rings.map(([x, y, a, b]) => R([x, y, 0], a, b))], 6, paint, o);
 
 // ---- the animals ----
-export type Species = 'horse' | 'cow' | 'pied' | 'ox' | 'sheep' | 'mouflon' | 'deer' | 'stag' | 'elephant' | 'fox';
+export type Species = 'horse' | 'wildHorse' | 'cow' | 'pied' | 'ox' | 'sheep' | 'mouflon' | 'deer' | 'stag' | 'elephant' | 'fox';
 
 // A horse, its legs apart (a rider's horse swings them: unitModels.ts):
 // front and hind, on its left (+z) and right.
@@ -338,13 +341,24 @@ function fox(): THREE.BufferGeometry[] {
   ];
 }
 
-// The modelled animals (src/models: licensed Meshy models, baked by scripts/importFbx.mts: one mesh each, 1
-// tall, standing on y = 0, its length along z). All but the fox, which is drawn here; the pied cow is the
-// cow's, patched. Painted here by place (they carry no texture).
-const MODELLED: Partial<Record<Species, { readonly positions: readonly number[] }>> = { horse: HORSE, cow: COW, pied: COW, ox: OX, sheep: SHEEP, mouflon: MOUFLON, deer: DEER, stag: STAG, elephant: ELEPHANT };
+// The modelled animals (src/models: licensed Meshy models, one mesh each, 1 tall, standing on y = 0, its
+// length along z). All but the fox, which is drawn here. Each carries its own texture (`uvs`, into the
+// animals' sheet, src/models/animals.webp, a square of it each: TILE); one without is painted here by place.
+// (One that came with a skeleton also has, for each vertex, its two bones and the first's weight of 255: `skin`;
+// and the bones' pivots: animalRig.ts. Its head is toward +z.)
+interface Modelled { readonly positions: readonly number[]; readonly uvs?: readonly number[]; readonly skin?: readonly number[]; readonly pivots?: readonly number[]; readonly muzzle?: readonly number[] }
+// What a boned animal's geometry carries (its userData.rig) for the countryside's models (rural/models.ts):
+// each vertex's packed bones (the material's `gait`) and its stride, metres.
+export interface Boned { readonly gait: Float32Array; readonly stride: number }
+const MODELLED: Partial<Record<Species, Modelled>> = { horse: HORSE, wildHorse: WILD_HORSE, cow: COW, pied: PIED, ox: OX, sheep: SHEEP, mouflon: MOUFLON, deer: DEER, stag: STAG, elephant: ELEPHANT };
+// (Each one's square of the sheet, counted along its rows from the top left; the sheet is SHEET squares across and down.)
+const TILE: Partial<Record<Species, number>> = { horse: 0, cow: 1, pied: 2, ox: 3, sheep: 4, mouflon: 5, deer: 6, stag: 7, wildHorse: 8, elephant: 9 };
+const SHEET = [4, 3] as const;
+// The mark of a textured vertex (its cardUv's third: propMaterial.ts reads the animals' sheet there).
+export const TEXTURED = 7;
 // (Which end of a model is its head: the higher one, but where that guess is wrong.)
-const TURNED: Partial<Record<Species, boolean>> = { elephant: true, ox: true };
-function modelled(sp: Species, m: { readonly positions: readonly number[] }): THREE.BufferGeometry[] {
+const TURNED: Partial<Record<Species, boolean>> = {};
+function modelled(sp: Species, m: Modelled): THREE.BufferGeometry[] {
   // (As tall as the animal drawn here was: the herds, carts and fences are sized to those.)
   const was = new THREE.Box3();
   for (const g of drawn(sp)) { g.computeBoundingBox(); was.union(g.boundingBox!); }
@@ -353,11 +367,45 @@ function modelled(sp: Species, m: { readonly positions: readonly number[] }): TH
   let front = -Infinity, back = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < n; i++) { z0 = Math.min(z0, m.positions[i * 3 + 2]!); z1 = Math.max(z1, m.positions[i * 3 + 2]!); }
   for (let i = 0; i < n; i++) { const z = m.positions[i * 3 + 2]!, y = m.positions[i * 3 + 1]!; if (z > z1 - 0.15 * (z1 - z0)) front = Math.max(front, y); if (z < z0 + 0.15 * (z1 - z0)) back = Math.max(back, y); }
-  const s = (front >= back) !== (TURNED[sp] === true) ? 1 : -1, k = h / 1000;
+  const s = m.pivots || (front >= back) !== (TURNED[sp] === true) ? 1 : -1, k = h / 1000;
   const pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { pos[i * 3] = s * m.positions[i * 3 + 2]! * k; pos[i * 3 + 1] = m.positions[i * 3 + 1]! * k; pos[i * 3 + 2] = -s * m.positions[i * 3]! * k; }
   let g: THREE.BufferGeometry = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const tile = TILE[sp];
+  if (m.uvs && tile !== undefined) {
+    // Textured: each vertex's place in the animals' sheet; white, so its texture shows as it is. Its normals
+    // are worked out over the whole skin (vertices at one place share theirs: no crease where its texture is cut).
+    const uv = new Float32Array(n * 3), col = tile % SHEET[0], row = Math.floor(tile / SHEET[0]);
+    for (let i = 0; i < n; i++) {
+      uv[i * 3] = (col + m.uvs[i * 2]! / 10000) / SHEET[0];
+      uv[i * 3 + 1] = 1 - (row + m.uvs[i * 2 + 1]! / 10000) / SHEET[1];
+      uv[i * 3 + 2] = TEXTURED;
+    }
+    const key = (i: number) => `${Math.round(pos[i * 3]! / (1e-4 * h))},${Math.round(pos[i * 3 + 1]! / (1e-4 * h))},${Math.round(pos[i * 3 + 2]! / (1e-4 * h))}`;
+    const sum = new Map<string, THREE.Vector3>(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let t = 0; t + 2 < n; t += 3) {
+      a.fromArray(pos, t * 3); b.fromArray(pos, t * 3 + 3); c.fromArray(pos, t * 3 + 6);
+      const fn = b.clone().sub(a).cross(c.clone().sub(a));
+      for (let k = 0; k < 3; k++) { const id = key(t + k), v = sum.get(id); if (v) v.add(fn); else sum.set(id, fn.clone()); }
+    }
+    // (A model turned head to tail is mirrored: its faces' winding with it.)
+    const nor = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) sum.get(key(i))!.clone().normalize().toArray(nor, i * 3);
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('cardUv', new THREE.BufferAttribute(uv, 3));
+    const done = finish(g, 0xffffff);
+    if (m.skin && m.pivots) {
+      // Its bones: the pivots in its own frame; its muzzle the head's vertex farthest from the head's pivot.
+      const pivots = Array.from({ length: m.pivots.length / 3 }, (_, i) => [m.pivots![i * 3 + 2]! * k, m.pivots![i * 3 + 1]! * k, -m.pivots![i * 3]! * k]).flat();
+      const mz = m.muzzle ?? m.pivots.slice(HEAD * 3, HEAD * 3 + 3), muzzle: [number, number, number] = [mz[2]! * k, mz[1]! * k, 0];
+      const rig: Rig = { pivots, muzzle }, stride = bakeRig(tile, rig, CREATURE_SCALE), gait = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) gait.set(packBones(tile, m.skin[i * 3]!, m.skin[i * 3 + 1]!, m.skin[i * 3 + 2]! / 255), i * 2);
+      done.userData['rig'] = { gait, stride } satisfies Boned;
+      done.userData['bones'] = rig;
+    }
+    return [done];
+  }
   g = mergeVertices(g, 1e-4 * h);
   g.computeVertexNormals();
   // Painted by place on the animal: u along it (-1 its rump, 1 its nose), v up it (0 the ground, 1 its top),
@@ -419,7 +467,7 @@ export function creature(sp: Species): THREE.BufferGeometry[] {
 // (The animals as drawn in code: the fox's own; the others' sizes.)
 function drawn(sp: Species): THREE.BufferGeometry[] {
   switch (sp) {
-    case 'horse': return horse();
+    case 'horse': case 'wildHorse': return horse();
     case 'cow': return cow(false);
     case 'pied': return cow(true);
     case 'ox': return cow(false, true);

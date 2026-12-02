@@ -68,7 +68,7 @@ export const cone = (r: number, h: number, n: number, color: number, o: Tf = {})
 // (Blobs: a crown's leaf clumps become leaf cards, see clumpCards.)
 // CARD_DENSITY: cards per triangle of the blob each replaces, halved (1: as many triangles as the blob).
 const CARD_DENSITY = 3;
-// A model baked from a file (scripts/importFbx.mts: triangles in thousandths, 1 tall, standing on y = 0), `h`
+// A model baked from a file (triangles in thousandths, 1 tall, standing on y = 0), `h`
 // tall, each face flat and painted by its height (0 to 1) and a number of its own (0 to 1).
 function imported(positions: readonly number[], h: number, paint: (y: number, k: number) => THREE.Color): THREE.BufferGeometry {
   const n = positions.length / 3, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
@@ -551,7 +551,7 @@ export const CATALOG = {
   ] },
   // A cathedral mound: a tall lumpy spire on a spreading foot, lesser spires and buttresses
   // crowding round it, each its own height and lean; baked clay, paler where the sun has dried it.
-  // (A modelled mound: src/models/termiteMound.json, baked from a licensed Meshy model by scripts/importFbx.mts.
+  // (A modelled mound: src/models/termiteMound.json, baked from a licensed Meshy model.
   // Painted here, face by face: damp and dark at its foot, drying paler up its spires, no two faces quite alike.)
   termiteMound: { name: 'Termite mound', layer: 'Accent', leaf: 0xb07a4a, build: () => [imported(MOUND.positions, 0.0036, (y, k) =>
     new THREE.Color(0x86593a).lerp(new THREE.Color(0xc79a6a), Math.min(1, Math.max(0, (y - 0.08) / 0.8))).multiplyScalar(0.9 + 0.2 * k))] },

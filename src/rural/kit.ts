@@ -609,7 +609,7 @@ function saltHeaps(): G[] { return [cone(1.0, 0.9, 12, 0xf2eee6), cone(0.8, 0.7,
 // ---- the registry ----
 export const KIT = {
   // animals
-  horse: () => creature('horse'), cow: () => creature('cow'), pied: () => creature('pied'), ox: () => creature('ox'), sheep: () => creature('sheep'), mouflon: () => creature('mouflon'),
+  horse: () => creature('horse'), wildHorse: () => creature('wildHorse'), cow: () => creature('cow'), pied: () => creature('pied'), ox: () => creature('ox'), sheep: () => creature('sheep'), mouflon: () => creature('mouflon'),
   deer: () => creature('deer'), stag: () => creature('stag'), elephant: () => creature('elephant'), fox: () => creature('fox'),
   // people (two variants each: skins, builds)
   farmer: () => workerModel('farmer', 0), farmerB: () => workerModel('farmer', 1), reaper: () => workerModel('reaper', 2), herder: () => workerModel('herder', 3), herderB: () => workerModel('herder', 4),
@@ -635,15 +635,15 @@ export const KIT = {
 export type KitModel = keyof typeof KIT;
 export const KIT_MODELS = Object.keys(KIT) as KitModel[];
 // Animals and people are figures (drawn larger than life: FIGURE_BOOST).
-export const FIGURES: ReadonlySet<KitModel> = new Set<KitModel>(['horse', 'cow', 'pied', 'ox', 'sheep', 'mouflon', 'deer', 'stag', 'elephant', 'fox', 'farmer', 'farmerB', 'reaper', 'herder', 'herderB', 'hunter', 'gunHunter', 'picker', 'pickerB', 'miner', 'woodcutter', 'ploughTeam', 'haycart']);
+export const FIGURES: ReadonlySet<KitModel> = new Set<KitModel>(['horse', 'wildHorse', 'cow', 'pied', 'ox', 'sheep', 'mouflon', 'deer', 'stag', 'elephant', 'fox', 'farmer', 'farmerB', 'reaper', 'herder', 'herderB', 'hunter', 'gunHunter', 'picker', 'pickerB', 'miner', 'woodcutter', 'ploughTeam', 'haycart']);
 // (The people among them.)
 const PEOPLE: ReadonlySet<KitModel> = new Set<KitModel>(['farmer', 'farmerB', 'reaper', 'herder', 'herderB', 'hunter', 'gunHunter', 'picker', 'pickerB', 'miner', 'woodcutter']);
-export const SPECIES_OF: Partial<Record<KitModel, Species>> = { horse: 'horse', cow: 'cow', pied: 'pied', ox: 'ox', sheep: 'sheep', mouflon: 'mouflon', deer: 'deer', stag: 'stag', elephant: 'elephant', fox: 'fox' };
+export const SPECIES_OF: Partial<Record<KitModel, Species>> = { horse: 'horse', wildHorse: 'wildHorse', cow: 'cow', pied: 'pied', ox: 'ox', sheep: 'sheep', mouflon: 'mouflon', deer: 'deer', stag: 'stag', elephant: 'elephant', fox: 'fox' };
 // How much larger than life a kit model is drawn (so it reads from the
 // board beside the crops, themselves drawn about four times true): people
 // and animals most, then machines and small things, plants, and the large
 // works (windpumps, silos, headframes, lodges) least.
-// (People less: at FIGURE_BOOST they stood as tall as the homestead's walls.)
+// (People less: at FIGURE_BOOST they stood as tall as the homestead's walls. Animals at the people's measure, tried 2026-12-02, were specks from the board and no taller than the grass.)
 export const FIGURE_BOOST = 6.5, PERSON_BOOST = 3.2, SMALL_BOOST = 4, PLANT_BOOST = 3, KIT_BOOST = 3.2, WILD_BOOST = 5;
 const SMALL: ReadonlySet<KitModel> = new Set<KitModel>(['plough', 'tractor', 'combine', 'trough', 'brokenCart', 'stooks', 'rick', 'bales', 'hideRack', 'oreHeap', 'oreCart', 'winePress', 'cocoonTrays', 'tuskPile', 'cottonBales', 'teaBaskets', 'coffeeSacks', 'saltHeaps', 'canoe']);
 const PLANTS: ReadonlySet<KitModel> = new Set<KitModel>(['resinPine']);

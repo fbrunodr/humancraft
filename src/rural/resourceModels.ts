@@ -72,8 +72,8 @@ export const RESOURCE_WILD: Record<ResourceKey, ResourceLook> = {
   // (Bananas: no model of their own; a third of the tile's trees are banana plants, render.ts.)
   bananas: L(),
   cattle: L({ model: 'ox', n: 3, colors: [0x2a2018, 0x3a2a1e, 0x5a3a24] }),
-  sheep: L({ model: 'mouflon', n: 4, colors: [0x8a5a34, 0x7a4a2a, 0x9a6a40, 0x8a5a34] }),
-  deer: L({ model: 'stag', n: 1, colors: [0x8a5a34] }, { model: 'deer', n: 3, colors: [0x9a6a40, 0x8a5e38] }),
+  sheep: L({ model: 'mouflon', n: 3, colors: [0x8a5a34, 0x7a4a2a, 0x9a6a40] }),
+  deer: L({ model: 'stag', n: 1, colors: [0x8a5a34] }, { model: 'deer', n: 2, colors: [0x9a6a40, 0x8a5e38] }),
   salmon: W({ model: 'salmonShoal', n: 4 }),
   tuna: W({ model: 'tunaShoal', n: 3 }),
   trout: W({ model: 'troutShoal', n: 4 }),
@@ -97,7 +97,7 @@ export const RESOURCE_WILD: Record<ResourceKey, ResourceLook> = {
   tea: L({ model: 'teaShrub', n: 9, colors: [0x3f6a2a, 0x4a7a32, 0x456e2c] }),
   coffee: L({ model: 'coffeeShrub', n: 9, colors: [0x2f5e2a, 0x386a2e, 0x34622a] }),
   amber: L({ model: 'resinPine', n: 2 }),
-  horses: L({ model: 'horse', n: 4, colors: [0xb08a5a, 0x7a4a2a, 0xa08868, 0x5a3a24] }),
+  horses: L({ model: 'wildHorse', n: 3 }),
   iron: L({ model: 'oreRock', n: 2, colors: ORE.iron }),
   niter: L({ model: 'niterRock', n: 3 }),
   coal: L({ model: 'oreRock', n: 2, colors: ORE.coal }),
@@ -135,6 +135,10 @@ export const LAND_SPREAD = 0.4, RESOURCE_SCALE = 6.5, PATCH_SIZE = 0.075;
 export const spreadOf = (look: ResourceLook): number => look.spread ?? (look.water ? RESOURCE_PATCH : LAND_SPREAD);
 // (The leaf-card plants, true size in metres: drawn this much larger than life.)
 const SHRUB_BOOST: Partial<Record<ShrubModel, number>> = { teaShrub: 9, coffeeShrub: 8, spiceShrub: 9, cottonBush: 7, indigoBush: 7, wildVine: 5, mulberryBush: 4.5, incenseTree: 4.5 };
+// The wild's beasts: three to a tile (a stag and two hinds; two elephants), drawn far larger than life, about as
+// tall as the trees round them: they are how the tile's resource is read from the board, as a unit's figures
+// are. (A pasture's herd, the same animals tamed and many, is drawn at the farm's own measure: kitBoost.)
+const WILD_BEAST: Partial<Record<KitModel, number>> = { wildHorse: 13, ox: 13, mouflon: 15, stag: 13, deer: 14, elephant: 9, fox: 20 };
 export interface ResourceSpot { readonly model: Shown; readonly color: number | undefined; readonly x: number; readonly y: number; readonly yaw: number; readonly s: number }
 // `inside`: where in the patch a model may stand (resourcePlace.ts: the
 // tile's painted land); spots are only ever drawn there, and a model with
@@ -147,7 +151,7 @@ export function resourceLayout(r: ResourceKey, rand: () => number, look: Resourc
     // (The kit's models are true to size: drawn a little larger than life,
     // kitBoost; a stand of grain a unit across, PATCH_SIZE; a shrub as a
     // plantation's plants were.)
-    const s0 = m.model in KIT ? kitBoost(m.model as KitModel) : m.model === 'grainPatch' || m.model === 'tallPatch' || m.model === 'ricePatch' ? PATCH_SIZE : SHRUB_BOOST[m.model as ShrubModel] ?? RESOURCE_SCALE;
+    const s0 = WILD_BEAST[m.model as KitModel] ?? (m.model in KIT ? kitBoost(m.model as KitModel) : m.model === 'grainPatch' || m.model === 'tallPatch' || m.model === 'ricePatch' ? PATCH_SIZE : SHRUB_BOOST[m.model as ShrubModel] ?? RESOURCE_SCALE);
     const s = s0 * (0.9 + 0.2 * rand());
     let best: [number, number] = [0, 0], bestD = -1;
     for (let c = 0, tries = 0; c < 10 && tries < 40; tries++) {

@@ -160,7 +160,7 @@ function buildCatalog(): void {
     mesh.setMatrixAt(0, new THREE.Matrix4().compose(center.clone().setY(center.y + lift), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.6), new THREE.Vector3().setScalar(FIG_SCALE)));
     mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     // (Their coats and clothes: a typical colour, as an instance takes in the game.)
-    const coat = new THREE.Color(SPECIES_OF[kind] ? ({ horse: 0x7a4a2a, cow: 0x6a4a32, pied: 0x2a2622, ox: 0x5a4a3a, sheep: 0xece6da, mouflon: 0x8a5a34, deer: 0x9a6a40, stag: 0x8a5a34, elephant: 0x8c8680, fox: 0xc8642a } as const)[SPECIES_OF[kind]!] : 0x8a6a48);
+    const coat = new THREE.Color(SPECIES_OF[kind] ? ({ horse: 0x7a4a2a, wildHorse: 0x7a4a2a, cow: 0x6a4a32, pied: 0x2a2622, ox: 0x5a4a3a, sheep: 0xece6da, mouflon: 0x8a5a34, deer: 0x9a6a40, stag: 0x8a5a34, elephant: 0x8c8680, fox: 0xc8642a } as const)[SPECIES_OF[kind]!] : 0x8a6a48);
     (mesh.geometry.getAttribute('leafTint') as THREE.InstancedBufferAttribute).setXYZ(0, coat.r, coat.g, coat.b);
     mesh.castShadow = true;
     world.add(mesh);

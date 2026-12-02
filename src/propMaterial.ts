@@ -4,6 +4,7 @@
 import { SEASON_GLSL, SEASON_COLORS } from './seasons.ts';
 import * as THREE from 'three';
 import { GRADE_GLSL } from './terrainMaterial.ts';
+import { rigTexture, RIG_WIDTH, RIG_HEIGHT, BLOCK_ROWS, WALK_ROWS, PAUSE_ROWS } from './animalRig.ts';
 
 // How far leaves sway in the wind (a share of their height in the model).
 const WIND = 0.04;
@@ -327,6 +328,8 @@ const ROAM_DECL = `
   attribute vec2 gait;
   attribute float wander;
   uniform float uRoamTime;
+  uniform sampler2D uRig;
+  float rgWalk = 0.0, rgPhase = 0.0, rgPause = 0.0;
   float roamHash(float n, float h) { return fract(sin(n * 91.3458 + h * 47.453) * 43758.5453); }
   // (The n-th spot of its wanders: anywhere in its circle, evenly.)
   vec2 roamSpot(float n, float h) { float a = roamHash(n, h) * 6.2831853, r = sqrt(roamHash(n + 0.5, h)); return vec2(cos(a), sin(a)) * r * wander; }
@@ -338,6 +341,49 @@ const ROAM_DECL = `
       if (roam == 0.0) return 0.0;
       vec3 o = instanceMatrix[3].xyz;
       float h = fract(sin(dot(o, vec3(12.9898, 78.233, 37.719)) * 1e4) * 43758.5453);
+      if (gait.y > 1.5) {
+        // A boned animal (animalRig.ts). It stands a good while at a spot, grazing or looking about, then
+        // walks to the next along a curve that leaves the way it faced and arrives the way it will face (so it
+        // never turns where it stands), at an easy pace: the nearer the spot, the longer it stays. Its stride
+        // follows the way walked, so a standing foot stays where it stands.
+        float stride = roam * 2.0, block = floor(gait.x / 1024.0) * ${BLOCK_ROWS}.0;
+        float T = 20.0 + 14.0 * h, kk = uRoamTime / T + h * 31.0, n = floor(kk), f = fract(kk);
+        float way = 0.0, s = 0.0, f0 = 0.5;
+        float ang = 0.0;
+        if (wander > 0.0) {
+          vec2 z = 0.8 * roamSpot(n - 1.0, h), a = 0.8 * roamSpot(n, h), b = 0.8 * roamSpot(n + 1.0, h), c = 0.8 * roamSpot(n + 2.0, h);
+          float L = max(length(b - a), 1e-7);
+          float fw = clamp(1.5 * L / (stride / 1.25) / T, 0.06, 0.7);
+          f0 = 1.0 - fw;
+          s = clamp((f - f0) / fw, 0.0, 1.0);
+          float e = s * s * (3.0 - 2.0 * s);
+          vec2 ma = L * normalize(b - z + 1e-7), mb = L * normalize(c - a + 1e-7);
+          vec2 p = (2.0 * e * e * e - 3.0 * e * e + 1.0) * a + (e * e * e - 2.0 * e * e + e) * ma + (-2.0 * e * e * e + 3.0 * e * e) * b + (e * e * e - e * e) * mb;
+          vec2 d = vec2(0.0);
+          // (The way walked so far: the curve's length, summed along it.)
+          for (int i = 0; i <= 8; i++) {
+            float t = e * float(i) / 8.0;
+            d = (6.0 * t * t - 6.0 * t) * (a - b) + (3.0 * t * t - 4.0 * t + 1.0) * ma + (3.0 * t * t - 2.0 * t) * mb;
+            way += length(d) * (i == 0 || i == 8 ? 1.0 : (i - 2 * (i / 2) == 1 ? 4.0 : 2.0));
+          }
+          way *= e / 24.0;
+          off = vec3(p.x, 0.0, p.y);
+          ang = atan(d.y, d.x);
+        } else {
+          // (No room: round its small loop, a few steps at a time.)
+          float side = h < 0.5 ? -1.0 : 1.0;
+          f0 = 0.7;
+          s = clamp((f - f0) / (1.0 - f0), 0.0, 1.0);
+          float th = (n + s * s * (3.0 - 2.0 * s)) * 1.6;
+          off = vec3(roam * sin(th), 0.0, side * roam * (1.0 - cos(th)));
+          way = roam * th;
+          ang = side * th;
+        }
+        rgWalk = smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.92, 1.0, s));
+        rgPhase = (block + 0.5 + fract(way / stride + 7.0 * h) * ${WALK_ROWS - 1}.0) / ${RIG_HEIGHT}.0;
+        rgPause = (block + ${WALK_ROWS}.0 + (roamHash(n + 0.25, h) < 0.62 ? 0.0 : ${PAUSE_ROWS}.0) + 0.5 + clamp(f / f0, 0.0, 1.0) * ${PAUSE_ROWS - 1}.0) / ${RIG_HEIGHT}.0;
+        return ang;
+      }
       if (roam < 0.0 && gait.y < 0.0) {
         // (A turner: round where it stands, slowly, always from +x toward +z,
         // the way its model faces: the crabs round their rock.)
@@ -384,19 +430,38 @@ const ROAM_DECL = `
       return 0.0;
     #endif
   }
-  vec3 roamTurn(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x * c - v.z * s, v.y, v.x * s + v.z * c); }`;
+  vec3 roamTurn(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x * c - v.z * s, v.y, v.x * s + v.z * c); }
+  // A boned animal's vertex (animalRig.ts): the matrix of its pose now, its two bones' mixed by its weight,
+  // as three rows. Its pose: a row of its pause (grazing or looking about: rgPause) mixed with its walk's (rgPhase) by rgWalk.
+  void rigBone(float bone, out vec4 r0, out vec4 r1, out vec4 r2) {
+    float u = (bone * 3.0 + 0.5) / ${RIG_WIDTH}.0, du = 1.0 / ${RIG_WIDTH}.0;
+    if (rgWalk < 0.999) { r0 = texture2D(uRig, vec2(u, rgPause)); r1 = texture2D(uRig, vec2(u + du, rgPause)); r2 = texture2D(uRig, vec2(u + 2.0 * du, rgPause)); }
+    if (rgWalk > 0.001) {
+      vec4 w0 = texture2D(uRig, vec2(u, rgPhase)), w1 = texture2D(uRig, vec2(u + du, rgPhase)), w2 = texture2D(uRig, vec2(u + 2.0 * du, rgPhase));
+      if (rgWalk < 0.999) { r0 = mix(r0, w0, rgWalk); r1 = mix(r1, w1, rgWalk); r2 = mix(r2, w2, rgWalk); } else { r0 = w0; r1 = w1; r2 = w2; }
+    }
+  }
+  void rigRows(out vec4 r0, out vec4 r1, out vec4 r2) {
+    float rem = gait.x - 1024.0 * floor(gait.x / 1024.0), b1 = floor(rem / 32.0), b0 = rem - 32.0 * b1, w = (gait.y - 2.0) / 0.996;
+    rigBone(b0, r0, r1, r2);
+    if (w < 0.995) { vec4 q0, q1, q2; rigBone(b1, q0, q1, q2); r0 = mix(q0, r0, w); r1 = mix(q1, r1, w); r2 = mix(q2, r2, w); }
+  }`;
 const ROAM_NORMAL = `
-  { vec3 off; float sw; float ra = roamAngle(off, sw); objectNormal = roamTurn(objectNormal, ra); }`;
+  { vec3 off; float sw; float ra = roamAngle(off, sw);
+    if (gait.y > 1.5) { vec4 r0, r1, r2; rigRows(r0, r1, r2); objectNormal = normalize(vec3(dot(r0.xyz, objectNormal), dot(r1.xyz, objectNormal), dot(r2.xyz, objectNormal))); }
+    objectNormal = roamTurn(objectNormal, ra); }`;
 // (The legs swing forward and back from the hips, alternately, then the walker turns and moves along its loop.)
 const ROAM_VERTEX = `
   { vec3 off; float sw; float ra = roamAngle(off, sw);
-    transformed.x += gait.y * gait.x * 0.55 * sw;
+    if (gait.y > 1.5) { vec4 r0, r1, r2; rigRows(r0, r1, r2); vec4 p = vec4(transformed, 1.0); transformed = vec3(dot(r0, p), dot(r1, p), dot(r2, p)); }
+    else transformed.x += gait.y * gait.x * 0.55 * sw;
     transformed = roamTurn(transformed, ra) + off; }`;
 // The roaming models' depth, for their shadows to walk with them.
 export function makeRoamDepthMaterial(time: { value: number }): THREE.MeshDepthMaterial {
   const mat = new THREE.MeshDepthMaterial();
   mat.onBeforeCompile = (shader) => {
     shader.uniforms['uRoamTime'] = time;
+    shader.uniforms['uRig'] = rigTexture();
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         ${ROAM_DECL}`)
@@ -556,14 +621,27 @@ float surfaceShade(vec3 c, vec3 P, vec3 N) {
 // surfaces textured (SURFACE_FRAGMENT).
 // How much darker than baked a crown is underneath (1: as baked, propCatalog.ts UNDERSIDE_SHADE): chosen by eye.
 export const CROWN_TUNE = { value: 2.5 };
+// The animals' textures, one sheet (creatures.ts: each its square): loaded when first asked for, where there is a page to load it.
+const ANIMALS: { value: THREE.Texture | null } = { value: null };
+function animalSheet(): { value: THREE.Texture | null } {
+  if (!ANIMALS.value && typeof document !== 'undefined') {
+    // (Asked for by its address, so that this file can be read where there are no pictures to load: tests, scripts.)
+    const t = new THREE.TextureLoader().load(new URL('./models/animals.webp', import.meta.url).href);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    ANIMALS.value = t;
+  }
+  return ANIMALS;
+}
 export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Vector3, flora?: FloraUniforms, smooth = false, roam?: { value: number }, surfaces?: number): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: smooth ? 0.85 : 1, flatShading: !flora && !smooth, side: THREE.DoubleSide });
   const day = sunDir !== undefined;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms['uCrownShade'] = CROWN_TUNE;
+    if (smooth && !flora) shader.uniforms['uAnimals'] = animalSheet();
     if (day) shader.uniforms['uSunDir'] = { value: sunDir };
     if (flora) Object.assign(shader.uniforms, floraUniforms(flora));
-    if (roam) shader.uniforms['uRoamTime'] = roam;
+    if (roam) { shader.uniforms['uRoamTime'] = roam; shader.uniforms['uRig'] = rigTexture(); }
     if (surfaces) shader.uniforms['uStorey'] = { value: surfaces };
     shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -638,6 +716,10 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         #include <opaque_fragment>`);
     // (A card's two sides share its outward normal, so light never falls
     // into the clump; a flat leaf's (vCard.z -1) share its normal up.)
+    // (A textured animal, card mark 7: its skin from the animals' sheet.)
+    if (smooth && !flora) frag = frag.replace('#include <color_fragment>', `#include <color_fragment>
+        if (vCard.z > 6.5 && vCard.z < 7.5) diffuseColor.rgb *= texture2D(uAnimals, vCard.xy).rgb;`).replace('#include <common>', `#include <common>
+        uniform sampler2D uAnimals;`);
     if (surfaces) frag = frag.replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= surfaceShade(diffuseColor.rgb, vSurfP, normalize(vSurfN));`);
     if (flora) frag = frag.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>

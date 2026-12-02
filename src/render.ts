@@ -1317,7 +1317,8 @@ export class GlobeRenderer {
           l = this.resourceProps(u).flatMap((p) => {
             const m = p.kind.slice('rural|'.length), at = new THREE.Vector3().setFromMatrixPosition(p.matrix);
             const s = new THREE.Vector3().setFromMatrixColumn(p.matrix, 0).length() / k;
-            return roamOf(m) > 0 ? [{ at: at.normalize(), r: (2 * roamOf(m) * s + 0.02) * k }] : [];
+            // (All of its wanders, where it has room for them: a wild beast, drawn large, grazes a clearing.)
+            return roamOf(m) > 0 ? [{ at: at.normalize(), r: Math.max(2 * roamOf(m) * s, (p.wander ?? 0) * s) * k + 0.02 * k }] : [];
           });
           near.set(u, l);
         }
