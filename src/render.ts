@@ -104,6 +104,8 @@ const PROP_CHUNKS = 48;
 // Trees are drawn with their far models (farGeometry) once under this many
 // (device) pixels tall.
 const FAR_PX = 16;
+// The layers whose plants have far models of their own pictures (bakeImpostors).
+const FAR_LAYERS: ReadonlySet<Layer> = new Set<Layer>(['Canopy', 'Understory']);
 // A side of a tree's picture in the sheet its far model shows (bakeImpostors), pixels.
 const IMPOSTOR_TILE = 128;
 // A town's buildings go far this much farther off than the trees (they stand taller).
@@ -332,6 +334,7 @@ export class GlobeRenderer {
   private readonly scale: number; // world size of one tile relative to REF_EDGE
   private readonly maxLift: number; // highest ground above radius 1
   private readonly treeHeight: number; // a typical tree's height, world units
+  private impostored: ReadonlySet<CatalogKind> = new Set(); // the plants whose far models are their pictures (bakeImpostors)
   private readonly farGeo = new Map<CatalogKind, THREE.BufferGeometry>();
   private readonly frustum = new THREE.Frustum();
   private readonly projView = new THREE.Matrix4();
@@ -1540,7 +1543,11 @@ export class GlobeRenderer {
   // The canopy's trees' far models: each tree drawn once into a sheet, from above and from two sides
   // (propMaterial.ts: trees far off), and its three cards to show them.
   private bakeImpostors(): void {
-    const kinds = CATALOG_KINDS.filter((k) => CATALOG[k].layer === 'Canopy');
+    // (And the understory's: shrubs, bamboo, ferns, cacti. Many to a tile and each some hundreds of triangles, they
+    // were drawn whole however small; where the sheet would be taller than this machine's largest texture, the trees alone.)
+    const all = CATALOG_KINDS.filter((k) => FAR_LAYERS.has(CATALOG[k].layer)), fits = all.length * IMPOSTOR_TILE <= this.renderer.capabilities.maxTextureSize;
+    const kinds = fits ? all : all.filter((k) => CATALOG[k].layer === 'Canopy');
+    this.impostored = new Set(kinds);
     const T = IMPOSTOR_TILE, rows = kinds.length, r = this.renderer;
     const sheet = new THREE.WebGLRenderTarget(IMPOSTOR_VIEWS * T, rows * T, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true });
     const mat = makeImpostorBakeMaterial(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera();
@@ -1713,7 +1720,7 @@ export class GlobeRenderer {
         const turf = kind === 'turf';
         // (And the countryside's heaviest models: rural/models.ts ruralFarGeometry.)
         const rural = isRuralModelKind(kind) && hasRuralFar(kind);
-        if (house || turf || rural || (isFloraKind(kind) && CATALOG[kind].layer === 'Canopy')) {
+        if (house || turf || rural || (isFloraKind(kind) && (CATALOG[kind].layer === 'Canopy' || this.impostored.has(kind)))) {
           let far = mesh.userData['far'] as THREE.InstancedMesh | undefined;
           if (!far) {
             const geo = new THREE.BufferGeometry();
