@@ -23,6 +23,7 @@ import MOUFLON from './models/mouflon.json';
 import DEER from './models/deer.json';
 import STAG from './models/stag.json';
 import ELEPHANT from './models/elephant.json';
+import FOX from './models/fox.json';
 import { bakeRig, packBones, HEAD, type Rig } from './animalRig.ts';
 import { hull, spike, gem, plate, R, type HullOpts, type LpPaint, type Ring, type V3 } from './lowpoly.ts';
 
@@ -350,9 +351,9 @@ interface Modelled { readonly positions: readonly number[]; readonly uvs?: reado
 // What a boned animal's geometry carries (its userData.rig) for the countryside's models (rural/models.ts):
 // each vertex's packed bones (the material's `gait`) and its stride, metres.
 export interface Boned { readonly gait: Float32Array; readonly stride: number }
-const MODELLED: Partial<Record<Species, Modelled>> = { horse: HORSE, wildHorse: WILD_HORSE, cow: COW, pied: PIED, ox: OX, sheep: SHEEP, mouflon: MOUFLON, deer: DEER, stag: STAG, elephant: ELEPHANT };
+const MODELLED: Partial<Record<Species, Modelled>> = { horse: HORSE, wildHorse: WILD_HORSE, cow: COW, pied: PIED, ox: OX, sheep: SHEEP, mouflon: MOUFLON, deer: DEER, stag: STAG, elephant: ELEPHANT, fox: FOX };
 // (Each one's square of the sheet, counted along its rows from the top left; the sheet is SHEET squares across and down.)
-const TILE: Partial<Record<Species, number>> = { horse: 0, cow: 1, pied: 2, ox: 3, sheep: 4, mouflon: 5, deer: 6, stag: 7, wildHorse: 8, elephant: 9 };
+const TILE: Partial<Record<Species, number>> = { horse: 0, cow: 1, pied: 2, ox: 3, sheep: 4, mouflon: 5, deer: 6, stag: 7, wildHorse: 8, elephant: 9, fox: 10 };
 const SHEET = [4, 3] as const;
 // The mark of a textured vertex (its cardUv's third: propMaterial.ts reads the animals' sheet there).
 export const TEXTURED = 7;

@@ -36,7 +36,7 @@ scene.add(grid);
 const clock = { value: 0 };
 const roamMat = makePropMaterial(0.25, 0.85, undefined, undefined, true, clock), stillMat = makePropMaterial(0.25, 0.85, undefined, undefined, true);
 const roamDepth = makeRoamDepthMaterial(clock);
-const SPECIES: Species[] = ['wildHorse', 'horse', 'cow', 'pied', 'ox', 'sheep', 'mouflon', 'deer', 'stag', 'elephant'];
+const SPECIES: Species[] = ['wildHorse', 'horse', 'cow', 'pied', 'ox', 'sheep', 'mouflon', 'deer', 'stag', 'elephant', 'fox'];
 const state = { species: 'wildHorse' as Species, mode: 'wander' as 'wander' | 'walk' | 'graze' | 'look', slow: false, herd: 3, at: null as number | null };
 let shown: THREE.Object3D | null = null, step: ((t: number) => void) | null = null;
 
