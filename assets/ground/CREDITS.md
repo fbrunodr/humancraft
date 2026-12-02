@@ -13,6 +13,6 @@ array the game loads, `public/ground/ground.ktx2`. The terrain shader
 | soil | [brown_mud_rocks_01](https://polyhaven.com/a/brown_mud_rocks_01) |
 | sand | [aerial_sand](https://polyhaven.com/a/aerial_sand) |
 | litter | [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) |
-| moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) |
+| moss | [grass_ground](https://polyhaven.com/a/grass_ground) |
 | rock | [cliff_side](https://polyhaven.com/a/cliff_side) |
 | furrows | [farm_furrows](https://polyhaven.com/a/farm_furrows) (Amal Kumar) |
