@@ -30,7 +30,8 @@ export interface Placed { readonly model: KitModel; readonly n: number; readonly
 export interface StageLook {
   readonly density: RuralDensity;          // how many yards, a barn
   readonly fence?: 'wattle' | 'rails' | 'wire'; // a pasture's (pastureFences)
-  readonly herd?: { readonly models: readonly KitModel[]; readonly colors: readonly number[] }; // a pasture's animals (herdSize of them)
+  // A pasture's animals: herdSize of them, or `most` where its kind is kept in fewer; drawn `size` times the kit's measure (1 where not given).
+  readonly herd?: { readonly models: readonly KitModel[]; readonly colors: readonly number[]; readonly most?: number; readonly size?: number };
   readonly plants?: PlantTufts & { readonly rows: boolean }; // a plantation's (tufts, in rows from its second stage)
   readonly worn?: true;                     // stage 0 (no house, its fields weedy and thin)
   readonly adits: number;                   // a mine's adits into its slopes
@@ -42,10 +43,11 @@ const MACHINE = [0xb83a2a, 0x3a7a3a, 0x2a5a9a, 0xd8a02a] as const; // tractors' 
 const CLOTHES = [0x8a6a48, 0x6a5a7a, 0x9a4a3a, 0x5a7a5a, 0xa8925a, 0x4a5a7a] as const;
 
 // A pasture's animals by its resource.
-const HERDS: Partial<Record<ResourceKey, { models: readonly KitModel[]; colors: readonly number[] }>> = {
+const HERDS: Partial<Record<ResourceKey, NonNullable<StageLook["herd"]>>> = {
   cattle: { models: ['cow', 'pied', 'cow', 'ox'], colors: [0x6a4a32, 0x2a2622, 0x8a5a3a, 0xb08a5a, 0x3a2a20] },
   sheep: { models: ['sheep'], colors: [0xece6da, 0xdcd4c4, 0xf2ece0, 0x4a4440] },
-  horses: { models: ['horse'], colors: [0x7a4a2a, 0x3a2a20, 0xb08a5a, 0xe2dccf, 0x8a5a34, 0x5a3a24] },
+  // (Horses: a few, as they are kept; and a horse is tall: at the cattle's measure it stood over the homestead.)
+  horses: { models: ['horse'], colors: [0x7a4a2a, 0x3a2a20, 0xb08a5a, 0xe2dccf, 0x8a5a34, 0x5a3a24], most: 6, size: 0.75 },
 };
 // A plantation's plants by its resource: tufts (rural/models.ts plant)
 // standing straighter than a crop's, its colours, how tall (tile steps).

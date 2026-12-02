@@ -207,10 +207,10 @@ export function layoutRural(inp: RuralInput, farm: Farm, site: RuralSite, keep: 
         if (site.free(p) && dry(p)) add(look.fence!, p, Math.atan2(b.y - a.y, b.x - a.x), [(len / n) / CREATURE_SCALE, FENCE_BOOST, FENCE_BOOST]);
       }
     });
-    const r = mulberry32(inp.seed + 0x6e), want = herdSize(stage);
+    const r = mulberry32(inp.seed + 0x6e), want = Math.min(herdSize(stage), look.herd.most ?? Infinity);
     for (let n = 0, tries = 0; n < want && tries < want * 10; tries++) {
       const p = { x: (r() - 0.5) * 1.1, y: (r() - 0.5) * 1.1 };
-      const m = look.herd.models[n % look.herd.models.length]!, s = kitBoost(m) * (0.9 + 0.2 * r()), walk = walkOf(m, s);
+      const m = look.herd.models[n % look.herd.models.length]!, s = kitBoost(m) * (look.herd.size ?? 1) * (0.9 + 0.2 * r()), walk = walkOf(m, s);
       if (ring.length === 0 || !pointInPoly(p, ring) || toFence(p) < walk + radiusOf(m, s) * 0.6 || d2(p, farm.home) < 0.1 || inYard(p) || !site.free(p) || !dry(p) || kept(p, walk) || taken.some((q) => d2(p, q.p) < q.r + walk)) continue;
       add(m, p, r() * 6.28, s, look.herd.colors[n % look.herd.colors.length]!);
       // (Its wanders keep inside its fences, on its dry pasture, off the roads, the yards and the homestead.)
