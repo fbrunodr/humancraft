@@ -23,7 +23,7 @@ import { DEAL_TURNS, DEAL_MIN, isLasting, isMutual, sameItem, givenBy, partyTo, 
 import { MEMOS, MEMO_KEYS, aiAnswers, aiVote, noteDeal, regard, itemText, FRIENDLY, type MemoKey, type Memos } from './diplomacy.ts';
 export { DEAL_TURNS };
 import {
-  USE, FOOD_PER_CITIZEN, ZERO, CITY_REACH, POP_MAX, boroughsFor, UNEMPLOYED_COHESION, START_REACH, tileCost, GROWTH_TURNS, SPECIALIST_KINDS, AQUEDUCT_KEEP, BUILDINGS as CITY_BUILDINGS,
+  USE, isTown, FOOD_PER_CITIZEN, ZERO, CITY_REACH, POP_MAX, boroughsFor, UNEMPLOYED_COHESION, START_REACH, tileCost, GROWTH_TURNS, SPECIALIST_KINDS, AQUEDUCT_KEEP, BUILDINGS as CITY_BUILDINGS,
   addOut, scaleOut, centerYield, ruralYield, improvementFor, governorScore, specialistsWanted, borderRing,
   buildingsYield, withPercents, TEMPLE_KEYS, CATHEDRAL_KEYS, wonderBeside, MAX_CITY_WONDERS, specialistYield, specialistSlots, buildingAllowed, weigh, WONDERS, WONDER_KEYS, ERAS,
   type FocusKey, type GrowthOption, type TileUse, type Output, type SpecialistKind, type WonderKey, type WonderSite, type EraIndex, type ImprovementKey,
@@ -798,8 +798,8 @@ export class Game {
     if (this.isWater(to) || domainOf(unitDef(u.type)) === 'sea') return 1;
     return this.hasRoad(from) && this.hasRoad(to) ? ROAD_MOVE : this.moveCost(to);
   }
-  // Whether a road runs on a tile: one laid there, or a city's streets.
-  hasRoad(t: number): boolean { return this.road[t] === 1 || this.use[t] === USE.center; }
+  // Whether a road runs on a tile: one laid there, or a town's streets (its center's, a borough's).
+  hasRoad(t: number): boolean { return this.road[t] === 1 || isTown(this.use[t]); }
   // Whether a step embarks or lands a land unit (it takes its turn).
   landing(u: { type: UnitKey }, from: number, to: number): boolean {
     return domainOf(unitDef(u.type)) === 'land' && this.isWater(from) !== this.isWater(to);
@@ -1879,8 +1879,8 @@ export class Game {
     for (const w of this.units) if (w.work === t) { w.work = null; w.job = null; }
     if (city.wonderTile === t) city.wonderTile = null;
     this.setUse(t, USE.urban);
-    // (Its streets are a road, as the center's are.)
-    if (!this.road[t]) { this.road[t] = 1; this.roadVersion++; }
+    // (Its streets are a road, as the center's are: hasRoad. The roads beside it are drawn anew, to join it.)
+    this.roadVersion++;
     city.spread.push(t);
     this.record('boroughFounded', city.owner, { city: city.name, tile: t, boroughs: this.boroughs(city).length });
     if (!this.players[city.owner]!.isHuman) this.autoPlace(city);

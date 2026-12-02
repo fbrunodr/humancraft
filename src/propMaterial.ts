@@ -132,6 +132,9 @@ function fenceTexture(): THREE.DataTexture {
 }
 
 const LEAF_TEX = 128;
+// A tree's far model's pictures: how many views of it, how much of a square of the sheet each fills, and how
+// bright the sheet holds a leaf's full light (under 1: a spray's tips are lighter than that).
+export const IMPOSTOR_VIEWS = 3, IMPOSTOR_FILL = 0.9, IMPOSTOR_GAIN = 0.8;
 // A crown's leaf card (propCatalog.ts, clumpCards) as a bough: twigs out
 // from the card's middle, forking, and on them clumps of small round
 // leaves (several to a clump, overlapping: a mass of foliage, not single
@@ -251,8 +254,9 @@ const FLORA_VERTEX = `
         transformed.xz += swayOff;
       #endif
       // (The turf is its tile's, as its trees are: shown from any distance, in a far model far off, render.ts.)
-      if (cardUv.z > 5.5) {
-      } else if (cardUv.z > 1.5) {
+      // (A farm's crops alone, card mark 2, are drawn smaller as they go out of sight. It took every card past
+      // that mark with them: a palm's fronds and a conifer's needles shrank into their trees from afar.)
+      if (cardUv.z > 1.5 && cardUv.z < 2.5) {
         float far = distance((modelMatrix * vec4(o, 1.0)).xyz, uEye) / uCropFar;
         transformed *= 1.0 - smoothstep(0.6, 1.0, far);
       }
@@ -279,7 +283,11 @@ const BARK_GLSL = /* glsl */ `
     return 1.0 + show * (0.34 * (n - 0.5) + 0.12 * (grain - 0.5));
   }`;
 // The card textures (uLeaves, uBlades, uFronds, uNeedles), for CARD_TEXEL.
+// The trees' far models' pictures (render.ts bakes them: impostorCards below), one sheet for all.
+export const IMPOSTOR: { value: THREE.Texture | null } = { value: null };
+export const IMPOSTOR_ROWS = { value: 1 };
 export const cardTextures = (): Record<string, THREE.IUniform> => ({
+  uImpostor: IMPOSTOR, uImpostorRows: IMPOSTOR_ROWS,
   uLeaves: { value: sprayTexture() }, uBlades: { value: bladeTexture() }, uFronds: { value: frondTexture() }, uNeedles: { value: needleTexture() }, uFences: { value: fenceTexture() },
 });
 const floraUniforms = (f: FloraUniforms): Record<string, THREE.IUniform> => ({
@@ -290,8 +298,12 @@ const floraUniforms = (f: FloraUniforms): Record<string, THREE.IUniform> => ({
 // crown's leaves;
 // far off, its leaves are kept from fading away in the blurred mipmaps.
 export const CARD_TEXEL = `
-  uniform sampler2D uLeaves; uniform sampler2D uBlades; uniform sampler2D uFronds; uniform sampler2D uNeedles; uniform sampler2D uFences;
+  uniform sampler2D uLeaves; uniform sampler2D uBlades; uniform sampler2D uFronds; uniform sampler2D uNeedles; uniform sampler2D uFences; uniform sampler2D uImpostor;
   vec4 cardTexel(vec3 card) {
+    // (A far model's card, mark 8 and 9: its tree's picture. Read two levels sharper than its size on screen
+    // asks, and its outline kept whole: in the blurred levels a small tree's picture fades into the empty
+    // sheet round it.)
+    if (card.z > 7.5) { vec4 it = texture2D(uImpostor, card.xy, -2.0); it.a = min(1.0, it.a * 1.8); return it; }
     vec4 lt = card.z > 5.5 ? texture2D(uBlades, card.xy) : card.z > 4.5 ? texture2D(uFences, card.xy) : card.z > 3.5 ? texture2D(uNeedles, card.xy) : card.z > 2.5 ? texture2D(uFronds, card.xy) : card.z > 1.5 ? texture2D(uBlades, card.xy) : texture2D(uLeaves, card.xy);
     vec2 dx = dFdx(card.xy) * ${LEAF_TEX}.0, dy = dFdy(card.xy) * ${LEAF_TEX}.0;
     lt.a *= 1.0 + 0.3 * max(0.5 * log2(max(dot(dx, dx), dot(dy, dy))), 0.0);
@@ -565,6 +577,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         attribute vec4 leafTint;
         varying vec3 vCard;
         varying float vDay;
+        ${flora ? 'varying vec3 vInst;' : ''}
         ${day ? 'uniform vec3 uSunDir;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCard = cardUv;
@@ -592,6 +605,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
         ${flora ? FLORA_SEASON : 'vec3 leafNow = leafTint.rgb;'}
         #ifdef USE_INSTANCING_COLOR
           vColor.xyz = mix(color.xyz, leafNow, leafMask) * instanceColor.xyz * (1.0 - min(0.85, leafShade * uCrownShade));
+          ${flora ? 'vInst = instanceColor.xyz;' : ''}
         #endif
         vDay = 1.0;
         ${day ? `#ifdef USE_INSTANCING
@@ -605,9 +619,9 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
       .replace('#include <common>', `#include <common>
         varying float vDay;
         varying vec3 vCard;
-        ${flora ? 'varying float vBare;' : ''}
+        ${flora ? 'varying float vBare; varying vec3 vInst;' : ''}
         ${surfaces ? `varying vec3 vSurfP; varying vec3 vSurfN; uniform float uStorey; ${SURFACE_FRAGMENT}` : ''}
-        ${flora ? `${CARD_TEXEL} ${BARK_GLSL}` : ''}
+        ${flora ? `uniform float uImpostorRows; ${CARD_TEXEL} ${BARK_GLSL}` : ''}
         ${GRADE_GLSL}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directDiffuse *= vDay;
@@ -629,13 +643,28 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
     if (flora) frag = frag.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         if (abs(vCard.z) > 0.5) normal *= faceDirection;
         // (The turf is lit from above on both sides, as a farm's crops and the ground under it are: no card darker for the way it faces.)
-        if (vCard.z > 5.5) normal = normalize(mat3(viewMatrix) * normalize(cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition));`);
+        if (vCard.z > 5.5 && vCard.z < 6.5) normal = normalize(mat3(viewMatrix) * normalize(cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition));`);
     if (flora) frag = frag.replace('#include <color_fragment>', `#include <color_fragment>
         // (Wood, a trunk, a limb, a log: bark.)
         if (vBark.w < 0.5 && abs(vCard.z) < 0.5) diffuseColor.rgb *= barkShade(vBark.xyz);
         // A leaf card: its leaves cut out of it; seen edge-on it thins out
         // and goes (no hard edges).
-        if (vCard.z > 5.5) {
+        if (vCard.z > 7.5) {
+          // A tree's far model: its picture on a card (impostorCards), its leaves in this tree's own colour
+          // (the picture holds their light and shade, IMPOSTOR_GAIN of it), its wood as painted. A card
+          // seen nearly edge-on thins away, pixel by pixel: the one lying flat from the side, the upright
+          // ones from above.
+          vec4 it = cardTexel(vCard);
+          vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          float facing = abs(dot(fn, normalize(vViewPosition)));
+          float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + 0.61);
+          if (it.a < 0.4 || dn > smoothstep(0.1, 0.45, facing)) discard;
+          // (Wood is brown in the picture, leaves grey: by how far its red stands over its blue.)
+          float leafy = 1.0 - smoothstep(0.12, 0.28, (it.r - it.b) / max(it.r, 0.001));
+          // (A bare crown: its leaves gone in clumps, as its near model's are.)
+          if (leafy > 0.5 && vBare > 0.01 && fract(sin(dot(floor(vCard.xy * vec2(${IMPOSTOR_VIEWS * 14}.0, uImpostorRows * 14.0)), vec2(12.9898, 78.233))) * 43758.5453) < vBare) discard;
+          diffuseColor.rgb = mix(it.rgb * vInst, diffuseColor.rgb * it.r, leafy) * ${(1 / IMPOSTOR_GAIN).toFixed(3)};
+        } else if (vCard.z > 5.5) {
           // Turf: blades of grass that rise out of the ground they stand on.
           // Its foot is not drawn but thins away into the ground under it
           // (a blade's share of the pixels, and less toward the foot: taken
@@ -713,5 +742,91 @@ export function farGeometry(model: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('leafShade', new THREE.Float32BufferAttribute(shade, 1));
   g.setAttribute('cardUv', new THREE.Float32BufferAttribute(new Array(V * 3).fill(0), 3));
   g.computeVertexNormals();
+  return g;
+}
+
+// ---------- trees far off: their own pictures ----------
+//
+// A tree's far model is the tree itself, drawn once into a sheet from
+// above and from two sides (render.ts bakeImpostors, with the material
+// below: the near model as it is drawn, leaf by leaf, its sprays' shade
+// and its crown's underside, and darker the deeper into the crown a leaf
+// lies: the shade a crown casts on itself, which a far model cannot work
+// out), and shown on three cards: one lying flat in its crown, two upright
+// and crossed. Six triangles, and from above or from the side what shows is
+// the near model's own outline and pattern of light, so a tree that changes
+// model changes nothing the eye can find.
+
+// What a model is drawn into the sheet with. uAxis: toward the eye; a leaf uNear along it is in full light, one uFar in uDeep of it.
+export function makeImpostorBakeMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { ...cardTextures(), uAxis: { value: new THREE.Vector3(0, 1, 0) }, uNear: { value: 1 }, uFar: { value: 0 }, uDeep: { value: 0.5 }, uCrownShade: CROWN_TUNE },
+    vertexShader: `
+      attribute vec3 color; attribute float leafMask; attribute float leafShade; attribute vec3 cardUv;
+      uniform vec3 uAxis; uniform float uNear; uniform float uFar; uniform float uCrownShade;
+      varying vec3 vCol; varying vec3 vCard; varying float vLeaf; varying float vShade; varying float vDepth;
+      void main() {
+        vCol = color; vCard = cardUv; vLeaf = leafMask;
+        vShade = 1.0 - min(0.85, leafShade * uCrownShade);
+        vDepth = clamp((dot(position, uAxis) - uFar) / max(uNear - uFar, 1e-9), 0.0, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vCol; varying vec3 vCard; varying float vLeaf; varying float vShade; varying float vDepth;
+      uniform float uDeep;
+      ${CARD_TEXEL}
+      void main() {
+        float sh = vShade;
+        if (vCard.z > 0.5) {
+          vec4 lt = cardTexel(vCard);
+          if (lt.a < 0.5) discard;
+          sh *= lt.r;
+          if (vCard.z < 1.5) sh *= mix(0.62, 1.14, smoothstep(0.1, 0.95, length(vCard.xy - 0.5) * 2.0));
+        }
+        sh *= mix(uDeep, 1.0, vDepth);
+        gl_FragColor = vec4(mix(vCol, vec3(1.0), step(0.5, vLeaf)) * sh * ${IMPOSTOR_GAIN.toFixed(2)}, 1.0);
+      }`,
+  });
+}
+
+// Where a model is seen from for its pictures, and the cards that show them: its middle and reach across
+// (cx, cz, r: a square that holds it however it is turned), its height, and its leaves' span of heights.
+export interface ImpostorBox { cx: number; cz: number; r: number; top: number; lo: number; hi: number }
+export function impostorBox(model: THREE.BufferGeometry): ImpostorBox {
+  const pos = model.getAttribute('position'), mask = model.getAttribute('leafMask');
+  model.computeBoundingBox();
+  const b = model.boundingBox!, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
+  let r = 1e-9, lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    r = Math.max(r, Math.hypot(pos.getX(i) - cx, pos.getZ(i) - cz));
+    if (mask.getX(i) > 0.5) { lo = Math.min(lo, pos.getY(i)); hi = Math.max(hi, pos.getY(i)); }
+  }
+  if (!(hi > lo)) { lo = 0; hi = b.max.y; }
+  return { cx, cz, r, top: Math.max(b.max.y, 1e-9), lo, hi };
+}
+// A tree's far model: its three cards, each showing its square of the sheet (row `row` of `rows`).
+export function impostorCards(box: ImpostorBox, row: number, rows: number): THREE.BufferGeometry {
+  const { cx, cz, r, top, lo, hi } = box, yc = lo + 0.6 * (hi - lo), f = IMPOSTOR_FILL / 2;
+  const pos: number[] = [], uv: number[] = [], nrm: number[] = [];
+  // (s, t: across and up a view, -1 to 1; `at`: where that is in the model; `n`: the card's light, a dome's over it.)
+  const card = (view: number, at: (s: number, t: number) => [number, number, number], n: (s: number, t: number) => [number, number, number]) => {
+    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) {
+      pos.push(...at(s, t));
+      uv.push((view + 0.5 + s * f) / IMPOSTOR_VIEWS, (row + 0.5 + t * f) / rows, 8);
+      const v = n(s, t), l = Math.hypot(...v) || 1;
+      nrm.push(v[0] / l, v[1] / l, v[2] / l);
+    }
+  };
+  card(0, (s, t) => [cx + s * r, yc, cz - t * r], (s, t) => [0.7 * s, 1, -0.7 * t]);
+  card(1, (s, t) => [cx + s * r, (top / 2) * (1 + t), cz], (s, t) => [0.8 * s, 0.6 + 0.5 * t, 0]);
+  card(2, (s, t) => [cx, (top / 2) * (1 + t), cz - s * r], (s, t) => [0, 0.6 + 0.5 * t, -0.8 * s]);
+  const g = new THREE.BufferGeometry(), V = pos.length / 3;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(V * 3).fill(1), 3));
+  g.setAttribute('leafMask', new THREE.Float32BufferAttribute(new Array(V).fill(1), 1));
+  g.setAttribute('leafShade', new THREE.Float32BufferAttribute(new Array(V).fill(0), 1));
+  g.setAttribute('cardUv', new THREE.Float32BufferAttribute(uv, 3));
   return g;
 }

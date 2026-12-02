@@ -36,7 +36,7 @@ import { roadLines, ROAD_HALF_WIDTH } from './roads.ts';
 import { Vegetation, type SpotEnv } from './vegetation.ts';
 import { mulberry32, makePerlin } from './rng.ts';
 import { USE, isTown, WONDERS, type EraIndex } from './cities.ts';
-import { CROWN_TUNE, farGeometry, makeFloraDepthMaterial, makePropMaterial, makeRoamDepthMaterial, instanceGeometry } from './propMaterial.ts';
+import { CROWN_TUNE, IMPOSTOR, IMPOSTOR_FILL, IMPOSTOR_ROWS, IMPOSTOR_VIEWS, farGeometry, impostorBox, impostorCards, makeFloraDepthMaterial, makeImpostorBakeMaterial, makePropMaterial, makeRoamDepthMaterial, instanceGeometry } from './propMaterial.ts';
 import { GpuTimer } from './gpuTimer.ts';
 import { SPECIES_OF, type KitModel } from './rural/kit.ts';
 import { CREATURE_SCALE } from './creatures.ts';
@@ -104,6 +104,8 @@ const PROP_CHUNKS = 48;
 // Trees are drawn with their far models (farGeometry) once under this many
 // (device) pixels tall.
 const FAR_PX = 16;
+// A side of a tree's picture in the sheet its far model shows (bakeImpostors), pixels.
+const IMPOSTOR_TILE = 128;
 // A town's buildings go far this much farther off than the trees (they stand taller).
 const HOUSE_FAR = 1.6;
 const SETTLE_EVERY = 600, SETTLE_IDLE = 1200; // ms between the towns out of sight laid out again, and of stillness before any is
@@ -719,6 +721,7 @@ export class GlobeRenderer {
     // chunks behind the horizon or off screen cost nothing.
     this.barkScale.value = s * 1.5 * PROP_SIZE;
     for (const kind of CATALOG_KINDS) this.propGeo.set(kind, buildPropGeometry(kind, s * 1.5 * PROP_SIZE));
+    this.bakeImpostors();
     // (A broadleaf's height, for when trees turn to their far models.)
     this.treeHeight = this.propHeight('beechMaple');
     this.craters.userData['stat'] = 'craters';
@@ -1526,11 +1529,62 @@ export class GlobeRenderer {
     return g;
   }
 
-  // A tree's far model (farGeometry), made when first needed.
+  // A tree's far model: a canopy tree's, its own pictures on cards (bakeImpostors); another's, a rounded mass fitted to its leaves (farGeometry), made when first needed.
   private farGeometryOf(kind: CatalogKind): THREE.BufferGeometry {
     let g = this.farGeo.get(kind);
     if (!g) { g = farGeometry(this.geometryOf(kind)); this.farGeo.set(kind, g); }
     return g;
+  }
+
+  // The canopy's trees' far models: each tree drawn once into a sheet, from above and from two sides
+  // (propMaterial.ts: trees far off), and its three cards to show them.
+  private bakeImpostors(): void {
+    const kinds = CATALOG_KINDS.filter((k) => CATALOG[k].layer === 'Canopy');
+    const T = IMPOSTOR_TILE, rows = kinds.length, r = this.renderer;
+    const sheet = new THREE.WebGLRenderTarget(IMPOSTOR_VIEWS * T, rows * T, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true });
+    const mat = makeImpostorBakeMaterial(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera();
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    const before = { target: r.getRenderTarget(), color: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), auto: r.autoClear, scissor: r.getScissorTest() };
+    r.setRenderTarget(sheet);
+    // (Round every tree's outline, the grey of leaves in half light: what the smaller mipmaps blend its edge with.)
+    r.setClearColor(0x6a6a6a, 0);
+    r.clear();
+    r.autoClear = false;
+    r.setScissorTest(true);
+    kinds.forEach((kind, row) => {
+      const model = this.geometryOf(kind), box = impostorBox(model), { cx, cz, r: R, top, lo, hi } = box;
+      mesh.geometry = model;
+      // (Each view: where the eye is, which way is up, its half height and the height of its middle, how deep its far leaves lie in shade.)
+      const views: [THREE.Vector3, THREE.Vector3, number, number, number, number, number][] = [
+        [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), R, 0, hi, lo, 0.42],
+        [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), top / 2, top / 2, cz + R, cz - R, 0.7],
+        [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), top / 2, top / 2, cx + R, cx - R, 0.7],
+      ];
+      views.forEach(([axis, up, halfH, midH, near, far, deep], view) => {
+        const reach = 4 * (R + top), look = new THREE.Vector3(cx, view === 0 ? 0 : midH, cz);
+        cam.left = -R / IMPOSTOR_FILL; cam.right = R / IMPOSTOR_FILL; cam.top = halfH / IMPOSTOR_FILL; cam.bottom = -halfH / IMPOSTOR_FILL;
+        cam.near = 0; cam.far = 2 * reach;
+        cam.position.copy(look).addScaledVector(axis, reach);
+        cam.up.copy(up);
+        cam.lookAt(look);
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld();
+        mat.uniforms['uAxis']!.value = axis; mat.uniforms['uNear']!.value = near; mat.uniforms['uFar']!.value = far; mat.uniforms['uDeep']!.value = deep;
+        sheet.viewport.set(view * T, row * T, T, T);
+        sheet.scissor.set(view * T, row * T, T, T);
+        r.setRenderTarget(sheet);
+        r.render(scene, cam);
+      });
+      this.farGeo.set(kind, impostorCards(box, row, rows));
+    });
+    r.setRenderTarget(before.target);
+    r.setClearColor(before.color, before.alpha);
+    r.autoClear = before.auto;
+    r.setScissorTest(before.scissor);
+    mat.dispose();
+    IMPOSTOR.value = sheet.texture;
+    IMPOSTOR_ROWS.value = rows;
   }
 
   // Height of a prop model as drawn (before per-instance scaling).

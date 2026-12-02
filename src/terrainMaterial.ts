@@ -593,6 +593,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         float wetGround;
         float duneWave;
         float vWet;
+        float vWaterShare; // how much of the painting here is open water's (its soft weights: the shore at 1/2)
         vec4 vDetail;
         float vBump;
         ${NOISE_GLSL}
@@ -645,7 +646,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
           vec4 c0 = vec4(0.0), h0 = vec4(0.0), h1 = vec4(0.0), h2 = vec4(0.0);
           float ls = 0.0, landShare = 0.0;
           vWet = 0.0;
-          float vBeach = 0.0;
+          float softSum = 0.0, softWater = 0.0;
           for (int k = 0; k < 4; k++) {
             if (w[k] > 0.001 || soft[k] > 0.001) {
               int tt = int(ids[k]);
@@ -659,9 +660,10 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
               landShare += w[k] * land;
               float wk = soft[k] * land;
               if (wk > 0.001) { c0 += wk * r0; h0 += wk * r10; h1 += wk * r11; h2 += wk * r12; ls += wk; }
-              if (soft[k] > 0.001) { vWet += soft[k] * r0.a; vBeach += soft[k] * r4.a; }
+              if (soft[k] > 0.001) { vWet += soft[k] * r0.a; softSum += soft[k]; softWater += soft[k] * step(0.9, r0.a); }
             }
           }
+          vWaterShare = softWater / max(softSum, 0.0001);
           float wsum = w.x * step(0.001, w.x) + w.y * step(0.001, w.y) + w.z * step(0.001, w.z) + w.w * step(0.001, w.w);
           m0 /= wsum; m1 /= wsum; m2 /= wsum; m3 /= wsum; m4 /= wsum; m19 /= wsum;
           g0 /= wsum; g1 /= wsum; g2 /= wsum;
@@ -1002,10 +1004,16 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
             // Beaches on sea and lake shores; river banks above the water stay
             // green (faded, so a river mouth has no edge; under water the bed
             // stays sandy).
-            if (vShore > 0.0) {
+            // (The strip's inland edge is found pixel by pixel, from the painting's own share of water here, the
+            // shore at a half: as round as the shore is. The vertices' strip, vShore, only says where a beach may
+            // be at all: followed by itself, its edge ran along the mesh's triangles, in steps.)
+            if (vShore > 0.0 || vWaterShare > 0.1) {
               float top = 0.0009 + 0.0005 * tNoise(P * 120.0 + 9.0);
               float noBank = mix(1.0 - smoothstep(0.02, 0.4, vBank), 1.0, under);
-              float sand = (1.0 - smoothstep(top * 0.6, top, above)) * smoothstep(0.15, 0.45, vShore + 0.4 * (tFbm(P * 160.0 + 2.7, 2) - 0.5)) * noBank;
+              // (Its width varies along the coast; its edge frays a little.)
+              float reach = mix(0.30, 0.10, smoothstep(0.3, 0.7, tNoise(P * 14.0 + 4.2))) - 0.06 * (tFbm(P * 160.0 + 2.7, 2) - 0.5);
+              float strip = smoothstep(reach - 0.035, reach + 0.035, vWaterShare) * (1.0 - snowCover);
+              float sand = (1.0 - smoothstep(top * 0.6, top, above)) * strip * noBank;
               // (The sand itself: the ground's sand material, its grain and its relief, and
               // a slow mottle over it, paler where it lies dry and high.)
               if (sand > 0.001) {
