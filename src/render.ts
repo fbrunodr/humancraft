@@ -246,7 +246,7 @@ const SHADOW_MAX_HALF = 1.15;
 // it takes from the sky's fill, so shade is shade (a tree's, a hill's far
 // side) and leans blue, never black (all chosen by eye; with more fill
 // than sun, as it was, the land looked overcast).
-const LIGHT = { sunColor: 0xffe9cc, sun: 2.7, sunHeight: 30, sunHigh: 40, sunLow: 0.35, sunFar: 1.3, fill: 0.65, fillSky: 0xbcd4f5, fillGround: 0x6a5a40 };
+const LIGHT = { sunColor: 0xfff7ee, sun: 2.7, sunHeight: 30, sunHigh: 40, sunLow: 0.35, sunFar: 1.3, fill: 0.65, fillSky: 0xbcd4f5, fillGround: 0x6a5a40 };
 // The evening sky (sky.ts) is the view from near the ground: all of it up
 // to the camera distance SKY_NEAR, easing to the day's blue by SKY_FAR
 // (from orbit the planet's rim, its haze and its seas' reflections stay
