@@ -174,6 +174,15 @@ export interface CivDef {
   cities: string[];
 }
 
+// What is a civ's is called so ("an Egyptian farm"): every civ's adjective.
+export const CIV_ADJECTIVE: Record<ArchCiv, string> = {
+  Romans: 'Roman', Egyptians: 'Egyptian', Babylonians: 'Babylonian', Chinese: 'Chinese', Aztecs: 'Aztec', Persians: 'Persian',
+  Greeks: 'Greek', Mongols: 'Mongol', Indians: 'Indian', English: 'English', Japanese: 'Japanese', French: 'French',
+  Germans: 'German', Russians: 'Russian', Spanish: 'Spanish', Vikings: 'Viking', Hebrews: 'Hebrew', Ethiopians: 'Ethiopian',
+};
+// (By a civ's name as a game holds it; a name that is none of theirs stands as it is.)
+export const civAdjective = (name: string): string => (CIV_ADJECTIVE as Record<string, string>)[name] ?? name;
+
 // The civs (architecture.ts ARCH_CIVS, each with its own buildings), in the
 // order a game takes them: the first is the human's, the rest rivals, as
 // many as the map has starts.

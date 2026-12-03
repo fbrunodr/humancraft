@@ -1,4 +1,4 @@
-import { unitDef, buildDef, isUnitKey, isWonder, BUILDINGS, WONDERS, type BuildKey } from './rules.ts';
+import { unitDef, buildDef, civAdjective, isUnitKey, isWonder, BUILDINGS, WONDERS, type BuildKey } from './rules.ts';
 import { terrainName } from './terrain.ts';
 import { HUMAN, BUILDABLE, PILLAGE_GOLD, UNITS_PER_SOURCE, VICTORIES, FORT_TURNS, FORT_DEFENSE, type Game, type City, type Unit } from './game.ts';
 import type { Selection } from './render.ts';
@@ -7,7 +7,7 @@ import { techDef } from './techs.ts';
 import { politicsDef } from './politics.ts';
 import { RELIGIONS, RELIGION_KEYS, type ReligionKey } from './religion.ts';
 import { resourceDef, empireBonus } from './resources.ts';
-import { OUTPUT_KEYS, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION } from './cities.ts';
+import { OUTPUT_KEYS, isTown, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION } from './cities.ts';
 import { icon, unitIcon, resourceIcon, YIELD_ICON, type IconKey } from './icons.ts';
 import { inkOn } from './mapIcons.ts';
 import { cityUpkeep, FREE_UNITS, UNIT_UPKEEP_PER } from './economy.ts';
@@ -606,16 +606,19 @@ export class UI {
     const tc = g.cityById.get(g.tileCity[t]);
     if (tc) {
       const u = g.use[t];
-      const k = g.improvementAt(t), b = g.builtAt(t);
       const o = g.tileOutput(t);
-      // (Improved or not, worked or not, and what a worker would build there.)
-      const land = b ? `${IMPROVEMENTS[b].name}${g.pillaged[t] ? ' (pillaged)' : ''}`
-        : `Unimproved${k ? ` <small>(${IMPROVEMENTS[k].name.toLowerCase()}${g.underway[t] >= 0 ? `: being built, ${g.improveTurns(t)} turns left` : ' if improved'})</small>` : ''}`;
-      const what = u === USE.center ? esc(tc.name) : u === USE.urban ? `Borough of ${esc(tc.name)}${g.pillaged[t] ? ' (burnt)' : ''}` : g.wondersAt(t).length ? `Wonder's grounds of ${esc(tc.name)}` : `${land}${u === USE.rural ? ' · worked' : ''} of ${esc(tc.name)}`;
-      lines.push(`${what}${u === USE.wild && !g.wondersAt(t).length ? '' : ` ${outStr(o)}`}`);
+      // (A town's tile or a wonder's grounds: what it gives its city. Open land: nothing said of it but what is built there, below.)
+      const what = u === USE.center ? esc(tc.name) : u === USE.urban ? `Borough of ${esc(tc.name)}${g.pillaged[t] ? ' (burnt)' : ''}` : g.wondersAt(t).length ? `Wonder's grounds of ${esc(tc.name)}` : null;
+      if (what) lines.push(`${what} ${outStr(o)}`);
     }
     const res = g.resourceFor(t, HUMAN);
     if (res) { const d = resourceDef(res); lines.push(`${icon(resourceIcon(res))} <b>${esc(d.name)}</b> <small>${d.kind}</small> ${outStr(d.yields, true)}${d.kind === 'luxury' ? `<br><small>Its first copy: ${bonusStr(empireBonus(res, g.players[HUMAN]!.era))} to your whole civilization</small>` : d.kind === 'strategic' ? '<br><small>Owned: needed for some units and buildings</small>' : ''}`); }
+    // What is built on it: its improvement, whose it is, and what it adds (as that civ has learned to work it); one being built.
+    if (tc && !isTown(g.use[t]) && !g.wondersAt(t).length) {
+      const b = g.builtAt(t), k = g.improvementAt(t);
+      if (b) lines.push(`<b>${esc(civAdjective(g.players[tc.owner]!.name))} ${IMPROVEMENTS[b].name.toLowerCase()}</b>${g.pillaged[t] ? ' <small>pillaged</small>' : ''} ${g.pillaged[t] ? '' : outStr(g.improvementYield(t, HUMAN), true)}`);
+      else if (k && g.underway[t] >= 0) lines.push(`<small>${IMPROVEMENTS[k].name} being built: ${g.improveTurns(t)} turns left</small>`);
+    }
     if (tc && g.use[t] === USE.wild && !g.wondersAt(t).length && !g.reach(tc).includes(t)) lines.push(g.tilesWithin(tc.tile, 2).includes(t) ? '<small>Not next to the town yet: a borough beside it would open it</small>' : '<small>Beyond its citizens\' reach: held for its resources, not worked</small>');
     for (const w of g.wondersAt(t)) lines.push(`${icon('star')} <b>${esc(WONDERS[w].name)}</b> <small>${esc(WONDERS[w].desc)}</small>`);
     const site = g.cities.find((c) => c.wonderTile === t);

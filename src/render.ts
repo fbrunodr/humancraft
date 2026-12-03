@@ -2767,8 +2767,7 @@ export class GlobeRenderer {
   }
 
   // The yields lens: what each explored tile near where the camera looks
-  // yields (worked land: what it gives its city; the rest: its terrain's
-  // and its known resource's), over the tile, away from its resource's
+  // yields (the land as it stands, improvement and all), over the tile, away from its resource's
   // medallion. Made again when the camera has moved on, or the land changed.
   private updateYields(): void {
     const g = this.game, at = this.cam.target;
@@ -2785,11 +2784,10 @@ export class GlobeRenderer {
     for (const t of g.tilesWithin(from, reach)) {
       if (!g.explored[t]) continue;
       let food: number, prod: number, gold: number;
-      if (g.use[t] !== USE.wild) ({ food, prod, gold } = g.tileOutput(t));
-      else {
-        const y = g.tileYield(t), r = g.resourceFor(t, HUMAN), ry = r ? resourceDef(r).yields : null;
-        food = y.food + (ry?.food ?? 0); prod = y.prod + (ry?.prod ?? 0); gold = y.gold + (ry?.gold ?? 0);
-      }
+      // (A town's tile or a wonder's: what it gives its city. Open land, worked or not: all it gives as it stands, its
+      // terrain, its known resource and what is built on it, as its owner works it.)
+      if (isTown(g.use[t]) || g.wondersAt(t).length) ({ food, prod, gold } = g.tileOutput(t));
+      else ({ food, prod, gold } = g.landYield(t, HUMAN));
       if (food + prod + gold <= 0) continue;
       const board = this.yieldBadges.add(`y|${food}|${prod}|${gold}`, (ctx) => drawTileYields(ctx, [['food', food], ['prod', prod], ['gold', gold]]));
       const tile = g.tiles[t]!, k = tile.corners.length;

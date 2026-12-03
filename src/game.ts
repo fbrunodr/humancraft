@@ -1465,8 +1465,14 @@ export class Game {
   improvedYield(t: number, owner: number): Output {
     return this.yieldWith(t, owner, this.improvementAt(t, owner));
   }
-  private yieldWith(t: number, owner: number, built: ImprovementKey | null): Output {
-    const res = this.resourceFor(t, owner), fx = owner >= 0 ? this.effectsOf(this.players[owner]!) : [];
+  // What the land of tile t gives as it stands, to the eyes of civ `viewer`: its terrain, the resource `viewer` knows
+  // of there, and what is built on it, as its owner's civ has learned to work it (another civ's farm may give more
+  // than the viewer's own would). Worked or not: what a citizen there would bring in.
+  landYield(t: number, viewer: number): Output { return this.yieldWith(t, this.ownerOf(t), this.pillaged[t] ? null : this.builtAt(t), viewer); }
+  // What its improvement adds to that (nothing built, or burnt: nothing).
+  improvementYield(t: number, viewer: number): Output { return addOut(this.landYield(t, viewer), scaleOut(this.yieldWith(t, this.ownerOf(t), null, viewer), -1)); }
+  private yieldWith(t: number, owner: number, built: ImprovementKey | null, seenBy = owner): Output {
+    const res = seenBy >= 0 ? this.resourceFor(t, seenBy) : null, fx = owner >= 0 ? this.effectsOf(this.players[owner]!) : [];
     const kind = res ? resourceDef(res).kind : null, terrain = built ? drained(this.terrainAt(t)) : this.terrainAt(t);
     return addOut(ruralYield(terrain, this.map.riverTile[t] === 1, built, (k) => tileBonus(fx, k, kind)), res ? resourceDef(res).yields : ZERO);
   }
