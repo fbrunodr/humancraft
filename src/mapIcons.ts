@@ -232,15 +232,15 @@ export function drawResourceIcon(ctx: CanvasRenderingContext2D, glyph: IconKey, 
   drawIcon(ctx, glyph, 48, 46, 44, GREY);
 }
 
-// A tile's yields (a 192 × 64 cell): each kind's pictogram in its colour,
-// as many as it yields (past three: one, with the figure).
+// A tile's yields (a 192 × 64 cell): each kind it yields as its figure, then its pictogram in its colour (always a
+// figure: three pictograms in a row read as one thing, not as three of it).
 export const YIELD_COLOR = { food: '#3f8f32', prod: '#b3660f', gold: '#a57b00', science: '#2468c2', culture: '#7d45b8', faith: '#7a6a2a', cohesion: '#14867a' } as const;
 export function drawTileYields(ctx: CanvasRenderingContext2D, yields: readonly (readonly [keyof typeof YIELD_COLOR, number])[]): void {
-  const S = 26, items: { k: keyof typeof YIELD_COLOR; n: number; w: number }[] = [];
-  for (const [k, v] of yields) if (v > 0) items.push({ k, n: v, w: v <= 3 ? S + (v - 1) * 13 : S + 20 });
+  const S = 24, FONT = 22, DIGIT = 13.5, items: { k: keyof typeof YIELD_COLOR; n: number; w: number }[] = [];
+  for (const [k, v] of yields) if (v > 0) items.push({ k, n: v, w: String(v).length * DIGIT + 2 + S });
   if (!items.length) return;
-  const gap = 8, total = items.reduce((a, i) => a + i.w, 0) + gap * (items.length - 1);
-  const w = Math.min(188, total + 20), x0 = (192 - w) / 2;
+  const gap = 10, total = items.reduce((a, i) => a + i.w, 0) + gap * (items.length - 1);
+  const w = Math.min(188, total + 22), x0 = (192 - w) / 2;
   ctx.fillStyle = 'rgba(235, 232, 225, 0.9)';
   ctx.beginPath();
   ctx.roundRect(x0, 14, w, 36, 18);
@@ -249,19 +249,16 @@ export function drawTileYields(ctx: CanvasRenderingContext2D, yields: readonly (
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = 'rgba(27, 33, 44, 0.45)';
   ctx.stroke();
-  let x = x0 + 10;
-  const k = Math.min(1, (w - 20) / total);
+  let x = x0 + 11;
+  const k = Math.min(1, (w - 22) / total);
+  ctx.font = `700 ${Math.round(FONT * k)}px "JetBrains Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
   for (const it of items) {
-    const c = YIELD_COLOR[it.k];
-    if (it.n <= 3) for (let i = 0; i < it.n; i++) drawIcon(ctx, it.k, x + (S / 2 + i * 13) * k, 32, S * k, c);
-    else {
-      drawIcon(ctx, it.k, x + (S / 2) * k, 32, S * k, c);
-      ctx.fillStyle = INK;
-      ctx.font = `700 ${Math.round(22 * k)}px "JetBrains Mono", ui-monospace, monospace`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(it.n), x + (S + 2) * k, 33.5);
-    }
+    const digits = String(it.n).length * DIGIT;
+    ctx.fillStyle = INK;
+    ctx.fillText(String(it.n), x, 33.5);
+    drawIcon(ctx, it.k, x + (digits + 2 + S / 2) * k, 32, S * k, YIELD_COLOR[it.k]);
     x += (it.w + gap) * k;
   }
 }

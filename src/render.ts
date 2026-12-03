@@ -421,7 +421,7 @@ export class GlobeRenderer {
   private readonly cityLabels = new Billboards(512, 112, 4, [0.152, 0.03325], 10);
   private readonly resourceBadges = new Billboards(96, 96, 21, [0.032, 0.032], 4);
   // The yields lens (setYields): each tile's yields near where the camera looks.
-  private readonly yieldBadges = new Billboards(192, 64, 10, [0.084, 0.028], 3);
+  private readonly yieldBadges = new Billboards(192, 64, 10, [0.075, 0.025], 3);
   private yieldBoards: Billboard[] = [];
   private yieldsKey = '';
   private yieldsReach = 0;
@@ -765,7 +765,8 @@ export class GlobeRenderer {
     this.resourcesGroup.add(this.resourceBadges.mesh);
     // (Yields and resources: their size on screen up close; from further off they keep to their tile, shrinking with it, and the land hides them as it does a city's banner.)
     const tile = game.globe.avgEdgeAngle;
-    this.yieldBadges.setWorldSize(1.5 * tile, 0.5 * tile);
+    // (A yield's plate about half its tile across at most: from far off the land still shows between them.)
+    this.yieldBadges.setWorldSize(0.96 * tile, 0.32 * tile);
     this.resourceBadges.setWorldSize(0.62 * tile, 0.62 * tile);
     // (Units' flags and cities' banners likewise, from the same distance on.)
     this.unitFlags.setWorldSize(0.6 * tile, 0.6 * tile);
@@ -2789,7 +2790,7 @@ export class GlobeRenderer {
       if (isTown(g.use[t]) || g.wondersAt(t).length) ({ food, prod, gold } = g.tileOutput(t));
       else ({ food, prod, gold } = g.landYield(t, HUMAN));
       if (food + prod + gold <= 0) continue;
-      const board = this.yieldBadges.add(`y|${food}|${prod}|${gold}`, (ctx) => drawTileYields(ctx, [['food', food], ['prod', prod], ['gold', gold]]));
+      const board = this.yieldBadges.add(`n|${food}|${prod}|${gold}`, (ctx) => drawTileYields(ctx, [['food', food], ['prod', prod], ['gold', gold]]));
       const tile = g.tiles[t]!, k = tile.corners.length;
       const dir = tile.center.clone().lerp(g.globe.triCenters[tile.corners[(2 + (k >> 1)) % k]!]!, 0.4).normalize();
       board.position.copy(dir).multiplyScalar(this.terrain.centerRadius[t]! + 0.011 * this.scale);
