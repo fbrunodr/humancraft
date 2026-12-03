@@ -420,16 +420,16 @@ table.grid td.num { text-align: right; }
 .node .name small { font-size: 11px; }
 .node .ord { flex: none; width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font: 800 11px var(--display); background: var(--brass-hi); color: #ffffff; }
 /* (A chip: its letters 0.6 of its size wide, each one: sheets.ts reckons a plate's rows from that.) */
-.node .unl { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
-.node .u { display: inline-flex; align-items: center; gap: 5px; height: 22px; max-width: 100%; padding: 0 7px 0 6px; border-radius: 4px; font-size: 11px; font-weight: 500; white-space: nowrap; background: rgba(16, 22, 34, 0.1); color: #27303d; }
-.node .u .ic { font-size: 13px; }
-.node .u span { overflow: hidden; text-overflow: ellipsis; }
+:is(.node, .pcard) .unl { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
+:is(.node, .pcard) .u { display: inline-flex; align-items: center; gap: 5px; height: 22px; max-width: 100%; padding: 0 7px 0 6px; border-radius: 4px; font-size: 11px; font-weight: 500; white-space: nowrap; background: rgba(16, 22, 34, 0.1); color: #27303d; }
+:is(.node, .pcard) .u .ic { font-size: 13px; }
+:is(.node, .pcard) .u span { overflow: hidden; text-overflow: ellipsis; }
 /* (A colour to a kind: a unit red, a building the plain grey, a wonder gold, an unlock teal, a government purple, a policy tan (duller than a wonder's gold), a yield green.) */
-.node .u.n { background: #ecc9c3; color: #8c2a1f; }
-.node .u.w { background: #e6d29c; color: #6f4e0c; } .node .u.l { background: #bfded5; color: #0f5f55; } .node .u.g { background: #d9c9e8; color: #5b3391; } .node .u.p { background: #d9c9b3; color: #6b5233; }
-.node .u.e { background: #d5dfae; color: #4c5f0f; }
-.node .u.more { padding: 0 7px; color: var(--muted); background: none; border: 1px solid var(--border); }
-.node .u.hit { background: var(--brass-hi); color: #ffffff; } .node .u.hit .ic { color: #ffffff !important; }
+:is(.node, .pcard) .u.n { background: #ecc9c3; color: #8c2a1f; }
+:is(.node, .pcard) .u.w { background: #e6d29c; color: #6f4e0c; } :is(.node, .pcard) .u.l { background: #bfded5; color: #0f5f55; } :is(.node, .pcard) .u.g { background: #d9c9e8; color: #5b3391; } :is(.node, .pcard) .u.p { background: #d9c9b3; color: #6b5233; }
+:is(.node, .pcard) .u.e { background: #d5dfae; color: #4c5f0f; }
+:is(.node, .pcard) .u.more { padding: 0 7px; color: var(--muted); background: none; border: 1px solid var(--border); }
+:is(.node, .pcard) .u.hit { background: var(--brass-hi); color: #ffffff; } :is(.node, .pcard) .u.hit .ic { color: #ffffff !important; }
 .node.dim { opacity: 0.22; }
 /* (The item found that the box stands at.) */
 .node.at { box-shadow: 0 0 0 3px var(--brass); }
@@ -689,3 +689,20 @@ table.grid.ecities .ic { color: var(--brass); }
 .htip div b { margin-left: auto; padding-left: 14px; }
 .htip small { display: block; margin-bottom: 4px; }
 .rkey span { white-space: nowrap; }
+
+/* The research picker: over the map, the techs that can be started now, each on a card. */
+#picker { position: fixed; inset: 44px 0 0 0; z-index: 26; display: grid; place-items: start center; padding-top: 7vh; background: rgba(16, 22, 34, 0.28); }
+#picker.hidden { display: none; }
+.pickbox { width: min(520px, calc(100vw - 32px)); max-height: 78vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--brass-lo); border-radius: 8px; box-shadow: var(--shadow); backdrop-filter: blur(10px); }
+.pickbox .phead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.pickbox .phead h3 { margin: 0; font-size: 14px; } .pickbox .phead .grow { flex: 1; }
+.pickbox .phead button { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 9px; }
+.pickbox .plist { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 12px; overflow: auto; }
+.pcard { display: flex; flex-direction: column; gap: 6px; padding: 8px 11px; text-align: left; cursor: pointer; background: var(--card); border: 1px solid rgb(var(--lift) / 0.14); border-radius: 7px; box-shadow: 0 2px 6px rgba(16, 22, 34, 0.14); transition: border-color 0.12s, transform 0.12s; }
+.pcard:hover { border-color: var(--brass-hi); transform: translateY(-1px); }
+.pcard .name { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; } .pcard .name span { flex: 1; } .pcard .name small { font-size: 11px; font-weight: 500; color: var(--muted); }
+.pcard .aims { display: flex; flex-wrap: wrap; gap: 5px; }
+.pcard .aim { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px 0 6px; border-radius: 10px; font-size: 11px; font-weight: 600; border: 1px solid currentColor; }
+.pcard .aim .ic { font-size: 12px; }
+.pcard .aim.military { color: #8c2a1f; } .pcard .aim.science { color: #1c4f96; } .pcard .aim.economy { color: #7a5a0c; } .pcard .aim.growth { color: #2f6b1f; } .pcard .aim.culture { color: #6a3a9c; }
+.pcard.current { border-color: var(--brass-hi); box-shadow: 0 0 0 1px var(--brass-hi); }

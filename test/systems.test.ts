@@ -129,13 +129,14 @@ describe('S2: research, politics and identity', () => {
     expect(g.canAdopt(p, 'militaryIndustry')).toBe(false); // (would close Good Neighbors)
     expect(g.effectsOf(p).some((e) => e.k === 'freeUnits')).toBe(true);
   });
-  it('a civ adopts 25 traits at most', () => {
+  it('nothing caps a civ\'s traits but its paths\' own slots: seven a pair, 35 in all', () => {
     const g = fresh(), p = g.players[HUMAN]!;
     settle(g, HUMAN);
     p.identityPoints = 1e12;
     p.era = 5;
     for (let i = 0; i < 60; i++) { const k = TRAIT_KEYS.find((x) => g.canAdopt(p, x)); if (!k) break; g.adoptTrait(p, k); }
-    expect(p.identity.size).toBe(MAX_TRAITS);
+    expect([...p.identity].filter((k) => !traitDef(k).religion).length).toBe(MAX_TRAITS);
+    expect(MAX_TRAITS).toBe(35);
     for (const pk of PATH_KEYS) expect(pathLevels(p.identity)[pk] + pathLevels(p.identity)[PATHS[pk].opposite]).toBeLessThanOrEqual(7);
   });
   it('the first to adopt a faith founds its religion; a civ adopts one faith; a founded one is taken', () => {

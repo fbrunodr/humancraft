@@ -1,13 +1,14 @@
-import { HUMAN, EMBARK_TECH, OCEAN_TECH, UNITS_PER_SOURCE, DEAL_TURNS, TRUCE_BREAK, VICTORIES, UN_EVERY, UN_SHARE, UN_TECH, MIN_WAR, type Victory, type Game, type Player } from './game.ts';
+import { HUMAN, MAP_TECH, EMBARK_TECH, OCEAN_TECH, UNITS_PER_SOURCE, DEAL_TURNS, TRUCE_BREAK, VICTORIES, UN_EVERY, UN_SHARE, UN_TECH, MIN_WAR, type Victory, type Game, type Player } from './game.ts';
 import { DEAL_MIN, isLasting, isMutual, sameItem, givenBy, partyTo, type Item, type Offer } from './deals.ts';
 import { regard, powerOf, mood, moodOf, weigh, techsFor, mapNews, forecast, itemText, MOODS, REGARDS, REGARD_CUTS } from './diplomacy.ts';
 import { TECH_KEYS, STAGE_TECHS, techDef, techPath, type TechKey, type TechDef } from './techs.ts';
 import {
   POLITICS_KEYS, politicsDef, politicsPath, GOVERNMENT_KEYS, governmentDef, policyDef, fits, SLOT_KINDS, POLICY_KINDS, POLICY_KEYS,
   type PoliticsKey, type PoliticsDef, type GovernmentKey, type PolicyKey, type PolicySlot, type PolicyKind,
+  reformOf,
 } from './politics.ts';
 import {
-  PATHS, FAITH_KEYS, PAIR_SLOTS, MAX_TRAITS, openSlots, traitDef, pathTraits, traitBlock, pathLevels, epithet, traitOfReligion, BLOCK_TEXT, isTraitKey,
+  PATHS, FAITH_KEYS, PAIR_SLOTS, openSlots, traitDef, pathTraits, traitBlock, pathLevels, epithet, traitOfReligion, BLOCK_TEXT, isTraitKey,
   type PathKey, type TraitKey,
 } from './identity.ts';
 import { RELIGION_KEYS, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, MISSIONARIES_MOST, TITHE, TEMPLE_TECH, CATHEDRAL_TECH, type ReligionKey } from './religion.ts';
@@ -18,6 +19,7 @@ import { UNITS, unitDef, buildDef } from './rules.ts';
 import { FREE_UNITS, UPKEEP_PER_TILE, UPKEEP_PER_CITY, UPKEEP_PER_POP, COURTHOUSE_CUT, BUILDING_UPKEEP_PER, UNIT_UPKEEP_PER, INFLATION_TURNS, buildingUpkeep } from './economy.ts';
 import { RANKS, type Rank } from './ai.ts';
 import { bonusStr, tip } from './ui.ts';
+import { ADVICE, advice, advicePolitics, startable, startablePolitics, type AdviceKey } from './techAdvice.ts';
 import { icon, unitIcon, resourceIcon, YIELD_ICON } from './icons.ts';
 
 // The empire's sheets: full-screen pages over the map, opened from the top
@@ -118,6 +120,20 @@ export class Sheets {
 
   constructor(private readonly game: Game, private readonly changed: () => void) {
     this.el = document.getElementById('sheet')!;
+    // The research picker: over the map, the techs that can be started now.
+    this.pick = document.createElement('div');
+    this.pick.id = 'picker';
+    this.pick.className = 'hidden';
+    document.body.appendChild(this.pick);
+    this.pick.addEventListener('click', (e) => {
+      const t = e.target instanceof Element ? e.target : null;
+      const card = t?.closest<HTMLElement>('[data-pick]');
+      if (card) {
+        if (this.picking === 'tech') this.game.setResearch(this.me, card.dataset['pick'] as TechKey); else this.game.setPolitics(this.me, card.dataset['pick'] as PoliticsKey);
+        this.closePicker(); this.changed();
+      } else if (t?.closest('[data-tree]')) { const k = this.picking === 'tech' ? 'research' : 'politics'; this.closePicker(); this.show(k); }
+      else if (t === this.pick || t?.closest('[data-shut]')) this.closePicker();
+    });
     document.body.addEventListener('click', (e) => {
       // (An icon is a target too: an SVG element, not an HTML one.)
       const t = e.target instanceof Element ? e.target : null;
@@ -126,6 +142,9 @@ export class Sheets {
         const k = btn.dataset['sheet'] ?? '';
         if (!isSheet(k)) return;
         // (The three advances, top left, open their own tab: the tree or the traits, whatever tab the sheet was left on.)
+        // (The trackers of research and politics open the picker, the short list of what can be started; the top bar's yields open the trees.)
+        if (btn.closest('#trackers') && this.open === null && (k === 'research' || k === 'politics')) { this.showPicker(k === 'research' ? 'tech' : 'politics'); return; }
+        if (this.picking !== null) this.closePicker();
         if (btn.closest('#trackers') && this.sources.delete(k)) { this.open = k; this.notice = ''; this.render(); }
         else if (this.el.contains(btn)) this.show(k);
         else this.toggle(k);
@@ -225,11 +244,38 @@ export class Sheets {
   // (The box keeps the keys: after a click on an arrow, Enter still goes on from there.)
   private findStep(by: number): void { this.findAt += by; this.el.querySelector<HTMLInputElement>('[data-find]')?.focus({ preventScroll: true }); this.applyFind(true); }
 
-  get isOpen(): boolean { return this.open !== null; }
+  get isOpen(): boolean { return this.open !== null || this.picking !== null; }
   private get me(): Player { return this.game.players[HUMAN]!; }
 
   toggle(k: SheetKind): void { this.open = this.open === k ? null : k; this.notice = ''; this.find = ''; this.findAt = 0; this.render(); }
-  close(): void { this.open = null; this.render(); }
+  close(): void { if (this.picking !== null) { this.closePicker(); return; } this.open = null; this.render(); }
+
+  // The research picker (in the tree's place when the game asks what to research next): each tech that can be
+  // started now on a card of its own, with what it unlocks, how long it takes, and the aims that advise it
+  // (techAdvice.ts); the tree a click away.
+  private readonly pick: HTMLElement;
+  private picking: 'tech' | 'politics' | null = null;
+  showPicker(kind: 'tech' | 'politics'): void {
+    const p = this.me, g = this.game, tech = kind === 'tech';
+    const adv: ReadonlyMap<string, readonly AdviceKey[]> = tech ? advice(p.techs) : advicePolitics(p.politics);
+    const def = (k: string) => (tech ? techDef(k as TechKey) : politicsDef(k as PoliticsKey));
+    const rate = tech ? p.ledger.income.science : p.ledger.income.cohesion;
+    const open: string[] = (tech ? startable(p.techs) : startablePolitics(p.politics) as string[]).sort((a, b) => (adv.get(b)?.length ?? 0) - (adv.get(a)?.length ?? 0) || def(a).cost - def(b).cost);
+    if (!open.length) { this.show(tech ? 'research' : 'politics'); return; }
+    const card = (k: string): string => {
+      const left = g.paced(def(k).cost) - ((tech ? p.techProgress[k as TechKey] : p.politicsProgress[k as PoliticsKey]) ?? 0), turns = rate > 0 ? `${Math.max(1, Math.ceil(left / rate))} turns` : '—';
+      // (A single choice needs no advice.)
+      const aims = (open.length > 1 ? adv.get(k) ?? [] : []).map((a) => `<span class="aim ${a}" ${tip(`Advised for ${ADVICE[a].name.toLowerCase()}`, `The next step toward ${ADVICE[a].aim}`)}>${icon(ADVICE[a].icon)}${ADVICE[a].name}</span>`).join('');
+      const now = k === (tech ? p.research : p.studying);
+      return `<button class="pcard ${now ? 'current' : ''}" data-pick="${k}"><div class="name"><span>${esc(def(k).name)}</span><small>${now ? 'Being worked on · ' : ''}${turns}</small></div>
+        <div class="unl">${this.chipsHtml(this.unlockChips(kind, k)).html}</div>${aims ? `<div class="aims">${aims}</div>` : ''}</button>`;
+    };
+    this.pick.innerHTML = `<div class="pickbox"><div class="phead"><h3>${tech ? 'Choose research' : 'Choose politics'}</h3><span class="grow"></span><button data-tree>${icon(tech ? 'science' : 'politics')} ${tech ? 'Tech tree' : 'Politics tree'}</button><button class="close" data-shut>${icon('close')} <kbd>Esc</kbd></button></div>
+      <div class="plist">${open.map(card).join('')}</div></div>`;
+    this.pick.classList.remove('hidden');
+    this.picking = kind;
+  }
+  private closePicker(): void { this.picking = null; this.pick.classList.add('hidden'); this.pick.innerHTML = ''; }
   // A letter came: the Diplomacy sheet opened on it.
   showLetters(): void { this.draft = null; this.dipTab = 'trade'; this.open = 'diplomacy'; this.notice = ''; this.render(); }
   // Opens a sheet (if it is not the one open).
@@ -426,6 +472,7 @@ export class Sheets {
         const gives = fx.filter((e) => e.k === 'improvement' && e.imp === i).map(describeEffect).join('; ');
         return lock(`Build ${plural(IMPROVEMENTS[i].name)}`, `${plural(IMPROVEMENTS[i].name)} can be built${gives ? ` · ${gives}` : ''}`);
       }),
+      ...(k === MAP_TECH ? [lock('The whole map', 'Your satellites see the whole world: its map is known to you from then on')] : []),
       ...(k === EMBARK_TECH ? [lock('Land units embark', 'Your land units can take to the shallows and the lakes, and workers build fishing boats from the water they float on')] : []),
       ...(k === OCEAN_TECH ? [lock('The deep ocean', 'Your ships and embarked units can cross the deep ocean')] : []),
       ...(kind === 'tech' ? RESOURCE_KEYS.filter((r) => resourceDef(r).reveal === k).map((r) => lock(`Reveals ${resourceDef(r).name}`, 'A strategic resource, hidden until now')) : []),
@@ -593,8 +640,8 @@ export class Sheets {
     };
     const pairs = PAIRS.map((k) =>
       `<div class="pair"><div class="pslider">${slider(k)}</div>${column(k)}<div class="vs">⟷</div>${column(PATHS[k].opposite)}</div>`).join('');
-    return `<p class="note">Identity is who your people are, and it is for good. Culture earns identity points; each trait costs more than the last, and your people take ${MAX_TRAITS} at most. Paths come in opposed pairs, each a slider of ${PAIR_SLOTS} slots shared by both sides: every trait taken on one side closes the last open slot of the other, so you may go all the way down one path, or part of the way down both. A trait needs one of the tier above it in its path and the era it belongs to; the Renaissance tier is a fork: one of its two traits closes the other.</p>
-      <div class="profile"><div class="who"><span class="label">Your people</span><b>${name ? `${esc(name)} ${esc(p.name)}` : `${esc(p.name)} <small>· no traits yet</small>`}</b><small>${have.size} of ${MAX_TRAITS} traits · ${Math.floor(p.identityPoints)} points · next ${g.nextTraitCost(p)}</small></div><div class="levels">${profile}</div></div>
+    return `<p class="note">Identity is who your people are, and it is for good. Culture earns identity points; each trait costs more than the last. Paths come in opposed pairs, each a slider of ${PAIR_SLOTS} slots shared by both sides: every trait taken on one side closes the last open slot of the other, so you may go all the way down one path, or part of the way down both. A trait needs one of the tier above it in its path and the era it belongs to; the Renaissance tier is a fork: one of its two traits closes the other.</p>
+      <div class="profile"><div class="who"><span class="label">Your people</span><b>${name ? `${esc(name)} ${esc(p.name)}` : `${esc(p.name)} <small>· no traits yet</small>`}</b><small>${have.size} ${have.size === 1 ? 'trait' : 'traits'} · ${Math.floor(p.identityPoints)} points · next ${g.nextTraitCost(p)}</small></div><div class="levels">${profile}</div></div>
       ${this.notice ? `<p class="notice">${esc(this.notice)}</p>` : ''}
       <div class="pairs">${pairs}</div>`;
   }
@@ -629,14 +676,15 @@ export class Sheets {
     const d = governmentDef(k);
     const pips = SLOT_KINDS.flatMap((s) => Array.from({ length: d.slots[s] }, () => `<i class="${s}" ${tip(`${KIND_NAME[s]} slot`)}></i>`)).join('');
     const from = POLITICS_KEYS.find((c) => (politicsDef(c).governments ?? []).includes(k)), tech = TECH_KEYS.find((c) => (techDef(c).governments ?? []).includes(k));
-    const action = current ? '<span class="pill">Current</span>' : open ? `<button data-do="gov" data-key="${k}">Adopt</button>` : `<small>Needs ${from ? esc(politicsDef(from).name) : tech ? esc(techDef(tech).name) : '—'}</small>`;
+    const cost = reformOf(this.me.government, k);
+    const action = current ? '<span class="pill">Current</span>' : open ? `<button data-do="gov" data-key="${k}" ${cost ? tip('Unsettles your people', `${Math.round(100 * cost.cost)}% less cohesion for ${cost.turns} turns: ${governmentDef(k).tier < governmentDef(this.me.government).tier ? 'a step back to an older order' : 'one order thrown over for another of its day'}`) : ''}>Adopt</button>${cost ? `<small>−${Math.round(100 * cost.cost)}% cohesion · ${cost.turns} turns</small>` : ''}` : `<small>Needs ${from ? esc(politicsDef(from).name) : tech ? esc(techDef(tech).name) : '—'}</small>`;
     return `<div class="govcard ${current ? 'current' : ''} ${open ? '' : 'locked'}"><div class="ghead"><b>${esc(d.name)}</b>${d.tier ? `<small>Tier ${TIER_NAME[d.tier]}</small>` : ''}</div>
       <div class="pips">${pips || '<small>no slots</small>'}</div><div class="fx">${d.effects.length ? esc(describeAll(d.effects)) : 'No bonus'}</div><div class="gfoot">${action}</div></div>`;
   }
   private myGovernmentHtml(): string {
     const p = this.me;
     return `<div class="govmine"><div class="left">${this.govCard(p.government, true, true)}
-      <p class="note">Governments and policies can be changed at any time, for free: policies that no longer fit are taken out. Click an empty slot to choose its card; click a card to take it out.</p></div>
+      ${p.reform > 0 ? `<p class="note warn">Your people are unsettled by the change of government: ${Math.round(100 * p.reformCost)}% less cohesion for ${p.reform} more turns.</p>` : ''}</div>
       <div class="right">${this.slotsHtml(false)}</div></div>`;
   }
   private policiesHtml(): string {

@@ -7,7 +7,7 @@ import {
 // Identity: who a people are, built like a character in a role-playing
 // game, for good. Culture (cities.ts) earns identity points; each trait
 // adopted costs more than the last (traitCost), whatever the civ's size,
-// and a civ adopts MAX_TRAITS at most. Traits belong to ten paths in five
+// with no cap but the paths' own (MAX_TRAITS: every pair's slots). Traits belong to ten paths in five
 // opposed pairs, each pair a slider (like a political compass's axes):
 //   Martial ⟷ Concord     Devotion ⟷ Reason     Commerce ⟷ Craft
 //   Frontier ⟷ Heartland  Maritime ⟷ Pastoral
@@ -171,9 +171,9 @@ export const pathTraits = (p: PathKey): TraitKey[] => TRAIT_KEYS.filter((k) => t
 
 // The identity points the next trait costs: more for each already adopted.
 export const traitCost = (adopted: number): number => Math.round(30 + 20 * adopted + 5 * adopted * adopted);
-// The most traits a civ adopts (faiths included), and the slots a pair of paths shares.
-export const MAX_TRAITS = 25;
+// The slots a pair of paths shares, and so the most traits a civ can come to hold on its paths (a faith apart): no other cap.
 export const PAIR_SLOTS = 7;
+export const MAX_TRAITS = 5 * PAIR_SLOTS;
 // A trait's slot in its path (0..6: the two Classical traits one after
 // the other, the Renaissance fork's two in the same slot).
 export function traitSlot(k: TraitKey): number {
@@ -188,11 +188,10 @@ export function openSlots(p: PathKey, have: ReadonlySet<TraitKey>): number {
 
 // Why a civ (its traits, its era, the religions already founded) could not
 // adopt trait k now, or null if it could (points aside).
-export type TraitBlock = 'adopted' | 'full' | 'closed' | 'squeezes' | 'era' | 'needs' | 'fork' | 'faithTaken' | 'oneFaith';
+export type TraitBlock = 'adopted' | 'closed' | 'squeezes' | 'era' | 'needs' | 'fork' | 'faithTaken' | 'oneFaith';
 export function traitBlock(k: TraitKey, have: ReadonlySet<TraitKey>, era: EraIndex, founded: ReadonlySet<ReligionKey>): TraitBlock | null {
   const d = traitDef(k);
   if (have.has(k)) return 'adopted';
-  if (have.size >= MAX_TRAITS) return 'full';
   if (!d.religion) {
     // (The slider: its slot must be open, and taking it must not close a
     // slot the other side already holds.)
@@ -213,7 +212,7 @@ export function traitBlock(k: TraitKey, have: ReadonlySet<TraitKey>, era: EraInd
   return null;
 }
 export const BLOCK_TEXT: Record<TraitBlock, string> = {
-  adopted: 'Adopted', full: `Your people have all the traits they can (${MAX_TRAITS})`, closed: 'Closed: the opposite path took this slot',
+  adopted: 'Adopted', closed: 'Closed: the opposite path took this slot',
   squeezes: 'Taking it would close a trait you hold on the opposite path', era: 'A later era', needs: 'Needs a trait before it',
   fork: 'The other trait of this fork was chosen', faithTaken: 'Already founded by another civilization', oneFaith: 'You follow another faith',
 };

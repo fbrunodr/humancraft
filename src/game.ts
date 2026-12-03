@@ -30,7 +30,7 @@ import {
 } from './cities.ts';
 import { IMPROVEMENTS, IMPROVEMENT_KEYS, IMPROVE_TURNS, drained, out, OUTPUT_KEYS } from './cities.ts';
 import { techDef, techPath, improvementStage, STAGE_TECHS, TECHS, type TechKey, FINAL_TECH } from './techs.ts';
-import { politicsDef, politicsPath, GOVERNMENTS, governmentDef, policyDef, fits, SLOT_KINDS, type PoliticsKey, type GovernmentKey, type PolicyKey, type PolicySlot } from './politics.ts';
+import { politicsDef, politicsPath, GOVERNMENTS, governmentDef, reformOf, policyDef, fits, SLOT_KINDS, type PoliticsKey, type GovernmentKey, type PolicyKey, type PolicySlot } from './politics.ts';
 import { traitDef, traitBlock, traitCost, type TraitKey } from './identity.ts';
 import { MISSIONARY_FAITH, MISSIONARIES_MOST, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, TITHE, TEMPLE_TECH, CATHEDRAL_TECH, type ReligionKey } from './religion.ts';
 import { placeResources, resourceDef, empireBonus, RESOURCE_IMPROVEMENT, type ResourceKey } from './resources.ts';
@@ -90,6 +90,9 @@ export interface Player {
   stateReligion: ReligionKey | null;
   hadStateReligion: boolean;
   conversion: number;
+  // The turns left of the upheaval of a change of government (politics.ts reformOf), and how much less cohesion its cities make meanwhile.
+  reform: number;
+  reformCost: number;
   government: GovernmentKey;
   policies: Record<PolicySlot, (PolicyKey | null)[]>;
   capital: number | null;    // the city with its palace (the first it founded, or the oldest left)
@@ -132,6 +135,8 @@ export const TRUCE_BREAK = 0.5;
 // with UN_SHARE of the votes of the rest of the world (every civ but itself, abstentions counted against) wins
 // the game: it is the world that makes a leader, not the leader's own numbers.
 export const UN_TECH: TechKey = 'telecommunications';
+// The tech whose satellites show a civ the whole map.
+export const MAP_TECH: TechKey = 'satellites';
 export const UN_EVERY = 10;
 export const UN_SHARE = 0.6;
 export interface UNSession { readonly turn: number; readonly candidates: readonly [number, number]; readonly votes: readonly { civ: number; weight: number; for: number | null }[]; readonly winner: number | null }
@@ -488,7 +493,7 @@ export class Game {
       isHuman: id === HUMAN, alive: true, gold: 0, science: 0, culture: 0, cohesion: 0, faith: 0, era: 0, citiesFounded: 0, offensive: false,
       techs: new Set(), bought: new Set(), research: null, researchQueue: [], techProgress: {}, scienceBank: 0,
       politics: new Set(), studying: null, politicsQueue: [], politicsProgress: {}, cohesionBank: 0,
-      identity: new Set(), identityPoints: 0, arrears: 0, dishonor: 0, stateReligion: null, hadStateReligion: false, conversion: 0,
+      identity: new Set(), identityPoints: 0, arrears: 0, dishonor: 0, stateReligion: null, hadStateReligion: false, conversion: 0, reform: 0, reformCost: 0,
       government: 'chiefdom', policies: emptySlots('chiefdom'), capital: null, firstCapital: null, goldFrac: 0, ledger: EMPTY_LEDGER,
     }));
     const n = this.players.length;
@@ -570,8 +575,8 @@ export class Game {
   // A land unit on the water: embarked.
   isEmbarked(u: Unit): boolean { return domainOf(unitDef(u.type)) === 'land' && this.isWater(u.tile); }
   // Whether a unit may go onto a tile at all: land units on land (and the
-  // water, once embarking), ships on the water and their civ's coastal
-  // cities, aircraft only into their civ's cities. (The deep ocean: only once its civ can cross it, OCEAN_TECH.)
+  // water, once embarking), ships on the water and their civ's own towns (a
+  // center, a borough: docked there), aircraft only into their civ's cities. (The deep ocean: only once its civ can cross it, OCEAN_TECH.)
   canEnter(u: { type: UnitKey; owner: number }, t: number): boolean {
     const city = this.cityByTile.get(t);
     // (Another civ's land is closed to fighting units and ships while the two are at peace without open borders. Civilians pass.)
@@ -579,7 +584,7 @@ export class Game {
     switch (domainOf(unitDef(u.type))) {
       // (No one walks the mountains: they are walls on the map, to go round or to hold a pass between.)
       case 'land': return this.relief[t] !== 'mountains' && (!this.isWater(t) || (this.canEmbark(u.owner) && this.sails(u.owner, t)));
-      case 'sea': return this.sails(u.owner, t) || (city !== undefined && city.owner === u.owner && this.cityCoast(city));
+      case 'sea': return this.sails(u.owner, t) || (isTown(this.use[t]) && this.ownerOf(t) === u.owner);
       case 'air': return (city !== undefined && city.owner === u.owner) || this.carrierRoom(t, u.owner) > 0;
     }
   }
@@ -641,6 +646,9 @@ export class Game {
   }
 
   canAttack(u: Unit): boolean { return canAttackType(u.type); }
+  // A ship in a town of its own (its center, a borough), off the water: docked. It may move, and no more: it neither
+  // attacks nor defends, and is lost with the tile or the city (attack, captureCity).
+  isDocked(u: { type: UnitKey; tile: number }): boolean { return domainOf(unitDef(u.type)) === 'sea' && !this.isWater(u.tile); }
   // Whether a unit's fire reaches a garrison behind a city's houses and walls: what is made to break them (siege
   // engines and guns), and whatever fires from the sea or the air (ships' guns, aircraft, missiles). The arrows and
   // bullets of troops on land do nothing to it: a city is taken at close quarters, and held so; bows and guns are
@@ -661,11 +669,15 @@ export class Game {
   // unit that would defend it: unitClasses.ts), or null if it can.
   attackBlockAt(u: Unit, tile: number, mode: AttackMode = this.attackModeFor(u, tile)): string | null {
     if (!this.canAttack(u)) return 'cannot attack';
+    if (this.isDocked(u)) return 'docked: a ship attacks only from the water';
     if (domainOf(unitDef(u.type)) === 'air' && !this.inRange(u, tile)) return 'out of range';
     if (mode === 'ranged' && canShoot(u.type) && this.shelters(u, tile)) return 'cannot fire into a city (siege weapons, ships and aircraft do)';
-    const d = this.bestDefender(tile, u.owner, mode), where = { atSea: this.isWater(tile), city: this.cityByTile.has(tile), embarked: this.isEmbarked(u) };
+    const d = this.bestDefender(tile, u.owner, mode), where = { atSea: this.isWater(tile), city: isTown(this.use[tile]), embarked: this.isEmbarked(u) };
     if (d) return attackBlock(u.type, d.type, where, mode) ?? (mode === 'ranged' && !this.fireReach(u).has(tile) ? 'out of reach' : null);
     if (mode === 'melee' && !canAssault(u.type)) return 'cannot close in';
+    // (A ship closes in on the troops in a town, a borough's or its center's; with none there it has no one to board, and no
+    // place on land to go: only an empty city's center, which is anyone's who comes in, and where it can dock.)
+    if (mode === 'melee' && domainOf(unitDef(u.type)) === 'sea' && !this.isWater(tile) && !this.cityByTile.has(tile)) return 'no troops there to fight';
     if (mode === 'ranged' && !canShoot(u.type)) return 'cannot shoot';
     if (mode === 'ranged' && !this.fireReach(u).has(tile)) return 'out of reach';
     if (where.embarked && !unitDef(u.type).amphibious) return 'cannot attack while embarked';
@@ -787,9 +799,11 @@ export class Game {
     }
     return turns;
   }
-  // The moves a step costs: on the water a move a tile; on land the terrain's.
+  // The moves a step costs: on the water a move a tile; on land the terrain's; none inside a town.
   // (Along a road, from a tile with one to the next: ROAD_MOVE, whatever the ground.)
   stepCost(u: { type: UnitKey }, from: number, to: number): number {
+    // (Within a town, from one of its tiles to the next, a center or a borough: free, to anyone, whoever holds it.)
+    if (isTown(this.use[from]) && isTown(this.use[to])) return 0;
     if (this.isWater(to) || domainOf(unitDef(u.type)) === 'sea') return 1;
     return this.hasRoad(from) && this.hasRoad(to) ? ROAD_MOVE : this.moveCost(to);
   }
@@ -1093,6 +1107,8 @@ export class Game {
     // by whoever walks in.
     const city = this.cityByTile.get(tile);
     if (ranged) return; // fire never moves in
+    // (Nor a ship onto land: only into a city it takes so, to dock there.)
+    if (domainOf(unitDef(u.type)) === 'sea' && !this.isWater(tile) && !city) return;
     // Civilians are captured and the attacker moves in.
     for (const v of this.unitsAt(tile)) {
       if (v.owner === u.owner) continue;
@@ -1166,6 +1182,8 @@ export class Game {
     for (const k of this.cityWonders(c)) this.wondersBuilt.set(k, FALLEN);
     for (let t = 0; t < this.N; t++) {
       if (this.tileCity[t] !== c.id) continue;
+      // (No town left to dock in: the ships there go down with it.)
+      if (isTown(this.use[t])) for (const u of [...this.units]) if (u.tile === t && this.isDocked(u)) this.removeUnit(u);
       if (this.use[t] === USE.center) this.ruins[t] = 1;
       if (this.use[t] !== USE.wild) this.setUse(t, USE.wild);
       this.pillaged[t] = 0;
@@ -1236,6 +1254,12 @@ export class Game {
     // (What it remembers: a city taken from it; a city of its own founding given back.)
     if (!ceded) this.remember(old.id, newOwner, 'tookCity');
     else if (city.founder === newOwner) this.remember(newOwner, old.id, 'liberated');
+    // (The ships docked in its town that are not the new owner's are lost with it: burnt at their moorings, or taken.)
+    for (const u of [...this.units]) if (u.owner !== newOwner && this.isDocked(u) && this.tileCity[u.tile] === city.id) {
+      this.record('unitLost', u.owner, { unit: u.type, tile: u.tile, by: newOwner });
+      if (u.owner === HUMAN || newOwner === HUMAN) this.log(`${this.players[u.owner]!.name} ${unitDef(u.type).name} was lost in port with ${city.name}.`);
+      this.removeUnit(u);
+    }
     // (Ceded: the old owner's units in it march out.)
     if (ceded) for (const u of this.units.filter((x) => x.tile === city.tile && x.owner === old.id)) { const home = this.cities.find((c) => c.owner === old.id && c !== city); const t = home ? this.freeTileNear(u.type, u.owner, home.tile, 4) : null; if (t !== null) u.tile = t; else this.removeUnit(u); }
     if (old && old.capital === city.id) old.capital = this.cities.filter((c) => c.owner === old.id && c !== city).sort((a, b) => a.founded - b.founded)[0]?.id ?? null;
@@ -1267,10 +1291,14 @@ export class Game {
 
   // ---------- buildings ----------
 
-  // Whether the city stands by a river, or on the coast (beside the sea:
-  // some buildings and wonders need it).
+  // Whether the city stands by a river, or on the coast (some buildings need it).
   cityRiver(city: City): boolean { return this.map.riverTile[city.tile] === 1; }
-  cityCoast(city: City): boolean { return this.tiles[city.tile].neighbors.some((n) => this.isSea(n)); }
+  // (A port: one of its town's tiles, its center or a borough, lies beside a lake or the shallow sea. It builds ships and what serves them.)
+  cityCoast(city: City): boolean { return this.townTiles(city).some((t) => this.tiles[t].neighbors.some((n) => this.biome[n] === 'shallowSea' || this.biome[n] === 'lake')); }
+  // (A port on the sea, not a lake: where a navy is of use; what the AI asks.)
+  citySeaPort(city: City): boolean { return this.townTiles(city).some((t) => this.tiles[t].neighbors.some((n) => this.biome[n] === 'shallowSea')); }
+  // A city's town: its center and its boroughs.
+  townTiles(city: City): number[] { return [city.tile, ...this.boroughs(city)]; }
   isSea(t: number): boolean { return this.biome[t] === 'shallowSea' || this.biome[t] === 'ocean'; }
 
   // How many more specialists of a kind the city's buildings have slots for.
@@ -1704,6 +1732,8 @@ export class Game {
     if (p.dishonor > 0) strife += TRUCE_BREAK;
     // (Its state's religion changed of late: its people unsettled.)
     if (p.conversion > 0) strife += CONVERSION_COST;
+    // (Or its government.)
+    if (p.reform > 0) strife += p.reformCost;
     if (strife) sum = { ...sum, cohesion: sum.cohesion * (1 - Math.min(0.9, strife)) };
     // (In arrears: what it could not pay of its upkeep, its cities make less by, in production, science and culture.)
     const paid = (y: keyof Output) => (y === 'prod' || y === 'science' || y === 'culture' ? 1 - p.arrears : 1);
@@ -2504,6 +2534,11 @@ export class Game {
       this.useVersion++; // towns restyle
       if (p.isHuman) this.log(`${p.name} entered the ${ERAS[era].name} era.`);
     }
+    // (Satellites: the whole world seen from above, its map known from then on.)
+    if (k === MAP_TECH) {
+      this.known[p.id]!.fill(1);
+      if (p.id === HUMAN) { this.explored.fill(1); this.updateVisibility(); }
+    }
     if (k === UN_TECH && this.un.since === null) {
       this.un = { since: this.turn, next: this.turn + UN_EVERY, last: null };
       // (A body of the whole world: every civ comes to know of every other through it.)
@@ -2563,13 +2598,15 @@ export class Game {
 
   setGovernment(p: Player, g: GovernmentKey): boolean {
     if (!this.governmentsOf(p).includes(g) || p.government === g) return false;
-    const old = p.policies;
+    const old = p.policies, cost = reformOf(p.government, g);
+    // (The worse of what it is still under and what this change brings; the turns begin again.)
+    if (cost) { p.reformCost = Math.max(p.reform > 0 ? p.reformCost : 0, cost.cost); p.reform = cost.turns; }
     p.government = g;
     p.policies = emptySlots(g);
     // (The policies that still fit stay.)
     for (const slot of SLOT_KINDS) for (const k of old[slot]) if (k) this.slotPolicy(p, k);
     this.record('government', p.id, { government: g });
-    if (p.isHuman) this.log(`${p.name} adopted ${governmentDef(g).name}.`);
+    if (p.isHuman) this.log(`${p.name} adopted ${governmentDef(g).name}${cost ? `: your cities make ${Math.round(100 * cost.cost)}% less cohesion for ${p.reform} turns` : ''}.`);
     return true;
   }
   // Puts a policy in the first free slot it fits (its kind's before a wildcard).
@@ -3005,6 +3042,7 @@ export class Game {
     }
     for (const p of this.players) if (p.dishonor > 0) p.dishonor--;
     for (const p of this.players) if (p.conversion > 0) p.conversion--;
+    for (const p of this.players) if (p.reform > 0) p.reform--;
     for (const p of this.players) if (p.alive) this.record('summary', p.id, this.summary(p));
     this.chronicle();
     this.turn++;

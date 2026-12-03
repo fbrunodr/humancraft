@@ -4,7 +4,7 @@ import { resourceDef, empireBonus, type ResourceKey } from './resources.ts';
 import { flat, total } from './effects.ts';
 import { buildingUpkeep, cityUpkeep, UPKEEP_PER_CITY } from './economy.ts';
 import { TECH_KEYS, techDef, type TechKey } from './techs.ts';
-import { POLITICS_KEYS, politicsDef, policyDef, SLOT_KINDS, fits, type PoliticsKey, type GovernmentKey, type PolicyKey } from './politics.ts';
+import { POLITICS_KEYS, politicsDef, policyDef, reformOf, SLOT_KINDS, fits, type PoliticsKey, type GovernmentKey, type PolicyKey } from './politics.ts';
 import { TRAIT_KEYS, traitDef, PATH_KEYS, PATHS, type PathKey, type TraitKey } from './identity.ts';
 import { mulberry32 } from './rng.ts';
 import { civRoads } from './roads.ts';
@@ -103,8 +103,8 @@ export function aiTurn(g: Game, p: Player): void {
   const armyTarget = broke ? 0 : (P.armyBase + P.armyPerCity * cities.length) * (atWar || planning(g, p) ? P.armyWar : menaced ? P.armyThreat : 1);
   let coming = cities.filter((c) => c.building && c.building in UNITS && !unitDef(c.building as UnitKey).civilian && domainOf(unitDef(c.building as UnitKey)) === 'land').length;
   // A fleet: for a civ with ports, while a rival has a coast in its reach or ships it has seen: a share of its army.
-  const ports = cities.filter((c) => g.cityCoast(c));
-  const seaRival = ports.length > 0 && (g.cities.some((c) => c.owner !== p.id && g.known[p.id]![c.tile] && g.cityCoast(c) && ports.some((h) => g.approxDist(h.tile, c.tile) <= 20))
+  const ports = cities.filter((c) => g.citySeaPort(c));
+  const seaRival = ports.length > 0 && (g.cities.some((c) => c.owner !== p.id && g.known[p.id]![c.tile] && g.citySeaPort(c) && ports.some((h) => g.approxDist(h.tile, c.tile) <= 20))
     || g.units.some((u) => u.owner !== p.id && domainOf(unitDef(u.type)) === 'sea' && g.known[p.id]![u.tile] && g.atWar(p.id, u.owner)));
   const building = (d: 'sea' | 'air') => cities.filter((c) => c.building && c.building in UNITS && domainOf(unitDef(c.building as UnitKey)) === d).length;
   const navyShort = broke || !seaRival ? 0 : Math.round(P.navyShare * armyTarget * Math.min(1, (2 * ports.length) / Math.max(1, cities.length))) - units.filter((u) => dom(u) === 'sea').length - building('sea');
@@ -248,7 +248,7 @@ function chooseBuild(g: Game, city: City, P: AiPolicy, n: BuildNeeds): BuildKey 
   };
   const unit = (): BuildKey | null => armyRole(g, city, P);
   // (Ships from a port while its fleet is short of what it wants, aircraft likewise: each a share of its army, by its policy.)
-  const ship = (n.navyShort > 0 || n.explorer) && g.cityCoast(city) ? bestUnit(g, city, 'sea') : null;
+  const ship = (n.navyShort > 0 || n.explorer) && g.citySeaPort(city) ? bestUnit(g, city, 'sea') : null;
   const plane = n.airShort > 0 ? bestUnit(g, city, 'air') : null;
   const short = (n.armyTarget - n.military) / Math.max(1, n.armyTarget);
   const pulls: [number, () => BuildKey | null][] = [
@@ -542,7 +542,7 @@ function airTurn(g: Game, u: Unit): void {
 // of; else an enemy port; and at peace it keeps to its own.
 function seaTurn(g: Game, u: Unit): void {
   const T = unitDef(u.type), p = u.owner;
-  const home = (): City | null => { let best: City | null = null, d = Infinity; for (const c of g.cities) if (c.owner === p && g.cityCoast(c)) { const x = g.approxDist(c.tile, u.tile); if (x < d) { best = c; d = x; } } return best; };
+  const home = (): City | null => { let best: City | null = null, d = Infinity; for (const c of g.cities) if (c.owner === p && g.citySeaPort(c)) { const x = g.approxDist(c.tile, u.tile); if (x < d) { best = c; d = x; } } return best; };
   if (u.hp < 50) { const h = home(); if (h && u.tile !== h.tile) { g.goTo(u, h.tile); if (u.tile !== h.tile) return; } u.fortified = true; return; }
   const op = operationOf(g, p), goal = op ? g.cityById.get(op.target) : undefined;
   const strike = (): boolean => {
@@ -591,7 +591,7 @@ function seaTurn(g: Game, u: Unit): void {
   const wars = g.players.filter((o) => o.alive && g.atWar(p, o.id)).map((o) => o.id);
   let went = false;
   if (wars.length) {
-    if (goal && wars.includes(goal.owner) && g.cityCoast(goal)) went = toward(goal.tile);
+    if (goal && wars.includes(goal.owner) && g.citySeaPort(goal)) went = toward(goal.tile);
     if (!went) {
       let foe: number | null = null, d = 12;
       for (const v of g.units) if (wars.includes(v.owner) && g.isWater(v.tile) && g.known[p]![v.tile]) { const x = g.approxDist(v.tile, u.tile); if (x < d) { foe = v.tile; d = x; } }
@@ -599,7 +599,7 @@ function seaTurn(g: Game, u: Unit): void {
     }
     if (!went) {
       let port: City | null = null, d = 16;
-      for (const c of g.cities) if (wars.includes(c.owner) && g.cityCoast(c) && g.known[p]![c.tile]) { const x = g.approxDist(c.tile, u.tile); if (x < d) { port = c; d = x; } }
+      for (const c of g.cities) if (wars.includes(c.owner) && g.citySeaPort(c) && g.known[p]![c.tile]) { const x = g.approxDist(c.tile, u.tile); if (x < d) { port = c; d = x; } }
       if (port) went = toward(port.tile);
     }
   }
@@ -718,7 +718,8 @@ function policyScore(g: Game, p: Player, k: PolicyKey): number {
 export function aiGovern(g: Game, p: Player): void {
   const have = g.governmentsOf(p);
   const want = GOV_ORDER[warlike(g, p) ? 'warlike' : 'builder'].find((k) => have.includes(k));
-  if (want && want !== p.government) g.setGovernment(p, want);
+  // (Only ever up a tier: a change within one, or back, unsettles its people for little.)
+  if (want && want !== p.government && !reformOf(p.government, want)) g.setGovernment(p, want);
   const options = g.policiesOf(p).sort((a, b) => policyScore(g, p, b) - policyScore(g, p, a));
   for (const slot of SLOT_KINDS) {
     p.policies[slot].forEach((_, i) => {

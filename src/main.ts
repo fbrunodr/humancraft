@@ -403,8 +403,8 @@ function startGame(game: Game): void {
     const p = game.players[HUMAN]!, anyway = '<kbd>Shift</kbd><kbd>Enter</kbd> ends the turn anyway';
     const ask = (label: string, go: () => void) => ({ step: { label, sub: anyway, ready: false }, go });
     if (game.over) return { step: { label: 'Game over', sub: '', ready: true }, go: () => { /* (nothing left to do) */ } };
-    if (!p.research && TECH_KEYS.some((k) => !p.techs.has(k))) return ask('Choose research', () => sheets.show('research'));
-    if (!p.studying && POLITICS_KEYS.some((k) => !p.politics.has(k))) return ask('Choose politics', () => sheets.show('politics'));
+    if (!p.research && TECH_KEYS.some((k) => !p.techs.has(k))) return ask('Choose research', () => sheets.showPicker('tech'));
+    if (!p.studying && POLITICS_KEYS.some((k) => !p.politics.has(k))) return ask('Choose politics', () => sheets.showPicker('politics'));
     if (TRAIT_KEYS.some((k) => game.canAdopt(p, k))) return ask('Adopt a trait', () => sheets.show('identity'));
     const spreads = game.cities.find((c) => c.owner === HUMAN && game.boroughDue(c));
     if (spreads) return ask('Found a borough', () => { selectCity(spreads); view.focusOn(spreads.tile); });

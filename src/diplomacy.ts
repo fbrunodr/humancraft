@@ -32,6 +32,9 @@ import { DEAL_TURNS, between, isLasting, type Item, type Offer } from './deals.t
 import { power as armyPower, resourceWorth, aiAcceptsPeace, warlike, RANKS, type Rank } from './ai.ts';
 import type { Game, Player, City } from './game.ts';
 
+// How many times a civ's culture must be another's to count a point with it, and two (regard).
+export const CULTURE_SWAY = [1.4, 2.5] as const;
+
 // ---------- what is remembered ----------
 
 // Each thing a civ remembers of another: what one instance adds to its
@@ -153,6 +156,11 @@ export function regard(g: Game, of: number, toward: number): Regard {
   if (g.turn > 60 * g.pace) {
     const x = (g.score(toward) + 1) / (g.score(of) + 1);
     if (x > 1.5) add('Your rise overshadows us', x > 2 ? -2 : -1);
+  }
+  // Their culture: all each has made, one against the other (CULTURE_SWAY: a people of far more culture is looked up to, one of far less looked down on).
+  if (g.turn > 30 * g.pace && Math.min(A.culture, B.culture) > 0) {
+    const x = B.culture / A.culture, v = x >= CULTURE_SWAY[1] ? 2 : x >= CULTURE_SWAY[0] ? 1 : x <= 1 / CULTURE_SWAY[1] ? -2 : x <= 1 / CULTURE_SWAY[0] ? -1 : 0;
+    if (v) add(v > 0 ? 'We look up to your culture' : 'Your culture is poor beside ours', v);
   }
   // And what is remembered.
   const m = g.memos[of]?.[toward] ?? {};

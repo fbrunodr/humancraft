@@ -127,8 +127,11 @@ export const fits = (k: PolicyKey, slot: PolicySlot): boolean => slot === 'wildc
 
 // ---------- governments ----------
 
-// Slots of each kind and the government's own bonus. Switching is free;
-// the slots keep whichever policies still fit.
+// Slots of each kind and the government's own bonus. The slots keep whichever
+// policies still fit. Moving up to a government of a higher tier costs
+// nothing; throwing one over for another of its own tier unsettles the
+// people (REFORM.same: their cities make that much less cohesion, for those
+// turns), and going back to one of a lower tier far more (REFORM.back).
 export interface GovernmentDef {
   readonly name: string;
   readonly tier: 0 | 1 | 2 | 3;
@@ -154,6 +157,12 @@ export const GOVERNMENTS = {
   technocracy:       gov('Technocracy', 3, [1, 2, 3, 2], yieldPct('science', 20), prodPct('building', 15)),
 } satisfies Record<string, GovernmentDef>;
 export type GovernmentKey = keyof typeof GOVERNMENTS;
+export const REFORM = { same: { cost: 0.25, turns: 8 }, back: { cost: 0.5, turns: 15 } } as const;
+// What changing from one government to another costs (null: nothing).
+export function reformOf(from: GovernmentKey, to: GovernmentKey): { readonly cost: number; readonly turns: number } | null {
+  const a = GOVERNMENTS[from].tier, b = GOVERNMENTS[to].tier;
+  return from === to || b > a ? null : b === a ? REFORM.same : REFORM.back;
+}
 export const GOVERNMENT_KEYS = Object.keys(GOVERNMENTS) as GovernmentKey[];
 export const governmentDef = (k: GovernmentKey): GovernmentDef => GOVERNMENTS[k];
 export const SLOT_KINDS: readonly PolicySlot[] = ['military', 'economic', 'social', 'wildcard'];
