@@ -415,6 +415,9 @@ export class Game {
   // A fight shown: the attacker, the tile, how it attacks; what it comes to (the defender, the HP each side is left with), if anyone defends.
   // Each step a unit takes onto the next tile (the view marches it there, tile by tile).
   onStep: ((u: Unit, from: number, to: number) => void) | null = null;
+  // An aircraft on its way to strike `tile` met by what guards it (runCover): the fighter that went up, the guns that
+  // fired, whether it was brought down. (Before its strike is fought and shown, if it comes through: onBattle.)
+  onCover: ((u: Unit, tile: number, fighter: Unit | null, guns: readonly Unit[], down: boolean) => void) | null = null;
   onBattle: ((u: Unit, tile: number, style: AttackStyle, result?: { defender: number; attackerHp: number; defenderHp: number }) => void) | null = null;
   cities: City[] = [];
   readonly cityById = new Map<number, City>();
@@ -955,7 +958,7 @@ export class Game {
   // hurt, the fighter less; it has met its aircraft for the turn), then the guns under it, each a burst (nothing
   // answers them). Whether it comes through.
   private runCover(u: Unit, tile: number): boolean {
-    const { fighter, guns } = this.airCover(u, tile);
+    const { fighter, guns } = this.airCover(u, tile), fired: Unit[] = [];
     if (fighter) {
       const after = fightRounds(fighter.hp, u.hp, this.airStrength(fighter) + matchup(fighter.type, u.type, 'atk'), this.airStrength(u), 'dogfight', this.rng);
       fighter.hp = after.attacker;
@@ -963,15 +966,18 @@ export class Game {
       fighter.intercepted = true;
       this.record('intercept', fighter.owner, { unit: fighter.type, target: u.type, hp: Math.max(0, u.hp) });
       if (u.owner === HUMAN || fighter.owner === HUMAN) this.log(`${this.players[fighter.owner].name} fighters intercepted the ${this.players[u.owner].name} ${unitDef(u.type).name}${u.hp <= 0 ? ', shooting it down' : ''}.`);
-      if (fighter.hp <= 0) this.removeUnit(fighter);
-      if (u.hp <= 0) { this.removeUnit(u); return false; }
     }
     for (const v of guns) {
+      if (u.hp <= 0) break;
+      fired.push(v);
       u.hp -= this.flakOf(u.hp - fightRounds(v.hp, u.hp, this.gunStrength(v), this.airStrength(u), 'ranged', this.rng).defender, u);
       this.record('intercept', v.owner, { unit: v.type, target: u.type, hp: Math.max(0, u.hp) });
       if (u.owner === HUMAN || v.owner === HUMAN) this.log(`${this.players[v.owner].name} anti-aircraft fire hit the ${this.players[u.owner].name} ${unitDef(u.type).name}${u.hp <= 0 ? ', shooting it down' : ''}.`);
-      if (u.hp <= 0) { this.removeUnit(u); return false; }
     }
+    // (Shown as it happens: the fighter up to meet it, the guns firing, the aircraft coming down if it does.)
+    if (fighter || fired.length) this.onCover?.(u, tile, fighter, fired, u.hp <= 0);
+    if (fighter && fighter.hp <= 0) this.removeUnit(fighter);
+    if (u.hp <= 0) { this.removeUnit(u); return false; }
     return true;
   }
 
@@ -986,8 +992,8 @@ export class Game {
     const hit = new Set<number>([...this.units.filter((v) => v.owner !== u.owner && this.tilesWithinMap(tile, R).has(v.tile)).map((v) => v.owner), ...[...this.cities].filter((c) => this.tilesWithinMap(tile, R).has(c.tile) && c.owner !== u.owner).map((c) => c.owner)]);
     for (const o of hit) if (!this.atWar(u.owner, o)) this.declareWar(u.owner, o);
     for (const o of hit) this.remember(o, u.owner, 'nuked');
-    this.onBattle?.(u, tile, 'sortie');
     if (!this.runCover(u, tile)) return;
+    this.onBattle?.(u, tile, 'sortie');
     const zone = this.tilesWithinMap(tile, R);
     this.record('nuke', u.owner, { unit: u.type, tile });
     for (const v of [...this.units]) {

@@ -92,6 +92,9 @@ const CRUISE = 4, CLIMB = 0.03, BANK = 1.1, BANK_SHARE = 0.45, SORTIE = [4.4, 0.
 // A fighter's attack run (a helicopter's): it comes down so far over its target (figure heights), over this share of
 // its flight either side of it. And how an aircraft leans into a turn: by so much for the turn it is in (most: LEAN_MOST
 // radians), taking up the lean and letting it go at LEAN_RATE a second.
+// Brought down: it falls over this share of its flight, from this far short of its target (a share of the way there).
+// A fighter gone up to meet an aircraft meets it this far along its way to its target, and the guns fire when it is this far.
+const FALL_SPAN = 0.09, DOWN_AT = 0.88, MEET_AT = 0.72, FLAK_AT = 0.8;
 const DIVE = 2, DIVE_SPAN = 0.2, LEAN = 6, LEAN_MOST = 0.95, LEAN_RATE = 5;
 const CHARGE = 0.42, UNDEFENDED_CHARGE = 0.62;
 // Ships that fight with guns along their sides (a broadside), turning beam-on to the enemy.
@@ -227,6 +230,7 @@ export interface UnitViewEnv {
   readonly center: (t: number) => THREE.Vector3;               // a tile's center (unit vector)
   readonly ground: (dir: THREE.Vector3) => { ground: number; water: number }; // heights above radius 1
   readonly step: number;                                        // tile step (radians)
+  readonly blast?: (at: THREE.Vector3, reach: number) => void;  // a nuclear weapon has gone off at `at`, its blast `reach` tiles round (the view's part: the flash, the ground wave)
 }
 
 // A figure: its slot in the formation, its looks, where it stands now
@@ -259,7 +263,10 @@ interface Figure {
 // (`enemy`: the figures of the unit it is at grips with, in a melee.)
 // (`reach`: how far it goes in, times its play's charge: further at a tile no one defends, into a city's streets.)
 // (`counter`: the unit it will charge once an advancing gun line has halted (a defender that can't fire back).)
-interface Fight { at: THREE.Vector3; home: THREE.Vector3; t0: number; play: Play; fired: number; attack: Play; side: 'attacker' | 'defender'; won: boolean; enemy: Figure[]; reach: number; counter: Shown | null; advance?: boolean }
+interface Fight { at: THREE.Vector3; home: THREE.Vector3; t0: number; play: Play; fired: number; attack: Play; side: 'attacker' | 'defender'; won: boolean; enemy: Figure[]; reach: number; counter: Shown | null; advance?: boolean;
+  // An aircraft met on its way (cover): the guns that fire on it as it comes over, and whether they have; the aircraft a fighter
+  // has gone up to meet, and whether it has fired on it; the share of its flight at which it is brought down, if it is.
+  flak?: Shown[]; flakFired?: boolean; prey?: Shown; preyFired?: boolean; down?: number }
 // A figure struck down, lying where it fell (then sinking away).
 // (A machine's: a wreck burning, on land or at sea.)
 interface Corpse { slots: Slots; wreck: Wreck | null; smoke: number; key: string; hair: number; hairColor: THREE.Color; skin: THREE.Color; phase: number; color: THREE.Color; pos: THREE.Vector3; up: THREE.Vector3; face: THREE.Vector3; fall: number; beat: number; horse: boolean; lift: readonly [number, number] }
@@ -698,6 +705,10 @@ export class UnitView {
       if (a) { this.faceFoe(d, a.dir.clone().sub(d.dir)); this.layout(d); }
     }
     if (a) this.startFight(a, at, play, now, play, 'attacker', aWins);
+    // (What met it on its way, told just before: cover.)
+    const met = this.covers.get(attacker);
+    this.covers.delete(attacker);
+    if (a && met && play.fly && !play.arc) this.meet(a, met.fighter, met.guns, now);
     // (A missile or a bomb: off its launcher, the weapon alone from here on.)
     if (a && play.arc) for (const g of a.figures) { g.variant = IN_FLIGHT; delete (g as { keys?: unknown }).keys; }
     if (a && !main) a.fight!.reach = UNDEFENDED_CHARGE;
@@ -709,6 +720,33 @@ export class UnitView {
     if (result && a) this.doom(a, result.attackerHp, play, 'attacker', now);
     if (result && main) this.doom(main, result.defenderHp, play, 'defender', now);
     if (melee) { this.struck(a, main); this.struck(main, a); }
+  }
+
+  // An aircraft on its way to strike `tile` met by what guards it (game.ts onCover; told before its strike, fight):
+  // the fighter that goes up to it, the guns that fire on it. Brought down (`down`), its flight is shown here, as far
+  // as it gets: it falls short of its target, burning, and its wreck lies where it struck the ground.
+  private readonly covers = new Map<number, { fighter: number | null; guns: number[] }>();
+  cover(attacker: number, tile: number, fighter: number | null, guns: readonly number[], down: boolean, now: number): void {
+    const a = this.shown.get(attacker);
+    if (!a) return;
+    if (!down) { this.covers.set(attacker, { fighter, guns: [...guns] }); return; }
+    const at = this.env.center(tile).clone(), play = this.sortie({ ...PLAYS.sortie, dive: 0, shots: [] }, a.dir.angleTo(at));
+    this.startFight(a, at, play, now, play, 'attacker', false);
+    a.fight!.down = play.go[1] * DOWN_AT;
+    // (A missile or a bomb: off its launcher, the weapon alone.)
+    if (munitionOf(a.unit.type)) for (const g of a.figures) { g.variant = IN_FLIGHT; delete (g as { keys?: unknown }).keys; }
+    this.meet(a, fighter, guns, now);
+  }
+  private meet(a: Shown, fighter: number | null, guns: readonly number[], now: number): void {
+    const f = a.fight!, over = f.play.go[1];
+    f.flak = guns.map((id) => this.shown.get(id)).filter((g): g is Shown => g !== undefined && !g.gone);
+    const up = fighter === null ? undefined : this.shown.get(fighter);
+    if (!up || up.gone) return;
+    // (The fighter flies to where the aircraft will be, to be there as it is; then round and home, as any sortie.)
+    const where = this.flight(f, over * MEET_AT), play = this.sortie({ ...PLAYS.sortie, dive: 0, shots: [] }, Math.max(this.env.step * 0.5, up.dir.angleTo(where)));
+    const timed = { ...play, dur: Math.max(2, (over * MEET_AT * durOf(f.play)) / play.go[1]) };
+    this.startFight(up, where, timed, now, timed, 'attacker', false);
+    up.fight!.prey = a;
   }
 
   private startFight(s: Shown, at: THREE.Vector3, play: Play, now: number, attack: Play, side: 'attacker' | 'defender', won: boolean): void {
@@ -984,9 +1022,43 @@ export class UnitView {
       if (!s.spent && t >= p.go[1]) {
         s.spent = true;
         const h = this.env.ground(f.at);
-        this.volleys.burst(f.at.clone().normalize().multiplyScalar(1 + Math.max(h.ground, h.water)), now, unitDef(s.unit.type).nuke ? 3 : 1);
+        const where = f.at.clone().normalize().multiplyScalar(1 + Math.max(h.ground, h.water)), nuke = unitDef(s.unit.type).nuke;
+        if (nuke) { this.volleys.mushroom(where, now, this.env.step / this.size, nuke); this.env.blast?.(where, nuke); } else this.volleys.burst(where, now, 1);
       }
-    } else if (p.fly) s.alt = this.height(p, t);
+    } else if (p.fly) {
+      s.alt = this.height(p, t);
+      const aim = (g: Figure): THREE.Vector3 => g.pos.clone();
+      // (The guns under it open up as it comes over: tracers up at it, their shells bursting round it.)
+      if (f.flak && !f.flakFired && t > p.go[1] * FLAK_AT && s.figures[0]) {
+        f.flakFired = true;
+        const mark = aim(s.figures[0]);
+        for (const [i, gun] of f.flak.entries()) this.volleys.loose(gun.figures.map((g) => g.pos.clone().addScaledVector(g.up, 0.7 * this.size)), mark, this.size * 1.5, now + 0.05 * i, 31 * i + s.unit.id, 'bullet', [], mark.length());
+        for (let k = 0; k < 3 + 2 * f.flak.length; k++) {
+          const r = (n: number): number => frac(Math.sin((k + 1) * 12.9898 * n + s.unit.id) * 43758.5453) - 0.5;
+          this.volleys.flak(mark.clone().add(new THREE.Vector3(r(1), r(2), r(3)).multiplyScalar(3 * this.size)), now + 0.12 + 0.11 * k);
+        }
+      }
+      // (A fighter up to meet an aircraft: its guns on it as they close.)
+      if (f.prey && !f.preyFired && t > p.go[1] - 0.07 && f.prey.figures[0]) {
+        f.preyFired = true;
+        const mark = aim(f.prey.figures[0]);
+        for (let k = 0; k < 3; k++) this.volleys.loose(s.figures.map((g) => g.pos.clone()), mark, this.size, now + 0.09 * k, 17 * k + s.unit.id, 'bullet', [], mark.length());
+        this.volleys.flak(mark, now + 0.25);
+      }
+      // (Brought down: it falls, burning, nose first, and strikes the ground short of its target.)
+      if (f.down !== undefined && t > f.down) {
+        const fall = Math.min(1, (t - f.down) / FALL_SPAN);
+        s.alt *= 1 - fall * fall;
+        for (const g of s.figures) g.smoke = this.volleys.burn(g.pos, now, g.smoke, false, g.phase);
+        if (fall >= 1 && !s.spent) {
+          s.spent = true;
+          const h = this.env.ground(s.dir);
+          this.volleys.burst(s.dir.clone().multiplyScalar(1 + Math.max(h.ground, h.water)), now, 1);
+          for (const g of s.figures) g.fall = now;
+          f.t0 = now - durOf(f.attack); // (its flight is over)
+        }
+      }
+    }
     else s.alt = 0;
     // (Its counter-charge: from here it fights as an attacker closing in, each figure at one of the gun line's.)
     const foe = f.counter;
@@ -1009,7 +1081,8 @@ export class UnitView {
         const was = here.clone().sub(before), will = after.clone().sub(here), turn = Math.atan2(was.clone().cross(will).dot(here), was.dot(will));
         const lean = Math.max(-LEAN_MOST, Math.min(LEAN_MOST, LEAN * turn)), had = s.tilt?.[1] ?? 0;
         const climb = Math.atan2((this.height(p, Math.min(1, t + e)) - this.height(p, Math.max(0, t - e))) * this.size, Math.max(1e-9, before.angleTo(after)));
-        s.tilt = [t < CLIMB || t > 1 - CLIMB ? 0 : climb, had + (lean - had) * Math.min(1, LEAN_RATE * dt)];
+        const falling = f.down !== undefined && t > f.down ? Math.min(1, (t - f.down) / FALL_SPAN) : 0;
+        s.tilt = [t < CLIMB || t > 1 - CLIMB ? 0 : falling ? -0.9 * falling : climb, falling ? had + 4 * dt : had + (lean - had) * Math.min(1, LEAN_RATE * dt)];
       } else {
         s.dir.copy(f.home).lerp(f.at, f.reach * p.charge * out).normalize();
         if (back) this.face(s, f.home.clone().sub(f.at)); else this.faceFoe(s, f.at.clone().sub(f.home));
@@ -1768,6 +1841,36 @@ export class Volleys {
     this.puff(lifted(0.5 * big), now + 0.06, 1.8, 0.9 * big, 3.0 * big, 0.55, 0xa89878, 0.3);
     this.puff(lifted(1.4 * big), now + 0.12, 4.0, 1.2 * big, 4.2 * big, 0.75, 0x2e2a28, 0.8);
     if (big > 1) for (let k = 0; k < 7; k++) this.puff(lifted(1.5 * big + k * 0.9 * big), now + 0.2 + 0.12 * k, 5.5, (k === 6 ? 2.6 : 1.1) * big, (k === 6 ? 5.5 : 2.2) * big, 0.8, k === 6 ? 0x4a4440 : 0x3a3430, 0.9);
+  }
+
+  // A nuclear weapon going off on the ground at `at` (`tile`: a tile's breadth, in figure heights; `reach`: tiles its
+  // blast reaches): a ball of light over the whole tile, the fireball swelling and darkening, dust driven out along
+  // the ground, a stem of smoke climbing, and its cap spreading over it, which stands a long while.
+  mushroom(at: THREE.Vector3, now: number, tile: number, reach: number): void {
+    const up = (this.flatUp ?? at).clone().normalize(), big = 0.75 + 0.25 * reach, T = tile * big;
+    const lifted = (h: number) => at.clone().addScaledVector(up, h * this.size);
+    const e = new THREE.Vector3(1, 0, 0).cross(up).normalize(), n = up.clone().cross(e);
+    this.puff(lifted(0.3 * T), now, 0.6, 2.4 * T, 6 * T, 1, 0xffffff, 0);
+    this.puff(lifted(0.3 * T), now + 0.08, 2.6, 1.0 * T, 3.0 * T, 1, 0xffd070, 0.5);
+    this.puff(lifted(0.35 * T), now + 0.5, 3.6, 1.4 * T, 3.0 * T, 0.9, 0xe0601c, 0.7);
+    // (The dust driven out: a ring of it, low, going with the ground wave.)
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2, out = e.clone().multiplyScalar(Math.cos(a)).addScaledVector(n, Math.sin(a));
+      this.puff(lifted(0.08 * T).addScaledVector(out, 0.7 * T * this.size), now + 0.25, 4, 0.6 * T, 1.4 * T, 0.5, 0xb09a7c, 0.05);
+    }
+    // (The stem, and the cap over it.)
+    for (let k = 0; k < 9; k++) this.puff(lifted((0.3 + 0.22 * k) * T), now + 0.5 + 0.16 * k, 10 - 0.3 * k, 0.45 * T, 0.75 * T, 0.88, k % 2 ? 0x4a423c : 0x5c5048, 0.12);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 5) * Math.PI * 2, out = e.clone().multiplyScalar(Math.cos(a)).addScaledVector(n, Math.sin(a));
+      this.puff(lifted(2.3 * T).addScaledVector(out, (k ? 0.5 : 0) * T * this.size), now + 1.9 + 0.08 * k, 10, 0.9 * T, 2.0 * T, 0.9, k % 2 ? 0x6a5e54 : 0x544a44, 0.1);
+    }
+    this.puff(lifted(2.2 * T), now + 1.8, 2.4, 0.9 * T, 1.8 * T, 0.8, 0xff9a30, 0.1);
+  }
+
+  // An anti-aircraft shell bursting in the air at `at`: a flash and a small dark puff that hangs there.
+  flak(at: THREE.Vector3, now: number): void {
+    this.puff(at, now, 0.12, 0.5, 1.1, 1, 0xfff0b0, 0);
+    this.puff(at, now + 0.03, 1.6, 0.6, 1.5, 0.7, 0x2a2826, 0.08);
   }
 
   // Dust kicked up at `at` (a runner's feet), `big` times a man's.

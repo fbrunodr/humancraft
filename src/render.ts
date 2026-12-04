@@ -759,6 +759,7 @@ export class GlobeRenderer {
         return { ground: lv.ground - 1, water: lv.water - 1 };
       },
       step: g.globe.avgEdgeAngle,
+      blast: (at, reach) => this.blast(at, reach),
     }, (u) => this.unitFlag(u));
     this.unitsGroup.add(this.unitView.group, this.unitFlags.mesh);
     this.citiesGroup.add(this.cityLabels.mesh);
@@ -775,10 +776,18 @@ export class GlobeRenderer {
     this.scene.add(this.yieldBadges.mesh);
     void document.fonts?.load('700 34px "JetBrains Mono"').then(() => { this.fontEpoch++; this.updateCities(); });
     g.onBattle = (u, t, style, result) => {
+      // (A nuclear weapon on its way: the camera goes to where it will fall.)
+      if (unitDef(u.type).nuke && g.explored[t]) this.focusOn(t);
       // (A city's units come out to fight: the attacker from its city, the defenders of the one attacked.)
       const hidden = g.units.filter((x) => g.use[x.tile] === USE.center && (x.id === u.id || x.tile === t) && this.unitView.tileOf(x.id) === undefined);
       if (hidden.length) { for (const x of hidden) this.revealed.add(x.id); this.updateUnits(this.lastSel); }
       this.unitView.fight(u.id, t, style, performance.now() / 1000, result);
+    };
+    g.onCover = (u, tile, fighter, guns, down) => {
+      // (The aircraft out of its city, and the fighter out of its own, to be seen meeting.)
+      const hidden = [u, fighter].filter((x): x is Unit => x !== null && g.use[x.tile] === USE.center && this.unitView.tileOf(x.id) === undefined);
+      if (hidden.length) { for (const x of hidden) this.revealed.add(x.id); this.updateUnits(this.lastSel); }
+      this.unitView.cover(u.id, tile, fighter?.id ?? null, guns.map((v) => v.id), down, performance.now() / 1000);
     };
     g.onStep = (u, from, to) => this.unitView.step(u.id, from, to);
     this.citiesGroup.userData['stat'] = 'city markers';
@@ -829,6 +838,41 @@ export class GlobeRenderer {
     this.renderer.forceContextLoss();
   }
 
+  // A nuclear weapon gone off at `at` (unitView.ts: its fireball and its cloud are the unit view's): the flash that
+  // whitens the whole screen for a moment, the wave that runs out over the ground to the edge of its blast, and the
+  // camera shaken by it.
+  private readonly blasts: { ring: THREE.Mesh; t0: number; reach: number }[] = [];
+  private shake = 0; // (until when, ms)
+  private static readonly BLAST = { wave: 1.6, shake: 1.5, flash: 1.1 };
+  private blast(at: THREE.Vector3, reach: number): void {
+    const flash = document.createElement('div');
+    flash.style.cssText = `position:fixed;inset:0;background:#fff;opacity:0.96;pointer-events:none;z-index:50;transition:opacity ${GlobeRenderer.BLAST.flash}s ease-out`;
+    document.body.append(flash);
+    requestAnimationFrame(() => requestAnimationFrame(() => { flash.style.opacity = '0'; }));
+    setTimeout(() => flash.remove(), GlobeRenderer.BLAST.flash * 1000 + 200);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 72), new THREE.MeshBasicMaterial({ color: 0xfff0cc, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    ring.position.copy(at).multiplyScalar(1.0009);
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), at.clone().normalize());
+    ring.renderOrder = 20;
+    this.scene.add(ring);
+    this.blasts.push({ ring, t0: performance.now(), reach });
+    this.shake = performance.now() + GlobeRenderer.BLAST.shake * 1000;
+  }
+  // (Each frame: the waves run out and fade; the camera shakes, less and less.)
+  private blastFrame(now: number): void {
+    const step = this.game.globe.avgEdgeAngle;
+    for (const b of [...this.blasts]) {
+      const k = (now - b.t0) / (GlobeRenderer.BLAST.wave * 1000);
+      if (k >= 1) { this.scene.remove(b.ring); b.ring.geometry.dispose(); (b.ring.material as THREE.Material).dispose(); this.blasts.splice(this.blasts.indexOf(b), 1); continue; }
+      const r = step * (0.3 + (b.reach + 0.6) * (1 - (1 - k) ** 2));
+      b.ring.scale.set(r, r, r);
+      (b.ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k) ** 1.5;
+    }
+    if (now < this.shake) {
+      const k = (this.shake - now) / (GlobeRenderer.BLAST.shake * 1000), a = step * 0.22 * k * k;
+      this.camera.position.x += (Math.random() - 0.5) * a; this.camera.position.y += (Math.random() - 0.5) * a; this.camera.position.z += (Math.random() - 0.5) * a;
+    }
+  }
   // Whether a unit's attack is still playing (main.ts: the next unit waits for it).
   fighting(id: number): boolean { return this.unitView.inFight(id); }
   focusOn(tile: number): void {
@@ -2987,6 +3031,7 @@ export class GlobeRenderer {
     const dt = Math.min(0.1, (t - this.lastFrame) / 1000);
     this.lastFrame = t;
     if (this.walk.active) this.walk.update(dt); else this.cam.update(dt);
+    this.blastFrame(performance.now());
 
     if (this.pointer.dirty && !this.walk.active) {
       this.pointer.dirty = false;
