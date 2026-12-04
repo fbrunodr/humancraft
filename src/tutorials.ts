@@ -146,20 +146,20 @@ export const TUTORIALS: readonly Tutorial[] = [
     const lone = g.tilesWithin(c.tile, 3).filter((t) => land(g, t) && g.tileCity[t] !== c.id && g.approxDist(t, foe.tile) > 7.5 && g.approxDist(t, c.tile) >= 2).sort((a, b) => g.approxDist(b, foe.tile) - g.approxDist(a, foe.tile))[0]
       ?? g.tilesWithin(c.tile, 4).filter((t) => land(g, t) && g.tileCity[t] !== c.id).sort((a, b) => g.approxDist(b, foe.tile) - g.approxDist(a, foe.tile))[0]!;
     const target = put(g, 'infantry', RIVAL, lone);
-    for (const k of ['bomber', 'fighter', 'guidedMissile', 'atomicBomb'] as const) put(g, k, HUMAN, c.tile);
+    for (const k of ['bomber', 'jetFighter', 'guidedMissile', 'atomicBomb'] as const) put(g, k, HUMAN, c.tile);
     // (A second city of the player's, to rebase to.)
     const second = g.tilesWithin(c.tile, 6).filter((t) => g.canFoundCity(t, HUMAN) && g.tileCity[t] === -1 && g.approxDist(t, foe.tile) > 5).sort((a, b) => g.approxDist(a, c.tile) - g.approxDist(b, c.tile))[0];
     const base = second !== undefined ? foundCity(g, second, HUMAN) : null;
     ready(g);
     const air = (k: UnitKey) => (e: GameEvent): boolean => e.data['unit'] === k;
     return { game: g, steps: [
-      { say: 'Aircraft stand in your cities and strike from there. Click your city until the Bomber is selected: the tiles in its range light up. Right-click the lone enemy Infantry to bomb it.', look: target.tile, until: mine('attack', air('bomber')) },
-      { say: 'That strike met no resistance. The enemy city is another matter: an Anti-Aircraft Gun stands before it and a Fighter is based in it. End the turn, then send the Bomber at the city and read the log: the gun fires as the bomber passes, and the fighter intercepts it.', look: foe.tile, until: (_x, since) => since.some((e) => e.kind === 'intercept') },
-      { say: 'Your own Fighter does the same for you: it covers every tile within its range and meets enemy aircraft striking there. It can also strike. Select it and attack the Anti-Aircraft Gun.', look: guard, until: mine('attack', air('fighter')) },
-      ...(base ? [{ say: `Aircraft do not fly over the map; they rebase. Select an aircraft and right-click ${base.name}: it moves there, up to twice its range, and its turn is spent.`, look: base.tile, until: mine('rebase') }] : []),
-      { say: 'A Guided Missile gets past fighters and is spent when it strikes. Select it in your city and right-click any enemy unit.', look: c.tile, until: mine('attack', air('guidedMissile')) },
-      { say: 'Last, the Atomic Bomb. It wrecks every unit around its target, kills half of a city\'s people and burns the land for years; everyone it strikes remembers. Select it and right-click the enemy city.', look: foe.tile, until: (_x, since) => since.some((e) => e.kind === 'nuke') },
-      { say: 'Look at what is left. Guns can still shoot a bomb down, and fighters catch a bomber carrying one, so clear the sky first. Stealth aircraft pass fighters unseen.' },
+      { say: 'Aircraft stand in your cities and strike from there. Click your city until the Bomber is selected, then point at the lone enemy Infantry: the card shows what the bombs will do. Nothing answers a strike. Right-click to bomb it.', look: target.tile, until: mine('attack', air('bomber')) },
+      { say: 'That tile had no cover. The enemy city has: an Anti-Aircraft Gun beside it and a Fighter based in it. End the turn, select the Bomber and point at the city without clicking. The tinted tiles are guarded sky, and the card lists what would meet the Bomber: the Fighter first, then the gun. It would not come home. Send your Jet Fighter at the city instead.', look: foe.tile, until: (_x, since) => since.some((e) => e.kind === 'intercept' && e.data['unit'] === 'fighter') },
+      { say: 'The enemy Fighter rose to meet yours, and a fighter flies only once a turn. Point the Bomber at the city again: only the gun is left on the card. Guns fire on every aircraft, so the Bomber will be hurt, but it gets through. Right-click the city.', look: foe.tile, until: mine('attack', air('bomber')) },
+      { say: 'A Guided Missile is too fast for fighters, though guns fire on it, and it is spent when it strikes. Select it in your city and right-click the Anti-Aircraft Gun.', look: guard, until: mine('attack', air('guidedMissile')) },
+      { say: 'Last, the Atomic Bomb. It is carried by an aircraft, so fighters and guns can bring it down before it goes off: point at the enemy city and read the card first. If the enemy Fighter has not flown this turn, send your Jet Fighter ahead again. Then right-click the city.', look: foe.tile, until: (_x, since) => since.some((e) => e.kind === 'nuke') },
+      { say: 'Look at what is left: every unit round the target wrecked, half the city\'s people dead, the land burnt for years, and everyone struck will remember it. Stealth aircraft pass fighters and take half from guns; helicopters fly under fighters.' },
+      ...(base ? [{ say: `One more thing: aircraft do not move over the map, they rebase. Select an aircraft that has not flown this turn and right-click ${base.name}: it moves there, up to twice its range, and its turn is spent.`, look: base.tile, until: mine('rebase') }] : []),
     ] };
   } },
   { key: 'faith', name: 'Religion', what: 'Raise a missionary, spread your faith, declare a state religion', guide: 'religion', build() {

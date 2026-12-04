@@ -20,7 +20,7 @@ import { gameLogId } from './gameLog.ts';
 import { USE } from './cities.ts';
 import type { ArchCiv } from './architecture.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey, isMapScript, tileCount, unitDef, domainOf, isWonder, type MapScriptKey, type MapSizeKey } from './rules.ts';
-import { canShoot } from './unitClasses.ts';
+import { canShoot, UNIT_CLASS } from './unitClasses.ts';
 
 const isMapSize = (s: string): s is MapSizeKey => s in MAP_SIZES;
 
@@ -418,6 +418,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
   // (The tiles the selected city's citizens work: a click on one takes its citizen off, to be placed again.)
   const WORKED_COLOR = 0xffc94d;
   const REACH_COLOR = 0xe8604a;
+  const COVER_COLOR = 0xd9a400; // (the sky guarded against the selected aircraft)
   // (A citizen waiting to be placed: the tiles it could work are shown at once, whatever the governor would pick;
   // a specialist's place is taken from the panel.)
   // (A borough to found comes first: where it goes decides what land there is to work.)
@@ -437,6 +438,20 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
     // The tiles the selected shooter can fire on from where it stands (its enemies there brighter).
     if (sel?.kind === 'unit' && sel.unit.owner === HUMAN && sel.unit.moves > 0 && canShoot(sel.unit.type) && domainOf(unitDef(sel.unit.type)) !== 'air') {
       for (const t of game.fireReach(sel.unit)) out.push({ tile: t, color: REACH_COLOR, opacity: game.isEnemyOccupied(t, HUMAN) ? 0.7 : 0.22 });
+    }
+    // The sky an aircraft of the player's would fly into: the tiles in its range under an enemy gun in sight
+    // (stronger), and those an enemy fighter in sight can reach, if fighters can meet it (game.ts airCover).
+    if (sel?.kind === 'unit' && sel.unit.owner === HUMAN && sel.unit.moves > 0 && domainOf(unitDef(sel.unit.type)) === 'air') {
+      const u = sel.unit, T = unitDef(u.type), range = game.tilesWithinMap(u.tile, T.range ?? 1), met = !T.stealth && !T.missile && UNIT_CLASS[u.type] !== 'helicopter';
+      const guns = new Set<number>(), fighters = new Set<number>();
+      for (const v of game.units) {
+        if (v.owner === HUMAN || !game.atWar(HUMAN, v.owner) || !game.visible[v.tile]) continue;
+        const V = unitDef(v.type);
+        if (V.aaRange && V.antiAir) for (const t of game.tilesWithinMap(v.tile, V.aaRange).keys()) if (range.has(t)) guns.add(t);
+        if (met && UNIT_CLASS[v.type] === 'fighter' && !v.intercepted) for (const t of game.tilesWithinMap(v.tile, V.range ?? 1).keys()) if (range.has(t)) fighters.add(t);
+      }
+      for (const t of fighters) if (!guns.has(t)) out.push({ tile: t, color: COVER_COLOR, opacity: 0.1 });
+      for (const t of guns) out.push({ tile: t, color: COVER_COLOR, opacity: fighters.has(t) ? 0.6 : 0.42 });
     }
     if (sel?.kind === 'city' && sel.city.owner === HUMAN && !wonderPicked(placing)) for (const t of game.cityTiles(sel.city, USE.rural)) out.push({ tile: t, color: WORKED_COLOR, opacity: 0.95 });
     const c = placingCity();

@@ -653,12 +653,16 @@ export class UI {
         const can = (other === 'melee' ? canAssault(u.type) : canShoot(u.type)) && !attackInput.swap && g.attackBlockAt(u, t, other) === null;
         lines.push(`<span class="bad">${unitDef(u.type).name} ${g.attackBlockAt(u, t, mode)}${d ? ` (${unitDef(d.type).name})` : ''}</span>${can ? ` <small>(Shift: ${other === 'melee' ? 'close in' : 'shoot'})</small>` : ''}`);
       } else if (g.isEnemyOccupied(t, u.owner)) {
-        const mode = modeOf(g, u, t), pv = g.combatPreview(u, t, mode);
-        const city = g.cityByTile.get(t), how = mode === 'ranged' ? 'Fire' : 'Assault';
+        // (An aircraft: what guards the tile meets it first, as far as the player can see; it strikes with what is left of it.)
+        const air = domainOf(unitDef(u.type)) === 'air' ? g.airForeseen(u, t) : null, through = air ? air.hp : u.hp;
+        const mode = modeOf(g, u, t), pv = through > 0 ? g.combatPreview({ ...u, hp: through }, t, mode) : null;
+        const city = g.cityByTile.get(t), how = air ? 'Air strike' : mode === 'ranged' ? 'Fire' : 'Assault';
+        const cover = air ? air.by.map((x) => `<div class="warn">${icon(unitIcon(x.unit.type))} ${esc(g.players[x.unit.owner]!.name)} ${unitDef(x.unit.type).name} ${x.loses ? 'meets it' : 'fires on it'}: −${x.takes}${x.loses ? ` <small>(and loses ${x.loses})</small>` : ''}</div>`).join('') : '';
         const other = canShoot(u.type) && canAssault(u.type) ? ` <small>(Shift: ${mode === 'ranged' ? 'close in' : 'shoot'})</small>` : '';
-        lines.push(pv
-          ? `<span class="warn">${icon(mode === 'ranged' ? 'arrow' : 'sword')} ${how}${mode === 'ranged' && !g.fireReach(u).has(t) ? ' — out of reach: it moves closer first' : ''}</span>${other}${
-            foreseen(`Your ${unitDef(u.type).name}`, pv.atk, pv.atkParts, u.hp, pv.foreseen.attacker, pv.foreseen.attackerRange, mode === 'ranged')}${
+        if (air && through <= 0) lines.push(`<span class="bad">${icon('arrow')} ${how}: shot down before it strikes</span>${cover}${foreseen(`Your ${unitDef(u.type).name}`, g.airStrength(u), [], u.hp, 0, [0, 0], false)}`);
+        else lines.push(pv
+          ? `<span class="warn">${icon(mode === 'ranged' ? 'arrow' : 'sword')} ${how}${mode === 'ranged' && !g.fireReach(u).has(t) ? ' — out of reach: it moves closer first' : ''}</span>${other}${cover}${
+            foreseen(`Your ${unitDef(u.type).name}`, pv.atk, pv.atkParts, u.hp, air ? through : pv.foreseen.attacker, air ? [through, through] : pv.foreseen.attackerRange, mode === 'ranged' && through === u.hp)}${
             foreseen(`${g.players[pv.defender.owner]!.name} ${unitDef(pv.defender.type).name}`, pv.def, pv.defParts, pv.defender.hp, pv.foreseen.defender, pv.foreseen.defenderRange, false)}`
           : city ? '<span class="warn">No garrison: walk in and it is yours</span>' : '<span class="warn">Undefended — capture!</span>');
       } else if (path) lines.push(`${icon('moves')} ${plural(g.pathTurns(u, path), 'turn')} away`);

@@ -11,7 +11,7 @@ import { civRoads } from './roads.ts';
 import { RESOURCE_KEYS } from './resources.ts';
 import { BEST, type AiPolicy } from './aiPolicy.ts';
 import { militaryPhase, planWar, planning, onCampaign, operationOf } from './aiMilitary.ts';
-import { isShooter, canAssault, canShoot } from './unitClasses.ts';
+import { isShooter, canAssault, canShoot, UNIT_CLASS } from './unitClasses.ts';
 import { canAttackType } from './unitClasses.ts';
 import { CONVERSION_COST, CONVERSION_TURNS, type ReligionKey } from './religion.ts';
 import { aiDeals, aiReviewsTreaties, regard, threatens, WAR_BY_REGARD } from './diplomacy.ts';
@@ -137,7 +137,8 @@ export function aiTurn(g: Game, p: Player): void {
     if (to && p.gold > 2 * g.upgradeCost(u, to) + P.upgradeReserve) g.upgrade(u);
   }
 
-  for (const u of units) {
+  // (Fighters first: the enemy's meet them, and its bombers after them only the guns: game.ts airCover.)
+  for (const u of [...units].sort((a, b) => Number(UNIT_CLASS[b.type] === 'fighter') - Number(UNIT_CLASS[a.type] === 'fighter'))) {
     if (u.dead) continue;
     if (u.type === 'settler') settlerTurn(g, u, P);
     else if (u.type === 'worker') workerTurn(g, u);
@@ -222,7 +223,7 @@ function armyRole(g: Game, city: City, P: AiPolicy): UnitKey | null {
   if (foe.air > 0) {
     const guns = g.units.filter((u) => u.owner === p.id && unitDef(u.type).aaRange).length + g.cities.filter((c) => c.owner === p.id && c.building && c.building in UNITS && unitDef(c.building as UnitKey).aaRange).length;
     if (guns < Math.min(8, foe.air)) {
-      const gun = (Object.keys(UNITS) as UnitKey[]).filter((k) => unitDef(k).aaRange && g.canBuild(city, k)).sort((a, b) => unitDef(b).aaRange! - unitDef(a).aaRange! || unitDef(b).cost - unitDef(a).cost)[0];
+      const gun = (Object.keys(UNITS) as UnitKey[]).filter((k) => unitDef(k).aaRange && domainOf(unitDef(k)) === 'land' && g.canBuild(city, k)).sort((a, b) => unitDef(b).aaRange! - unitDef(a).aaRange! || unitDef(b).cost - unitDef(a).cost)[0];
       if (gun) return gun;
     }
   }
@@ -511,9 +512,12 @@ function airTurn(g: Game, u: Unit): void {
   for (const t of g.tilesWithin(u.tile, unitDef(u.type).range ?? 1)) {
     if (!g.isEnemyOccupied(t, u.owner) || g.attackBlockAt(u, t) !== null) continue;
     const pv = g.combatPreview(u, t), chance = pv ? odds(pv.atk, pv.def) : 0.6;
-    // (What it strikes fires back: not at troops that would hurt it more than it hurts them, unless they are nearly done.)
-    if (pv && chance < 0.45 && pv.defender.hp > 35) continue;
-    const s = chance + (pv && pv.defender.hp < 50 ? 0.15 : 0) + (g.cityByTile.has(t) ? 0.1 : 0);
+    // (Not where its bombs would do little, unless the target is nearly done.)
+    if (pv && chance < 0.35 && pv.defender.hp > 35) continue;
+    // (Nor into fighters and guns that would bring it down or send it home a wreck; what they would cost it weighs against the target.)
+    const through = g.airForeseen(u, t, false).hp;
+    if (through <= 30) continue;
+    const s = chance + (pv && pv.defender.hp < 50 ? 0.15 : 0) + (g.cityByTile.has(t) ? 0.1 : 0) - (u.hp - through) / 100;
     if (s > bestS) { best = t; bestS = s; }
   }
   if (best !== null && u.hp >= 40) { g.goTo(u, best); return; }

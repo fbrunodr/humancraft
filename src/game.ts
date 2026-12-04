@@ -285,6 +285,7 @@ export interface Unit {
   hp: number;
   fortified: boolean;
   skipped: boolean;
+  intercepted: boolean;                 // a fighter's: it has met an enemy aircraft this turn (one a turn: airCover)
   goal: number | null;
   goalMode: AttackMode | null;          // how it attacks at its goal (null: as it does unless told: defaultMode)
   dead: boolean;
@@ -856,7 +857,7 @@ export class Game {
     tile = this.freeTileNear(type, owner, tile) ?? tile;
     this.record('unitCreated', owner, { unit: type, tile });
     const u: Unit = { id: this.nextId++, type, owner, tile, moves: this.maxMoves(type, owner), hp: 100,
-      fortified: false, skipped: false, goal: null, goalMode: null, dead: false, aiTarget: null, work: null, job: null,
+      fortified: false, skipped: false, intercepted: false, goal: null, goalMode: null, dead: false, aiTarget: null, work: null, job: null,
       charges: unitDef(type).improves ? WORKER_CHARGES : 0, religion: null };
     this.units.push(u);
     return u;
@@ -914,43 +915,62 @@ export class Game {
     }
     return out;
   }
-  // Anti-aircraft guns guard the sky round them: each enemy one within its
-  // reach of the aircraft's way to its target fires on it (a volley; the
-  // gun takes nothing back). Whether the aircraft comes through.
-  private flak(u: Unit, tile: number): boolean {
-    const way = this.flightPath(u.tile, tile);
-    for (const v of [...this.units]) {
+  // What guards a tile against `u` striking it from the air (`inSight`: only what the player has in sight, for what
+  // they are shown; else all of it, as the strike meets it).
+  // Fighters: one meets it, the strongest as it stands, of those of an enemy within whose range the tile is and that
+  // have not met an aircraft yet this turn (stealth aircraft and missiles get past them; so does a helicopter, low).
+  // Guns: every enemy unit with guns for the sky (aaRange) that has the tile within their reach; each fires, on
+  // every aircraft that comes.
+  airCover(u: Unit, tile: number, inSight = false): { fighter: Unit | null; guns: Unit[] } {
+    const T = unitDef(u.type), seen = (v: Unit): boolean => !inSight || this.visible[v.tile] === 1;
+    let fighter: Unit | null = null, most = -Infinity;
+    const guns: Unit[] = [];
+    for (const v of this.units) {
+      if (v.dead || v.owner === u.owner || !this.atWar(u.owner, v.owner) || !seen(v)) continue;
       const reach = unitDef(v.type).aaRange;
-      if (!reach || v.owner === u.owner || !this.atWar(u.owner, v.owner)) continue;
-      const near = this.tilesWithinMap(v.tile, reach);
-      if (!way.some((t) => near.has(t))) continue;
-      const after = fightRounds(v.hp, u.hp, combatStrength(v.type, 'antiAir', v.hp, this.combatEdge(v.owner)), combatStrength(u.type, 'guard', u.hp, this.combatEdge(u.owner)), 'ranged', this.rng);
+      if (reach && unitDef(v.type).antiAir && !this.isEmbarked(v) && this.tilesWithinMap(v.tile, reach).has(tile)) guns.push(v);
+      if (UNIT_CLASS[v.type] !== 'fighter' || v.intercepted || T.stealth || T.missile || UNIT_CLASS[u.type] === 'helicopter' || !this.inRange(v, tile)) continue;
+      const s = this.airStrength(v) + matchup(v.type, u.type, 'atk');
+      if (s > most) { fighter = v; most = s; }
+    }
+    return { fighter, guns };
+  }
+  // An aircraft's strength in the air (a fighter's meeting another, anyone's under fire), and a gun's against it.
+  airStrength(u: Unit, hp = u.hp): number { return combatStrength(u.type, 'guard', hp, this.combatEdge(u.owner)); }
+  gunStrength(v: Unit): number { return combatStrength(v.type, 'antiAir', v.hp, this.combatEdge(v.owner)); }
+  // (Its guns reach a stealth aircraft at half weight.)
+  static readonly STEALTH_FLAK = 0.5;
+  // An air strike foreseen (dice equal), as far as the player can tell (or in full: `inSight` false): what the fighter that meets the aircraft and
+  // each gun under it take of it, in the order they do, and the HP it reaches its target with (0: it does not).
+  airForeseen(u: Unit, tile: number, inSight = true): { by: { unit: Unit; loses: number; takes: number }[]; hp: number } {
+    const { fighter, guns } = this.airCover(u, tile, inSight), by: { unit: Unit; loses: number; takes: number }[] = [];
+    let hp = u.hp;
+    if (fighter) { const c = blows(this.airStrength(fighter) + matchup(fighter.type, u.type, 'atk') - this.airStrength(u, hp), 'dogfight'); by.push({ unit: fighter, loses: c.attacker, takes: c.defender }); hp -= c.defender; }
+    for (const v of guns) { if (hp <= 0) break; const d = this.flakOf(blows(this.gunStrength(v) - this.airStrength(u, hp), 'ranged').defender, u); by.push({ unit: v, loses: 0, takes: d }); hp -= d; }
+    return { by, hp: Math.max(0, hp) };
+  }
+  private flakOf(dmg: number, u: Unit): number { return unitDef(u.type).stealth ? Math.max(1, Math.round(dmg * Game.STEALTH_FLAK)) : dmg; }
+  // An aircraft on its way to strike `tile` meets what guards it (airCover): the fighter first, far out (both are
+  // hurt, the fighter less; it has met its aircraft for the turn), then the guns under it, each a burst (nothing
+  // answers them). Whether it comes through.
+  private runCover(u: Unit, tile: number): boolean {
+    const { fighter, guns } = this.airCover(u, tile);
+    if (fighter) {
+      const after = fightRounds(fighter.hp, u.hp, this.airStrength(fighter) + matchup(fighter.type, u.type, 'atk'), this.airStrength(u), 'dogfight', this.rng);
+      fighter.hp = after.attacker;
       u.hp = after.defender;
+      fighter.intercepted = true;
+      this.record('intercept', fighter.owner, { unit: fighter.type, target: u.type, hp: Math.max(0, u.hp) });
+      if (u.owner === HUMAN || fighter.owner === HUMAN) this.log(`${this.players[fighter.owner].name} fighters intercepted the ${this.players[u.owner].name} ${unitDef(u.type).name}${u.hp <= 0 ? ', shooting it down' : ''}.`);
+      if (fighter.hp <= 0) this.removeUnit(fighter);
+      if (u.hp <= 0) { this.removeUnit(u); return false; }
+    }
+    for (const v of guns) {
+      u.hp -= this.flakOf(u.hp - fightRounds(v.hp, u.hp, this.gunStrength(v), this.airStrength(u), 'ranged', this.rng).defender, u);
       this.record('intercept', v.owner, { unit: v.type, target: u.type, hp: Math.max(0, u.hp) });
       if (u.owner === HUMAN || v.owner === HUMAN) this.log(`${this.players[v.owner].name} anti-aircraft fire hit the ${this.players[u.owner].name} ${unitDef(u.type).name}${u.hp <= 0 ? ', shooting it down' : ''}.`);
       if (u.hp <= 0) { this.removeUnit(u); return false; }
     }
-    return true;
-  }
-  // Enemy fighters covering a tile intercept an aircraft striking it: the
-  // strongest of them (its base within its range) fights it first. Whether
-  // the striker comes through.
-  // (Stealth aircraft and missiles get past fighters.)
-  private intercept(u: Unit, tile: number): boolean {
-    if (unitDef(u.type).stealth || unitDef(u.type).missile) return true;
-    let best: Unit | null = null;
-    for (const v of this.units) {
-      if (UNIT_CLASS[v.type] !== 'fighter' || v.owner === u.owner || !this.atWar(u.owner, v.owner) || !this.inRange(v, tile)) continue;
-      if (!best || v.hp > best.hp) best = v;
-    }
-    if (!best) return true;
-    const after = fightRounds(best.hp, u.hp, combatStrength(best.type, 'guard', best.hp, this.combatEdge(best.owner)) + matchup(best.type, u.type, 'atk'), combatStrength(u.type, 'guard', u.hp, this.combatEdge(u.owner)), 'dogfight', this.rng);
-    best.hp = after.attacker;
-    u.hp = after.defender;
-    this.record('intercept', best.owner, { unit: best.type, target: u.type, hp: Math.max(0, u.hp) });
-    if (u.owner === HUMAN || best.owner === HUMAN) this.log(`${this.players[best.owner].name} fighters intercepted the ${this.players[u.owner].name} ${unitDef(u.type).name}${u.hp <= 0 ? ', shooting it down' : ''}.`);
-    if (best.hp <= 0) this.removeUnit(best);
-    if (u.hp <= 0) { this.removeUnit(u); return false; }
     return true;
   }
 
@@ -966,7 +986,7 @@ export class Game {
     for (const o of hit) if (!this.atWar(u.owner, o)) this.declareWar(u.owner, o);
     for (const o of hit) this.remember(o, u.owner, 'nuked');
     this.onBattle?.(u, tile, 'sortie');
-    if (!this.flak(u, tile) || !this.intercept(u, tile)) return;
+    if (!this.runCover(u, tile)) return;
     const zone = this.tilesWithinMap(tile, R);
     this.record('nuke', u.owner, { unit: u.type, tile });
     for (const v of [...this.units]) {
@@ -1101,7 +1121,7 @@ export class Game {
   attack(u: Unit, tile: number, mode: AttackMode = this.attackModeFor(u, tile)): void {
     if (this.attackBlockAt(u, tile, mode) !== null) return;
     u.moves = 0;
-    if (domainOf(unitDef(u.type)) === 'air' && (!this.flak(u, tile) || !this.intercept(u, tile))) return;
+    if (domainOf(unitDef(u.type)) === 'air' && !this.runCover(u, tile)) return;
     u.fortified = false;
     const ranged = mode === 'ranged';
     // (Attacking a civ at peace is a declaration of war.)
@@ -3080,6 +3100,7 @@ export class Game {
       }
       u.moves = mv;
       u.skipped = false;
+      u.intercepted = false;
     }
     for (const p of this.players) if (p.dishonor > 0) p.dishonor--;
     for (const p of this.players) if (p.conversion > 0) p.conversion--;

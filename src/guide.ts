@@ -93,9 +93,9 @@ export const GUIDE: readonly GuideTopic[] = [
   ] },
   { key: 'air', name: 'The air', icon: 'bomb', parts: [
     ['Bases', `Aircraft stand only in your cities (${AIR_PER_CITY} to a city) and on carriers. They do not move over the map: each turn one either strikes a target within its range or rebases to another city or carrier within twice its range.`],
-    ['Fighters and bombers', 'A bomber hits hard and reaches a city\'s garrison. A fighter covers every tile within its range: it intercepts an enemy aircraft striking there, and fights it before the strike lands.'],
-    ['Anti-aircraft', 'Anti-aircraft guns, and machine guns at shorter reach, fire on every enemy aircraft whose way to its target passes within their reach. The aircraft may be shot down before it strikes. Aircraft that strike troops are also fired back on.'],
-    ['Stealth and missiles', 'Stealth aircraft and missiles get past fighters, though not past guns. A missile is spent in its strike.'],
+    ['Fighters and bombers', 'A bomber hits hard and reaches a city\'s garrison; nothing it strikes fires back. A fighter covers every tile within its range: the strongest one there meets an enemy aircraft striking it, before the strike lands, and both are hurt. A fighter flies so once a turn, so fighters sent in first clear the way for the bombers behind them.'],
+    ['Anti-aircraft', 'Anti-aircraft guns, Mobile SAMs, machine guns at shorter reach, and destroyers and missile cruisers for the tiles next to them, guard the tiles within their reach: each fires on every enemy aircraft that strikes there, after the fighters, and takes nothing back. With an aircraft selected, the guarded sky you can see is tinted, and the card lists what would meet it.'],
+    ['Stealth, missiles and helicopters', 'Stealth aircraft get past fighters and take half from guns. Missiles get past fighters, not past guns, and are spent in their strike. Helicopters fly under fighters; guns reach them.'],
     ['Nuclear weapons', `A nuclear weapon wrecks every unit around its target, anyone's, kills half the people of each city there and burns the land for ${FALLOUT} turns. It is an act of war on everyone it strikes, and they remember it.`],
     ['From the sky and the sea', 'Paratroopers drop from a city of yours onto free land some tiles away. Marines attack straight from the water onto the shore.'],
   ] },

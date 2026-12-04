@@ -83,6 +83,12 @@ const HORIZON = 0.95, SEEN_REACH = 6;
 // A fight: how long (seconds; a melee longer, durOf), and how far a melee
 // unit charges (a share of the way to the enemy's tile).
 export const FIGHT = 4.2;
+// An aircraft on a sortie: how high it flies (figure heights: all the way, from over its base to over it again; its
+// climb and its landing are only the blink it takes to appear there, CLIMB of its flight, or on a small map it
+// seemed to land wherever it went),
+// how wide it turns beyond its target (tile steps; less on a short hop: a share of the way), and how long the
+// flight lasts (seconds: so much, and more for each tile out, to a most).
+const CRUISE = 12, CLIMB = 0.03, BANK = 0.7, BANK_SHARE = 0.3, SORTIE = [2.6, 0.3, 4.8] as const;
 const CHARGE = 0.42, UNDEFENDED_CHARGE = 0.62;
 // Ships that fight with guns along their sides (a broadside), turning beam-on to the enemy.
 const BROADSIDE: ReadonlySet<UnitKey> = new Set<UnitKey>(['galleass', 'frigate', 'privateer', 'shipOfTheLine', 'ironclad', 'cruiser', 'battleship']);
@@ -108,14 +114,14 @@ export const PLAYS: Record<AttackStyle, Play> = {
   // (Gunmen closing in: walking forward in their line, firing as they come, to short range; still firing there.)
   advance: { dur: 7, answered: true, charge: 0.75, go: [0.06, 0.5], back: 0.86, strike: [0, 0], aim: false, shots: [0.1, 0.24, 0.38, 0.52, 0.64, 0.76].map((t) => ({ t, kind: 'bullet' as const })) },
   roll: { charge: 0.6, go: [0, 0.55], back: 0.8, strike: [0, 0], aim: false, shots: [{ t: 0.25, kind: 'shell' }, { t: 0.6, kind: 'bullet' }] },
-  // (Out all the way to the target, high, and back. A fighter or a helicopter: strafing as it comes in, its guns' bursts.)
-  sortie: { fly: 3, charge: 1 / CHARGE, go: [0, 0.4], back: 0.6, strike: [0, 0], aim: false, shots: [{ t: 0.26, kind: 'bullet' }, { t: 0.32, kind: 'bullet' }, { t: 0.38, kind: 'bullet' }] },
+  // (Out to the target, high, over it and round, and home: flight. A fighter or a helicopter: strafing as it comes in, its guns' bursts.)
+  sortie: { fly: CRUISE, charge: 1 / CHARGE, go: [0, 0.4], back: 0.6, strike: [0, 0], aim: false, shots: [{ t: 0.26, kind: 'bullet' }, { t: 0.32, kind: 'bullet' }, { t: 0.38, kind: 'bullet' }] },
 };
 // A bomber's sortie (an airship's, a drone's): over the target it lets its
 // bombs go, a stick of three, which fall straight down from under it and
 // burst on the ground; then it turns for home. (It fired a shell and a
 // bullet from the air at its target, as a gun on the ground would.)
-const BOMB_RUN: Play = { fly: 3, charge: 1 / CHARGE, go: [0, 0.42], back: 0.66, strike: [0, 0], aim: false, shots: [{ t: 0.43, kind: 'bomb' }, { t: 0.49, kind: 'bomb' }, { t: 0.55, kind: 'bomb' }] };
+const BOMB_RUN: Play = { fly: CRUISE, charge: 1 / CHARGE, go: [0, 0.42], back: 0.66, strike: [0, 0], aim: false, shots: [{ t: 0.43, kind: 'bomb' }, { t: 0.49, kind: 'bomb' }, { t: 0.55, kind: 'bomb' }] };
 // A missile or a bomb is not an aircraft that goes out and comes back: it
 // is the thing that strikes. It leaves its launcher and flies its own
 // path to the target tile, up and over and down (`arc`: its height rises
@@ -132,6 +138,8 @@ export const sortieOf = (type: UnitKey | undefined): Play => (type && UNIT_CLASS
 // attacker's do, duel.ts).
 const COUNTER: Play = { dur: 7, close: true, charge: 1.1, go: [0.5, 0.62], back: 0.86, strike: [0.6, 0.86], aim: false, shots: [] };
 // How long a fight against `attack` lasts (seconds: both sides).
+// Whether a unit is an aircraft on its sortie (not a missile on its arc).
+const aloft = (s: { fight: { play: Play } | null }): boolean => !!s.fight && !!s.fight.play.fly && !s.fight.play.arc;
 export const durOf = (attack: Play): number => attack.dur ?? FIGHT;
 // Where a play is at `t` (a share of the fight): how far out (0..1, of its
 // charge), whether it is moving (legs) and striking (arms), whether it has
@@ -665,7 +673,9 @@ export class UnitView {
   // it); every unit shown there strikes back where it stands. (Call before
   // the sync that follows it: the fallen are still shown.)
   fight(attacker: number, tile: number, style: AttackStyle, now: number, result?: FightResult): void {
-    const a = this.shown.get(attacker), play = munitionOf(a?.unit.type) ?? (style === 'sortie' ? sortieOf(a?.unit.type) : PLAYS[style]);
+    const a = this.shown.get(attacker), chosen = munitionOf(a?.unit.type) ?? (style === 'sortie' ? sortieOf(a?.unit.type) : PLAYS[style]);
+    // (A sortie lasts as its way is long.)
+    const play = a && chosen.fly && !chosen.arc ? { ...chosen, dur: Math.min(SORTIE[2], SORTIE[0] + SORTIE[1] * (a.dir.angleTo(this.env.center(tile)) / this.env.step)) } : chosen;
     const defenders = [...this.shown.values()].filter((s) => s.unit.tile === tile && s !== a && !s.gone); // (not one already gone, shown till its fight is over)
     // (The unit the rules say defended, if it is shown and not already gone;
     // it fights with the rest even when it is not found on the tile by its
@@ -968,7 +978,8 @@ export class UnitView {
         const h = this.env.ground(f.at);
         this.volleys.burst(f.at.clone().normalize().multiplyScalar(1 + Math.max(h.ground, h.water)), now, unitDef(s.unit.type).nuke ? 3 : 1);
       }
-    } else s.alt = (p.fly ?? 0) * out;
+    } else if (p.fly) s.alt = p.fly * smooth(Math.min(1, t / CLIMB, (1 - t) / CLIMB)); // (level all the way)
+    else s.alt = 0;
     // (Its counter-charge: from here it fights as an attacker closing in, each figure at one of the gun line's.)
     const foe = f.counter;
     if (foe && t >= COUNTER.go[0] && foe.fight) {
@@ -981,8 +992,14 @@ export class UnitView {
     if (f.side === 'defender' && f.attack.close && t > f.play.strike[0] + 0.03 && t < f.play.strike[1]) this.join(s, now);
     if (s.figures.some((g) => g.goal)) this.duel(s, t, dt);
     else {
-      s.dir.copy(f.home).lerp(f.at, f.reach * p.charge * out).normalize();
-      if (back) this.face(s, f.home.clone().sub(f.at)); else this.faceFoe(s, f.at.clone().sub(f.home));
+      if (p.fly && !p.arc) {
+        // (An aircraft flies: out over its target, round beyond it and home, its nose always along its way.)
+        s.dir.copy(this.flight(f, t));
+        this.face(s, this.flight(f, Math.min(1, t + 0.004)).sub(this.flight(f, Math.max(0, t - 0.004))));
+      } else {
+        s.dir.copy(f.home).lerp(f.at, f.reach * p.charge * out).normalize();
+        if (back) this.face(s, f.home.clone().sub(f.at)); else this.faceFoe(s, f.at.clone().sub(f.home));
+      }
       this.layout(s);
       // (Each turned to whoever comes at it.)
       for (const g of s.figures) g.face = g.foeFig ? this.tangent(g.up, g.foeFig.up.clone().sub(g.up)) : g.foe ? this.tangent(g.up, g.foe.clone().sub(g.up)) : null;
@@ -1127,6 +1144,23 @@ export class UnitView {
 
   // Turned to fight an enemy that way: a ship with guns along its sides
   // turns its side to it (whichever is the nearer turn), the others face it.
+  // Where an aircraft on a sortie is, `t` into it (a share of the flight): straight out from its base, over its
+  // target as the play's going out ends (go: its guns and bombs are timed by that), a half circle beyond it, and a
+  // long curve home that comes in along the way it left. (Gathering way as it leaves, losing it as it lands.)
+  private flight(f: Fight, t: number): THREE.Vector3 {
+    const L = Math.max(1e-9, f.home.angleTo(f.at)), R = Math.min(BANK_SHARE * L, BANK * this.env.step), over = f.play.go[1];
+    const ahead = f.at.clone().addScaledVector(f.home, -f.at.dot(f.home)).normalize(), side = f.home.clone().cross(ahead);
+    const gather = (x: number): number => (x * x * (3 - x)) / 2;
+    let along: number, aside: number;
+    if (t < over) { along = L * gather(t / over); aside = 0; }
+    else {
+      const v = (t - over) / (1 - over), turn = Math.PI * R, share = turn / (turn + Math.hypot(L, 2 * R));
+      if (v < share) { const phi = (Math.PI * v) / share; along = L + R * Math.sin(phi); aside = R * (1 - Math.cos(phi)); }
+      else { const w = 1 - gather(1 - (v - share) / (1 - share)); along = L * (1 - w); aside = 2 * R * (1 - w * w * (3 - 2 * w)); }
+    }
+    return f.home.clone().multiplyScalar(Math.cos(along)).addScaledVector(ahead, Math.sin(along)).addScaledVector(side, aside).normalize();
+  }
+
   private faceFoe(s: Shown, toward: THREE.Vector3): void {
     if (BROADSIDE.has(s.unit.type) && !s.unit.embarked) {
       const beam = toward.clone().cross(s.dir);
@@ -1296,13 +1330,16 @@ export class UnitView {
       if (f.still && !f.turning && easy && f.eased && f.vel.x === 0 && f.vel.y === 0 && f.vel.z === 0) continue;
       f.eased = easy;
       // (Turned at its pace, on the ground where it stands.)
-      want.copy(f.speed > 0.8 && inst > 0.4 ? d : f.face ?? s.forward);
+      // (An aircraft in flight has its nose along its way, at once: nothing in the air turns at a walker's pace.)
+      const flying = aloft(s);
+      want.copy(flying ? s.forward : f.speed > 0.8 && inst > 0.4 ? d : f.face ?? s.forward);
       // (At ease, each stands its own way, a little off its file's line.)
       if (easy) want.applyAxisAngle(f.up, 0.35 * (frac(f.phase * 1.7) - 0.5));
       want.addScaledVector(f.up, -want.dot(f.up));
       f.head.addScaledVector(f.up, -f.head.dot(f.up)).normalize();
       if (want.lengthSq() < 1e-14) continue;
       want.normalize();
+      if (flying) { f.head.copy(want); f.turning = false; continue; }
       const ang = Math.acos(Math.max(-1, Math.min(1, f.head.dot(want))));
       f.turning = ang > rate;
       if (!f.turning) { f.head.copy(want); continue; }
@@ -1316,6 +1353,8 @@ export class UnitView {
   // snapping there. (Far off, put there: a unit set down anew.)
   private carry(s: Shown, f: Figure, dt: number): void {
     const gap = this.scratch.gap.subVectors(f.to, f.pos);
+    // (An aircraft in flight is where its flight has it: no legs to gather speed with.)
+    if (aloft(s)) { f.pos.copy(f.to); f.vel.set(0, 0, 0); return; }
     if (gap.length() > SNAP * this.size) { f.pos.copy(f.to); f.vel.set(0, 0, 0); return; }
     // (Come to rest there, as near as makes no difference: stood there.)
     if (gap.lengthSq() < (REST * this.size) ** 2 && f.vel.lengthSq() < (REST * this.size) ** 2) { f.pos.copy(f.to); f.vel.set(0, 0, 0); return; }
