@@ -88,7 +88,11 @@ export const FIGHT = 4.2;
 // seemed to land wherever it went),
 // how wide it turns beyond its target (tile steps; less on a short hop: a share of the way), and how long the
 // flight lasts (seconds: so much, and more for each tile out, to a most).
-const CRUISE = 12, CLIMB = 0.03, BANK = 0.7, BANK_SHARE = 0.3, SORTIE = [2.6, 0.3, 4.8] as const;
+const CRUISE = 4, CLIMB = 0.03, BANK = 1.1, BANK_SHARE = 0.45, SORTIE = [4.4, 0.5, 8.5] as const;
+// A fighter's attack run (a helicopter's): it comes down so far over its target (figure heights), over this share of
+// its flight either side of it. And how an aircraft leans into a turn: by so much for the turn it is in (most: LEAN_MOST
+// radians), taking up the lean and letting it go at LEAN_RATE a second.
+const DIVE = 2, DIVE_SPAN = 0.2, LEAN = 6, LEAN_MOST = 0.95, LEAN_RATE = 5;
 const CHARGE = 0.42, UNDEFENDED_CHARGE = 0.62;
 // Ships that fight with guns along their sides (a broadside), turning beam-on to the enemy.
 const BROADSIDE: ReadonlySet<UnitKey> = new Set<UnitKey>(['galleass', 'frigate', 'privateer', 'shipOfTheLine', 'ironclad', 'cruiser', 'battleship']);
@@ -101,7 +105,7 @@ const BROADSIDE: ReadonlySet<UnitKey> = new Set<UnitKey>(['galleass', 'frigate',
 // each at one of the enemy's, all the way (duel.ts); `dur`: how long the
 // fight lasts (seconds; FIGHT if not given); `answered`: an assault made
 // by fire (the defender fights back, by fire if it can).
-export interface Play { readonly arc?: boolean; readonly answered?: boolean; readonly dur?: number; readonly fly?: number; readonly close?: boolean; readonly charge: number; readonly go: readonly [number, number]; readonly back: number; readonly strike: readonly [number, number]; readonly aim: boolean; readonly shots: readonly { readonly t: number; readonly kind: Projectile }[] }
+export interface Play { readonly dive?: number; readonly arc?: boolean; readonly answered?: boolean; readonly dur?: number; readonly fly?: number; readonly close?: boolean; readonly charge: number; readonly go: readonly [number, number]; readonly back: number; readonly strike: readonly [number, number]; readonly aim: boolean; readonly shots: readonly { readonly t: number; readonly kind: Projectile }[] }
 const still = (shots: Play['shots']): Play => ({ charge: 0, go: [0, 0], back: 1, strike: [0, 0], aim: true, shots });
 export const PLAYS: Record<AttackStyle, Play> = {
   // (A melee: a short run in, then a long while at it, as Civ V plays it, before falling back.)
@@ -115,7 +119,7 @@ export const PLAYS: Record<AttackStyle, Play> = {
   advance: { dur: 7, answered: true, charge: 0.75, go: [0.06, 0.5], back: 0.86, strike: [0, 0], aim: false, shots: [0.1, 0.24, 0.38, 0.52, 0.64, 0.76].map((t) => ({ t, kind: 'bullet' as const })) },
   roll: { charge: 0.6, go: [0, 0.55], back: 0.8, strike: [0, 0], aim: false, shots: [{ t: 0.25, kind: 'shell' }, { t: 0.6, kind: 'bullet' }] },
   // (Out to the target, high, over it and round, and home: flight. A fighter or a helicopter: strafing as it comes in, its guns' bursts.)
-  sortie: { fly: CRUISE, charge: 1 / CHARGE, go: [0, 0.4], back: 0.6, strike: [0, 0], aim: false, shots: [{ t: 0.26, kind: 'bullet' }, { t: 0.32, kind: 'bullet' }, { t: 0.38, kind: 'bullet' }] },
+  sortie: { fly: CRUISE, dive: DIVE, charge: 1 / CHARGE, go: [0, 0.4], back: 0.6, strike: [0, 0], aim: false, shots: [{ t: 0.26, kind: 'bullet' }, { t: 0.32, kind: 'bullet' }, { t: 0.38, kind: 'bullet' }] },
 };
 // A bomber's sortie (an airship's, a drone's): over the target it lets its
 // bombs go, a stick of three, which fall straight down from under it and
@@ -280,6 +284,7 @@ interface Shown {
   laid: { fwd: THREE.Vector3; spread: number; n: number; order: Order } | null; // the formation as last laid out
   alt: number;                 // how high it flies now (figure heights: aircraft on a sortie)
   pitch?: number;              // a missile or a bomb in flight: its nose up from level (radians), the way it flies
+  tilt?: [pitch: number, lean: number] | undefined; // an aircraft on its sortie: its nose up from level, and its lean into its turn (radians)
   spent?: boolean;             // it has struck: drawn no more
   march: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number } | null;
   route: number[];             // tiles it steps through on its way, still to march (game.ts onStep), the last its new tile
@@ -675,7 +680,7 @@ export class UnitView {
   fight(attacker: number, tile: number, style: AttackStyle, now: number, result?: FightResult): void {
     const a = this.shown.get(attacker), chosen = munitionOf(a?.unit.type) ?? (style === 'sortie' ? sortieOf(a?.unit.type) : PLAYS[style]);
     // (A sortie lasts as its way is long.)
-    const play = a && chosen.fly && !chosen.arc ? { ...chosen, dur: Math.min(SORTIE[2], SORTIE[0] + SORTIE[1] * (a.dir.angleTo(this.env.center(tile)) / this.env.step)) } : chosen;
+    const play = a && chosen.fly && !chosen.arc ? this.sortie(chosen, a.dir.angleTo(this.env.center(tile))) : chosen;
     const defenders = [...this.shown.values()].filter((s) => s.unit.tile === tile && s !== a && !s.gone); // (not one already gone, shown till its fight is over)
     // (The unit the rules say defended, if it is shown and not already gone;
     // it fights with the rest even when it is not found on the tile by its
@@ -877,6 +882,8 @@ export class UnitView {
         // (A missile or a bomb in flight: its nose the way it goes, up as it climbs, down as it falls.)
         turned.multiply(tip.setFromEuler(w.euler.set(-s.pitch, 0, 0, 'YXZ')));
       }
+      // (An aircraft in flight: its nose down as it dives and up as it pulls out, its wings leant into its turn.)
+      if (s.tilt) turned.multiply(tip.setFromEuler(w.euler.set(-s.tilt[0], 0, s.tilt[1], 'YXZ')));
       // (A woman on foot a little smaller, her hair with her.)
       const tall = f.female && !horse && lift === 0 && back === 0 ? WOMAN_SCALE : 1;
       this.put(f.slots.body, at, w.color, f.gait, f.skin, legs, arm, bends, char, tall);
@@ -947,6 +954,7 @@ export class UnitView {
       s.after = f;
       s.alt = 0;
       s.pitch = 0;
+      s.tilt = undefined;
       // (Struck and still here, as on the Units page, where nothing is spent: back on its launcher.)
       if (s.spent && !s.gone) { s.spent = false; for (const g of s.figures) { g.variant = 0; delete (g as { keys?: unknown }).keys; } }
       // (The fallen stay where they lie.)
@@ -978,7 +986,7 @@ export class UnitView {
         const h = this.env.ground(f.at);
         this.volleys.burst(f.at.clone().normalize().multiplyScalar(1 + Math.max(h.ground, h.water)), now, unitDef(s.unit.type).nuke ? 3 : 1);
       }
-    } else if (p.fly) s.alt = p.fly * smooth(Math.min(1, t / CLIMB, (1 - t) / CLIMB)); // (level all the way)
+    } else if (p.fly) s.alt = this.height(p, t);
     else s.alt = 0;
     // (Its counter-charge: from here it fights as an attacker closing in, each figure at one of the gun line's.)
     const foe = f.counter;
@@ -994,8 +1002,14 @@ export class UnitView {
     else {
       if (p.fly && !p.arc) {
         // (An aircraft flies: out over its target, round beyond it and home, its nose always along its way.)
-        s.dir.copy(this.flight(f, t));
-        this.face(s, this.flight(f, Math.min(1, t + 0.004)).sub(this.flight(f, Math.max(0, t - 0.004))));
+        const e = 0.008, before = this.flight(f, Math.max(0, t - e)), here = this.flight(f, t), after = this.flight(f, Math.min(1, t + e));
+        s.dir.copy(here);
+        this.face(s, after.clone().sub(before));
+        // (Its nose along its way up and down; its wings leant into the turn it is making.)
+        const was = here.clone().sub(before), will = after.clone().sub(here), turn = Math.atan2(was.clone().cross(will).dot(here), was.dot(will));
+        const lean = Math.max(-LEAN_MOST, Math.min(LEAN_MOST, LEAN * turn)), had = s.tilt?.[1] ?? 0;
+        const climb = Math.atan2((this.height(p, Math.min(1, t + e)) - this.height(p, Math.max(0, t - e))) * this.size, Math.max(1e-9, before.angleTo(after)));
+        s.tilt = [t < CLIMB || t > 1 - CLIMB ? 0 : climb, had + (lean - had) * Math.min(1, LEAN_RATE * dt)];
       } else {
         s.dir.copy(f.home).lerp(f.at, f.reach * p.charge * out).normalize();
         if (back) this.face(s, f.home.clone().sub(f.at)); else this.faceFoe(s, f.at.clone().sub(f.home));
@@ -1144,11 +1158,25 @@ export class UnitView {
 
   // Turned to fight an enemy that way: a ship with guns along its sides
   // turns its side to it (whichever is the nearer turn), the others face it.
+  // A sortie's play for a flight of `L` (radians) out: as long as its way is; over its target when it has flown that
+  // share of its whole way (so it flies at one speed, out, round and home), its guns and bombs timed by that.
+  private sortie(p: Play, L: number): Play {
+    const R = this.bank(L), over = L / (L + Math.PI * R + Math.hypot(L, 2 * R)), k = over / p.go[1];
+    return { ...p, dur: Math.min(SORTIE[2], SORTIE[0] + SORTIE[1] * (L / this.env.step)), go: [0, over], back: Math.min(0.98, p.back * k), shots: p.shots.map((x) => ({ ...x, t: x.t * k })) };
+  }
+  // How wide an aircraft turns beyond a target `L` away.
+  private bank(L: number): number { return Math.min(BANK_SHARE * L, BANK * this.env.step); }
+  // How high an aircraft on a sortie flies, `t` into it (figure heights): level all the way, but for a fighter's run at
+  // its target, down and up again.
+  private height(p: Play, t: number): number {
+    const x = (t - p.go[1]) / DIVE_SPAN, dip = p.dive && Math.abs(x) < 1 ? (p.dive * (1 + Math.cos(Math.PI * x))) / 2 : 0;
+    return ((p.fly ?? 0) - dip) * smooth(Math.min(1, t / CLIMB, (1 - t) / CLIMB));
+  }
   // Where an aircraft on a sortie is, `t` into it (a share of the flight): straight out from its base, over its
   // target as the play's going out ends (go: its guns and bombs are timed by that), a half circle beyond it, and a
   // long curve home that comes in along the way it left. (Gathering way as it leaves, losing it as it lands.)
   private flight(f: Fight, t: number): THREE.Vector3 {
-    const L = Math.max(1e-9, f.home.angleTo(f.at)), R = Math.min(BANK_SHARE * L, BANK * this.env.step), over = f.play.go[1];
+    const L = Math.max(1e-9, f.home.angleTo(f.at)), R = this.bank(L), over = f.play.go[1];
     const ahead = f.at.clone().addScaledVector(f.home, -f.at.dot(f.home)).normalize(), side = f.home.clone().cross(ahead);
     const gather = (x: number): number => (x * x * (3 - x)) / 2;
     let along: number, aside: number;

@@ -915,8 +915,9 @@ export class Game {
     }
     return out;
   }
-  // What guards a tile against `u` striking it from the air (`inSight`: only what the player has in sight, for what
-  // they are shown; else all of it, as the strike meets it).
+  // What guards a tile against `u` striking it from the air (`inSight`: only what the player is shown of it, the
+  // guns in their sight: units on the map; never the fighters, which no one sees waiting; else all of it, as the
+  // strike meets it).
   // Fighters: one meets it, the strongest as it stands, of those of an enemy within whose range the tile is and that
   // have not met an aircraft yet this turn (stealth aircraft and missiles get past them; so does a helicopter, low).
   // Guns: every enemy unit with guns for the sky (aaRange) that has the tile within their reach; each fires, on
@@ -929,7 +930,7 @@ export class Game {
       if (v.dead || v.owner === u.owner || !this.atWar(u.owner, v.owner) || !seen(v)) continue;
       const reach = unitDef(v.type).aaRange;
       if (reach && unitDef(v.type).antiAir && !this.isEmbarked(v) && this.tilesWithinMap(v.tile, reach).has(tile)) guns.push(v);
-      if (UNIT_CLASS[v.type] !== 'fighter' || v.intercepted || T.stealth || T.missile || UNIT_CLASS[u.type] === 'helicopter' || !this.inRange(v, tile)) continue;
+      if (inSight || UNIT_CLASS[v.type] !== 'fighter' || v.intercepted || T.stealth || T.missile || UNIT_CLASS[u.type] === 'helicopter' || !this.inRange(v, tile)) continue;
       const s = this.airStrength(v) + matchup(v.type, u.type, 'atk');
       if (s > most) { fighter = v; most = s; }
     }

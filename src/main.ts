@@ -20,7 +20,7 @@ import { gameLogId } from './gameLog.ts';
 import { USE } from './cities.ts';
 import type { ArchCiv } from './architecture.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey, isMapScript, tileCount, unitDef, domainOf, isWonder, type MapScriptKey, type MapSizeKey } from './rules.ts';
-import { canShoot, UNIT_CLASS } from './unitClasses.ts';
+import { canShoot } from './unitClasses.ts';
 
 const isMapSize = (s: string): s is MapSizeKey => s in MAP_SIZES;
 
@@ -439,19 +439,16 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
     if (sel?.kind === 'unit' && sel.unit.owner === HUMAN && sel.unit.moves > 0 && canShoot(sel.unit.type) && domainOf(unitDef(sel.unit.type)) !== 'air') {
       for (const t of game.fireReach(sel.unit)) out.push({ tile: t, color: REACH_COLOR, opacity: game.isEnemyOccupied(t, HUMAN) ? 0.7 : 0.22 });
     }
-    // The sky an aircraft of the player's would fly into: the tiles in its range under an enemy gun in sight
-    // (stronger), and those an enemy fighter in sight can reach, if fighters can meet it (game.ts airCover).
+    // The sky an aircraft of the player's would fly into: the tiles in its range under an enemy gun in sight. (Not
+    // where the enemy's fighters reach: those no one sees waiting. game.ts airCover.)
     if (sel?.kind === 'unit' && sel.unit.owner === HUMAN && sel.unit.moves > 0 && domainOf(unitDef(sel.unit.type)) === 'air') {
-      const u = sel.unit, T = unitDef(u.type), range = game.tilesWithinMap(u.tile, T.range ?? 1), met = !T.stealth && !T.missile && UNIT_CLASS[u.type] !== 'helicopter';
-      const guns = new Set<number>(), fighters = new Set<number>();
+      const range = game.tilesWithinMap(sel.unit.tile, unitDef(sel.unit.type).range ?? 1), guns = new Set<number>();
       for (const v of game.units) {
-        if (v.owner === HUMAN || !game.atWar(HUMAN, v.owner) || !game.visible[v.tile]) continue;
         const V = unitDef(v.type);
-        if (V.aaRange && V.antiAir) for (const t of game.tilesWithinMap(v.tile, V.aaRange).keys()) if (range.has(t)) guns.add(t);
-        if (met && UNIT_CLASS[v.type] === 'fighter' && !v.intercepted) for (const t of game.tilesWithinMap(v.tile, V.range ?? 1).keys()) if (range.has(t)) fighters.add(t);
+        if (v.owner === HUMAN || !game.atWar(HUMAN, v.owner) || !game.visible[v.tile] || !V.aaRange || !V.antiAir) continue;
+        for (const t of game.tilesWithinMap(v.tile, V.aaRange).keys()) if (range.has(t)) guns.add(t);
       }
-      for (const t of fighters) if (!guns.has(t)) out.push({ tile: t, color: COVER_COLOR, opacity: 0.1 });
-      for (const t of guns) out.push({ tile: t, color: COVER_COLOR, opacity: fighters.has(t) ? 0.6 : 0.42 });
+      for (const t of guns) out.push({ tile: t, color: COVER_COLOR, opacity: 0.45 });
     }
     if (sel?.kind === 'city' && sel.city.owner === HUMAN && !wonderPicked(placing)) for (const t of game.cityTiles(sel.city, USE.rural)) out.push({ tile: t, color: WORKED_COLOR, opacity: 0.95 });
     const c = placingCity();
@@ -590,7 +587,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
   // A unit's order given: on to the next one, if this one is done for the
   // turn. (After an attack, only once the fight has played: the player
   // watches what they ordered, WATCH seconds at most.)
-  const WATCH = 8;
+  const WATCH = 12;
   function afterUnitAction(u: Unit): void {
     if (!(u.dead || u.moves <= 0 || u.fortified || u.skipped)) return;
     if (!view.fighting(u.id)) { selectNextUnit(); return; }
