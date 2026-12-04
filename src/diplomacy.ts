@@ -49,7 +49,6 @@ export const MEMOS = {
   tookCity:      { each: -2,    most: -6,  fade: 20, text: 'You took our cities' },
   razed:         { each: -3,    most: -6,  fade: 25, text: 'You razed a city of ours' },
   nuked:         { each: -8,    most: -12, fade: 30, text: 'You used nuclear weapons on us' },
-  borderFlip:    { each: -0.5,  most: -2,  fade: 10, text: 'Your culture takes our land' },
   warOnFriend:   { each: -2,    most: -4,  fade: 15, text: 'You declared war on our friends' },
   demandRefused: { each: -2,    most: -4,  fade: 12, text: 'You refused what we asked of you' },
   preachedRival: { each: -1,    most: -3,  fade: 12, text: 'Your missionaries stir up our people with a rival creed' },
