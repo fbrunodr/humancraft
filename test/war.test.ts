@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { Game, PILLAGE_GOLD, PILLAGE_REPAIR, REPAIR_TURNS, WALLS_DEFENSE, CITY_DEFENSE, type City } from '../src/game.ts';
+import { Game, PILLAGE_GOLD, PILLAGE_REPAIR, REPAIR_TURNS, WALLS_DEFENSE, CITY_DEFENSE, SIEGE_VS_CITY, SIEGE_VS_UNITS, type City } from '../src/game.ts';
+import { unitDef } from '../src/rules.ts';
 import { USE } from '../src/cities.ts';
 
 // War guarantees (design doc "Cities: Feel & Play", war and life).
@@ -45,7 +46,7 @@ describe('WR1: a city is its garrison\'s to hold', () => {
     expect(g.cityStrength(city)).toBeGreaterThan(0);
     const open = g.unitStrength(guard, 'melee', 'def', city.tile);
     city.buildings.add('walls');
-    expect(g.unitStrength(guard, 'melee', 'def', city.tile) / open).toBeCloseTo((1 + WALLS_DEFENSE) / (1 + CITY_DEFENSE));
+    expect(g.unitStrength(guard, 'melee', 'def', city.tile) - open).toBe(WALLS_DEFENSE - CITY_DEFENSE);
     // (An attacker that does not kill it does not get in.)
     const w = g.createUnit('warrior', 1, nb);
     g.attack(w, city.tile);
@@ -57,7 +58,7 @@ describe('WR1: a city is its garrison\'s to hold', () => {
     expect(city.owner).toBe(1);
   });
 
-  it('an engine is twice as strong as its attack says against a garrison, half against a unit in the field', () => {
+  it('an engine is stronger than its attack says against a garrison, weaker against a unit in the field', () => {
     const { g, city, nb } = setup();
     g.declareWar(1, 0);
     g.createUnit('spearman', 0, city.tile);
@@ -66,7 +67,9 @@ describe('WR1: a city is its garrison\'s to hold', () => {
     void field;
     const c = g.createUnit('catapult', 1, nb);
     const atCity = g.combatPreview(c, city.tile, 'ranged')!, inField = g.combatPreview(c, far, 'ranged')!;
-    expect(atCity.atk).toBeCloseTo(4 * inField.atk);
+    expect(atCity.atk).toBe(unitDef('catapult').rangedAtk! + SIEGE_VS_CITY);
+    expect(atCity.atkParts.slice(1)).toEqual([['Siege against a garrison', SIEGE_VS_CITY]]);
+    expect(inField.atk).toBe(unitDef('catapult').rangedAtk! + SIEGE_VS_UNITS);
   });
 });
 

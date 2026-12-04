@@ -15,7 +15,7 @@ import { isShooter, canAssault, canShoot } from './unitClasses.ts';
 import { canAttackType } from './unitClasses.ts';
 import { CONVERSION_COST, CONVERSION_TURNS, type ReligionKey } from './religion.ts';
 import { aiDeals, aiReviewsTreaties, regard, threatens, WAR_BY_REGARD } from './diplomacy.ts';
-import { MIN_WAR, type Game, type Player, type Unit, type City } from './game.ts';
+import { MIN_WAR, odds, weight, wounds, type Game, type Player, type Unit, type City } from './game.ts';
 
 // Deliberately simple AI: expand with settlers, improve the land with
 // workers (about one for every WORKER_POP citizens), keep a garrison in every
@@ -198,9 +198,9 @@ function bestUnit(g: Game, city: City, role: Role): UnitKey | null {
       if (is !== role || (role === 'front' && !canAssault(k))) continue;
     }
     // (Its punch and its staying power, a little for being cheap: the newest it can build, mostly.)
-    const hit = Math.max(d.melee, d.rangedAtk ?? 0), hold = (d.melee + d.rangedDef) / 2;
+    const hit = weight(Math.max(d.melee, d.rangedAtk ?? 0)), hold = weight(d.melee);
     // (And what it is made to beat, by how much of that the armies it faces are: pikes where they ride, horse where they shoot, guns where they roll.)
-    const counters = 1 + 1.5 * ((d.vsMounted ?? 0) * foe.mounted + (d.vsRanged ?? 0) * foe.ranged + (d.vsArmor ?? 0) * foe.armored);
+    const counters = 1 + 1.5 * ((d.vsMounted ?? 0) * foe.mounted + (d.vsRanged ?? 0) * foe.ranged + (d.vsArmor ?? 0) * foe.armored) / 20;
     const s = ((hit * 1.5 + hold + (d.mv > 1 ? 0.5 : 0)) * counters) / d.cost ** 0.25;
     if (s > bestS) { best = k; bestS = s; }
   }
@@ -510,10 +510,10 @@ function airTurn(g: Game, u: Unit): void {
   let best: number | null = null, bestS = 0.5;
   for (const t of g.tilesWithin(u.tile, unitDef(u.type).range ?? 1)) {
     if (!g.isEnemyOccupied(t, u.owner) || g.attackBlockAt(u, t) !== null) continue;
-    const pv = g.combatPreview(u, t), odds = pv ? pv.atk / (pv.atk + pv.def) : 0.6;
+    const pv = g.combatPreview(u, t), chance = pv ? odds(pv.atk, pv.def) : 0.6;
     // (What it strikes fires back: not at troops that would hurt it more than it hurts them, unless they are nearly done.)
-    if (pv && odds < 0.45 && pv.defender.hp > 35) continue;
-    const s = odds + (pv && pv.defender.hp < 50 ? 0.15 : 0) + (g.cityByTile.has(t) ? 0.1 : 0);
+    if (pv && chance < 0.45 && pv.defender.hp > 35) continue;
+    const s = chance + (pv && pv.defender.hp < 50 ? 0.15 : 0) + (g.cityByTile.has(t) ? 0.1 : 0);
     if (s > bestS) { best = t; bestS = s; }
   }
   if (best !== null && u.hp >= 40) { g.goTo(u, best); return; }
@@ -553,7 +553,7 @@ function seaTurn(g: Game, u: Unit): void {
         if (!g.isEnemyOccupied(t, p) || g.attackBlockAt(u, t, 'ranged') !== null) continue;
         const pv = g.combatPreview(u, t, 'ranged');
         if (!pv) continue;
-        const s = pv.atk / (pv.atk + pv.def) + (g.isWater(t) ? 0.3 : 0) + (goal && t === goal.tile ? 0.3 : 0) + (pv.defender.hp < 50 ? 0.2 : 0);
+        const s = odds(pv.atk, pv.def) + (g.isWater(t) ? 0.3 : 0) + (goal && t === goal.tile ? 0.3 : 0) + (pv.defender.hp < 50 ? 0.2 : 0);
         if (s > bestS) { best = t; bestS = s; mode = 'ranged'; }
       }
     }
@@ -562,11 +562,11 @@ function seaTurn(g: Game, u: Unit): void {
         if (!g.isWater(t) || !g.isEnemyOccupied(t, p) || g.attackBlockAt(u, t, 'melee') !== null) continue;
         const pv = g.combatPreview(u, t, 'melee');
         if (!pv) continue;
-        const odds = pv.atk / (pv.atk + pv.def);
-        if (odds < 0.5 && pv.defender.hp > 40) continue;
+        const chance = odds(pv.atk, pv.def);
+        if (chance < 0.5 && pv.defender.hp > 40) continue;
         const path = g.findPath(u, t);
         if (!path || g.pathTurns(u, path) > 1) continue;
-        if (odds > bestS) { best = t; bestS = odds; mode = 'melee'; }
+        if (chance > bestS) { best = t; bestS = chance; mode = 'melee'; }
       }
     }
     if (best === null) return false;
@@ -733,7 +733,7 @@ export function aiGovern(g: Game, p: Player): void {
 
 // A civ's fighting strength: its fighting units' attack and defense, as hurt.
 export function power(g: Game, owner: number): number {
-  return g.units.reduce((s, u) => s + (u.owner === owner && !unitDef(u.type).civilian ? (Math.max(unitDef(u.type).melee, unitDef(u.type).rangedAtk ?? 0) + unitDef(u.type).rangedDef) * (0.5 + u.hp / 200) : 0), 0);
+  return g.units.reduce((s, u) => s + (u.owner === owner && !unitDef(u.type).civilian ? 2 * weight(Math.max(unitDef(u.type).melee, unitDef(u.type).rangedAtk ?? 0) - wounds(u.hp)) : 0), 0);
 }
 
 const PEACE_ASK_EVERY = 8; // turns between a civ's offers of peace to the same enemy

@@ -49,20 +49,20 @@ describe('R1: the roster', () => {
 
 describe('R2: counters', () => {
   it('pikes hold off horse, not armour; anti-tank guns stop both', () => {
-    expect(matchup('pikeman', 'knight', 'def')).toBe(2);
-    expect(matchup('spearman', 'horseman', 'def')).toBe(1.5);
-    expect(matchup('pikeman', 'tank', 'def')).toBe(1);
-    expect(matchup('antiTank', 'tank', 'atk')).toBe(2);
-    expect(matchup('antiTank', 'cavalry', 'def')).toBe(2);
+    expect(matchup('pikeman', 'knight', 'def')).toBe(17);
+    expect(matchup('spearman', 'horseman', 'def')).toBe(10);
+    expect(matchup('pikeman', 'tank', 'def')).toBe(0);
+    expect(matchup('antiTank', 'tank', 'atk')).toBe(17);
+    expect(matchup('antiTank', 'cavalry', 'def')).toBe(17);
   });
   it('a charge rides down archers and engines (attacking only)', () => {
-    expect(matchup('knight', 'crossbowman', 'atk')).toBe(1.5);
-    expect(matchup('knight', 'crossbowman', 'def')).toBe(1);
-    expect(matchup('cavalry', 'cannon', 'atk')).toBe(1.5);
+    expect(matchup('knight', 'crossbowman', 'atk')).toBe(10);
+    expect(matchup('knight', 'crossbowman', 'def')).toBe(0);
+    expect(matchup('cavalry', 'cannon', 'atk')).toBe(10);
   });
   it('engines are weaker against units than their attack', () => {
-    expect(matchup('catapult', 'warrior', 'atk')).toBeCloseTo(SIEGE_VS_UNITS);
-    expect(matchup('catapult', 'warrior', 'def')).toBe(1);
+    expect(matchup('catapult', 'warrior', 'atk')).toBe(SIEGE_VS_UNITS);
+    expect(matchup('catapult', 'warrior', 'def')).toBe(0);
   });
 });
 
@@ -138,13 +138,13 @@ describe('R4: at sea and in the air', () => {
     expect(g.isEmbarked(w)).toBe(true);
     expect(w.moves).toBe(0);
   });
-  it('an embarked unit defends at half strength and cannot attack', () => {
+  it('an embarked unit defends far weaker and cannot attack', () => {
     const { g, coast, sea } = waterWorld();
     g.players[0]!.techs.add('sailing');
     const foe = g.createUnit('warrior', 1, coast), w = g.createUnit('spearman', 0, sea);
     w.tile = sea; // (a new land unit comes out on land: it embarks)
     g.declareWar(0, 1);
-    expect(g.unitStrength(w, 'melee', 'def', sea)).toBeCloseTo(combatStrength('spearman', 'melee', 100, 0) * EMBARKED_DEF, 5);
+    expect(g.unitStrength(w, 'melee', 'def', sea)).toBe(combatStrength('spearman', 'melee', 100, 0) + EMBARKED_DEF);
     expect(g.attackBlockAt(w, coast)).not.toBeNull();
     expect(foe.hp).toBe(100);
   });
@@ -186,20 +186,19 @@ describe('R4: at sea and in the air', () => {
     }
     expect(foe.dead || foe.hp <= 100).toBe(true);
   });
-  it('troops fire back at an aircraft that strikes them (at half effect): an airship over riflemen comes home hurt, sooner or later', () => {
+  it('bombs are never answered: an airship over infantry comes home whole, and the infantry is always hurt', () => {
     const { g, coast, inland } = waterWorld();
     const city = g.foundCity(g.createUnit('settler', 0, coast))!;
     g.declareWar(0, 1);
     const foe = g.createUnit('infantry', 1, inland);
-    let hurt = false;
-    for (let i = 0; i < 12 && !hurt; i++) {
+    for (let i = 0; i < 12; i++) {
       const ship = g.createUnit('airship', 0, city.tile);
       foe.hp = 100;
       g.goTo(ship, inland);
-      hurt = ship.dead || ship.hp < 100;
-      if (!ship.dead) g.removeUnit(ship);
+      expect(ship.hp).toBe(100);
+      expect(foe.hp).toBeLessThan(100);
+      g.removeUnit(ship);
     }
-    expect(hurt).toBe(true);
   });
   it('horse units show six figures at most', () => {
     for (const k of ['horseman', 'knight', 'lancer', 'cavalry', 'chariotArcher'] as const) expect(fullCount(k), k).toBeLessThanOrEqual(6);
@@ -210,7 +209,7 @@ describe('R5: carriers, submarines, anti-aircraft', () => {
   it('a submarine attacks only ships; a carrier never attacks', () => {
     expect(attackBlock('submarine', 'warrior', { city: true })).not.toBeNull();
     expect(attackBlock('submarine', 'destroyer')).toBeNull();
-    expect(matchup('submarine', 'destroyer', 'atk')).toBe(1.5);
+    expect(matchup('submarine', 'destroyer', 'atk')).toBe(10);
     expect(attackStyle('carrier', 'galley')).toBeNull();
   });
   it('a carrier takes its aircraft to sea, and they go where it goes', () => {

@@ -19,6 +19,7 @@ import { UNITS, unitDef, buildDef } from './rules.ts';
 import { FREE_UNITS, UPKEEP_PER_TILE, UPKEEP_PER_CITY, UPKEEP_PER_POP, COURTHOUSE_CUT, BUILDING_UPKEEP_PER, UNIT_UPKEEP_PER, INFLATION_TURNS, buildingUpkeep } from './economy.ts';
 import { RANKS, type Rank } from './ai.ts';
 import { bonusStr, tip } from './ui.ts';
+import { GUIDE, guideTopic } from './guide.ts';
 import { ADVICE, advice, advicePolitics, startable, startablePolitics, type AdviceKey } from './techAdvice.ts';
 import { icon, unitIcon, resourceIcon, YIELD_ICON } from './icons.ts';
 
@@ -46,8 +47,8 @@ import { icon, unitIcon, resourceIcon, YIELD_ICON } from './icons.ts';
 // their yield (science, cohesion, culture, faith) comes from.
 // They change the game directly and then call `changed` (main.ts redraws).
 
-export type SheetKind = 'economy' | 'resources' | 'cities' | 'research' | 'politics' | 'identity' | 'government' | 'religion' | 'diplomacy' | 'victory';
-const SHEETS: readonly SheetKind[] = ['economy', 'resources', 'cities', 'research', 'politics', 'identity', 'government', 'religion', 'diplomacy', 'victory'];
+export type SheetKind = 'economy' | 'resources' | 'cities' | 'research' | 'politics' | 'identity' | 'government' | 'religion' | 'diplomacy' | 'victory' | 'guide';
+const SHEETS: readonly SheetKind[] = ['economy', 'resources', 'cities', 'research', 'politics', 'identity', 'government', 'religion', 'diplomacy', 'victory', 'guide'];
 const isSheet = (s: string): s is SheetKind => (SHEETS as readonly string[]).includes(s);
 // The sheets a yield pays for, each with a second tab (where the yield comes from): the yield, the two tabs' names.
 const YIELD_TAB: Partial<Record<SheetKind, readonly [OutputKey, string, string]>> = {
@@ -301,7 +302,7 @@ export class Sheets {
     const left = this.el.scrollLeft, top = this.el.scrollTop;
     const [title, sub, main] = this.page(this.open);
     // (Victory, diplomacy and government keep to the middle of the sheet, as the accounts do: game.css .page.)
-    const body = from ? this.sourcesHtml(from) : this.open === 'victory' || this.open === 'diplomacy' || this.open === 'government' || this.open === 'cities' ? `<div class="page ${this.open === 'diplomacy' && (this.dipTab === 'civs' || this.dipTab === 'trade') ? 'wide' : ''}">${main}</div>` : main;
+    const body = from ? this.sourcesHtml(from) : this.open === 'victory' || this.open === 'diplomacy' || this.open === 'government' || this.open === 'cities' || this.open === 'guide' ? `<div class="page ${this.open === 'diplomacy' && (this.dipTab === 'civs' || this.dipTab === 'trade') ? 'wide' : ''}">${main}</div>` : main;
     const govTab = (k: GovTab, label: string) => `<button class="${this.govTab === k ? 'active' : ''}" data-do="govTab" data-tab="${k}">${label}</button>`;
     const dipTab = (k: DipTab, label: string) => `<button class="${this.dipTab === k ? 'active' : ''}" data-do="dipTab" data-tab="${k}">${label}${k === 'trade' && this.game.dealOffers.length ? ` <small>${this.game.dealOffers.length}</small>` : ''}</button>`;
     const tabs = this.open === 'government' ? `<nav class="htabs">${govTab('mine', 'My government')}${govTab('policies', 'Policies')}${govTab('governments', 'Governments')}</nav>`
@@ -344,6 +345,7 @@ export class Sheets {
         break;
       }
       case 'tab': if (this.open) { if (d['tab'] === 'from') this.sources.add(this.open); else this.sources.delete(this.open); } break;
+      case 'guide': this.guideKey = d['key'] ?? 'turn'; break;
       case 'tech': g.setResearch(p, d['key'] as TechKey); break;
       case 'politics': g.setPolitics(p, d['key'] as PoliticsKey); break;
       case 'trait': { const k = d['key'] ?? ''; if (isTraitKey(k) && !g.adoptTrait(p, k)) this.notice = 'Not enough identity points yet.'; break; }
@@ -440,7 +442,18 @@ export class Sheets {
       case 'government': return ['Internal Affairs', governmentDef(p.government).name, this.governmentHtml()];
       case 'religion': return ['Religion', `${this.game.religions.size} of ${RELIGION_KEYS.length} founded`, this.religionHtml()];
       case 'diplomacy': return ['External Affairs', 'Relations with the civilizations you have met', this.diplomacyHtml()];
+      case 'guide': return ['Guide', guideTopic(this.guideKey).name, this.guideHtml()];
     }
+  }
+
+  // The guide: its topics down the side, the one open beside them (guide.ts).
+  private guideKey = 'turn';
+  // (Opened on a topic: the tutorials' way in.)
+  showGuide(key: string): void { this.guideKey = key; this.open = 'guide'; this.notice = ''; this.render(); }
+  private guideHtml(): string {
+    const t = guideTopic(this.guideKey);
+    return `<div class="guide"><nav>${GUIDE.map((x) => `<button class="${x.key === t.key ? 'active' : ''}" data-do="guide" data-key="${x.key}">${icon(x.icon)}<span>${esc(x.name)}</span></button>`).join('')}</nav>
+      <article><h3 class="top">${esc(t.name)}</h3>${t.parts.map(([h, body]) => `<section><h4>${esc(h)}</h4><p>${esc(body)}</p></section>`).join('')}</article></div>`;
   }
 
   private trackSub(k: 'tech' | 'politics'): string {

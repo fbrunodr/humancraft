@@ -130,9 +130,10 @@ export function describe(e: Effect): string {
     case 'yield': return `${sign(e.pct)}% ${YIELD_NAME[e.y]}`;
     case 'capital': return `${flats(e.o)} in the capital`;
     case 'prod': return `${sign(e.pct)}% production toward ${TARGET_NAME[e.target]}`;
-    case 'combat': return `${sign(e.pct)}% combat strength`;
-    case 'homeDefense': return `${sign(e.pct)}% strength defending in your territory`;
-    case 'vsCities': return `${sign(e.pct)}% strength attacking cities`;
+    // (Strength is points on one scale, game.ts points: a share more is so many of them.)
+    case 'combat': return `${sign(Math.round(25 * Math.log(1 + e.pct / 100)))} combat strength`;
+    case 'homeDefense': return `${sign(Math.round(25 * Math.log(1 + e.pct / 100)))} strength defending in your territory`;
+    case 'vsCities': return `${sign(Math.round(25 * Math.log(1 + e.pct / 100)))} strength attacking cities`;
     case 'cityStrength': return `${sign(e.pct)}% city defense`;
     case 'upkeep': return `${sign(e.pct)}% city upkeep`;
     case 'buildingUpkeep': return `${sign(e.pct)}% building upkeep`;

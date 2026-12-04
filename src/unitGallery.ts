@@ -23,7 +23,7 @@ import { ARCH_CIVS, type ArchCiv } from './architecture.ts';
 import { CIVS, UNITS, domainOf, type UnitKey } from './rules.ts';
 import { TECHS, TECH_KEYS } from './techs.ts';
 import { POLITICS } from './politics.ts';
-import { FORTIFY_BONUS, FORT_DEFENSE, combatStrength, fightRounds, matchup, statOf } from './game.ts';
+import { FORTIFY_BONUS, FORT_DEFENSE, blows, combatStrength, fightRounds, matchup, points, statOf } from './game.ts';
 import { FORT_SIDE, modelGeometry } from './buildingCatalog.ts';
 import { FORT_FIT } from './cityProps.ts';
 import { HAIR_STYLES, UNIT_LOOK, colsOf, formationSlots, hairModel, headOffset, isMachine, muzzleOf, rides, unitModel, variantOf, whirls, bowman, cuts, thrusts, draws, longArms, womenShare } from './unitModels.ts';
@@ -84,10 +84,10 @@ const BATTLE_GAP = 1 / 0.16;      // between the two sides of a battle: a tile s
 const PAUSE = 0.8, CHARGE_SHARE = 0.42, SHEET_CHARGE = 1.6;
 // The ground a defender can stand on (game: terrain.ts defence bonuses).
 const GROUNDS = [
-  { name: 'Open ground', bonus: 0 }, { name: 'Forest (+25%)', bonus: 0.25 }, { name: 'Hills (+50%)', bonus: 0.5 },
-  { name: 'Forested hills (+75%)', bonus: 0.75 }, { name: 'Mountains (+100%)', bonus: 1 }, { name: 'Marsh (−15%)', bonus: -0.15 },
+  { name: 'Open ground', bonus: 0 }, { name: `Forest (+${points(0.25)})`, bonus: points(0.25) }, { name: `Hills (+${points(0.5)})`, bonus: points(0.5) },
+  { name: `Forested hills (+${points(0.75)})`, bonus: points(0.75) }, { name: `Mountains (+${points(1)})`, bonus: points(1) }, { name: `Marsh (${points(-0.15)})`, bonus: points(-0.15) },
   // (A fort a worker built: the defender stands in its yard, the model as it stands on the map.)
-  { name: `In a fort (+${Math.round(100 * FORT_DEFENSE)}%)`, bonus: FORT_DEFENSE, fort: true },
+  { name: `In a fort (+${FORT_DEFENSE})`, bonus: FORT_DEFENSE, fort: true },
 ] as const;
 let fortMesh: THREE.Mesh | null = null; // (the fort the defender stands in: showFort)
 
@@ -385,8 +385,8 @@ function strengths(): { A: number; D: number; bonus: number } {
   const bonus = GROUNDS[battle.ground]!.bonus + (battle.fortified ? FORTIFY_BONUS : 0), how = howOf();
   // (As the game: pikemen fight mounted units at double strength.)
   return {
-    A: combatStrength(battle.aType, statOf(how, 'atk'), battle.aHp, 0) * matchup(battle.aType, battle.dType, 'atk'),
-    D: combatStrength(battle.dType, statOf(how, 'def'), battle.dHp, bonus) * matchup(battle.dType, battle.aType, 'def'),
+    A: combatStrength(battle.aType, statOf(how, 'atk'), battle.aHp, 0) + matchup(battle.aType, battle.dType, 'atk'),
+    D: combatStrength(battle.dType, statOf(how, 'def'), battle.dHp, bonus) + matchup(battle.dType, battle.aType, 'def'),
     bonus,
   };
 }
@@ -418,7 +418,7 @@ function showBattle(): void {
   }
   $<HTMLSelectElement>('how').value = how;
   $('odds').innerHTML = block ? `<b class="loss">The ${UNITS[battle.aType].name.toLowerCase()} ${block}</b> (${UNITS[battle.dType].name.toLowerCase()}).` : alive
-    ? `Strength <b>${A.toFixed(2)}</b> against <b>${D.toFixed(2)}</b>${bonus ? ` (defence ${bonus > 0 ? '+' : ''}${Math.round(bonus * 100)}%)` : ''} · each exchange won <b>${Math.round((100 * A) / (A + D))}%</b> of the time${how === 'ranged' ? ' · fire: three exchanges at most, unanswered' : ' · at close quarters, to the end'}`
+    ? `Strength <b>${A}</b> against <b>${D}</b>${bonus ? ` (defence ${bonus > 0 ? '+' : ''}${bonus})` : ''} · the defender loses about <b>${blows(A - D, how).defender}</b>${how === 'ranged' ? ', the fire unanswered' : `, the attacker <b>${blows(A - D, how).attacker}</b>`}`
     : 'One side has fallen: Heal both to fight again.';
   $<HTMLButtonElement>('fight').disabled = !alive || fight !== null || block !== null;
 }

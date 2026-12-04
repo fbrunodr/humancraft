@@ -34,7 +34,7 @@
 
 import { unitDef, domainOf } from './rules.ts';
 import { canAttackType, canShoot, canAssault, isShooter } from './unitClasses.ts';
-import { VOLLEY_ROUNDS, MELEE_ROUNDS, HIT_MIN, HIT_MAX, type Game, type Player, type Unit, type City } from './game.ts';
+import { blow, weight, wounds, type Game, type Player, type Unit, type City } from './game.ts';
 import type { AiPolicy } from './aiPolicy.ts';
 
 // An army on its way to take a city.
@@ -66,10 +66,9 @@ export const onCampaign = (g: Game, p: Player): boolean => stateOf(g, p.id).op !
 
 const landFighter = (u: Unit): boolean => !u.dead && !unitDef(u.type).civilian && domainOf(unitDef(u.type)) === 'land';
 // A unit's fighting strength, as hurt.
-export const strength = (u: Unit): number => { const T = unitDef(u.type); return Math.max(T.melee, T.rangedAtk ?? 0) * (0.5 + u.hp / 200); };
+export const strength = (u: Unit): number => { const T = unitDef(u.type); return weight(Math.max(T.melee, T.rangedAtk ?? 0) - wounds(u.hp)); };
 const shoots = (u: Unit): boolean => canShoot(u.type) && isShooter(u.type);
 
-const hit = (): number => (HIT_MIN + HIT_MAX) / 2; // an exchange's damage, on average (game.ts fightRounds)
 
 // The army's part of a civ's turn (ai.ts aiTurn).
 export function militaryPhase(g: Game, p: Player, P: AiPolicy, cities: readonly City[]): void {
@@ -169,7 +168,7 @@ export function militaryPhase(g: Game, p: Player, P: AiPolicy, cities: readonly 
         const home = cities.reduce((a, b) => (dist(b.tile, c.tile) < dist(a.tile, c.tile) ? b : a));
         const d = dist(home.tile, c.tile);
         if (d > 16) continue;
-        const s = -d - 1.5 * g.cityStrength(c) / (1 + 0.5 * g.players[c.owner]!.era) + (g.cityStrength(c) === 0 ? 4 : 0) + (g.players.some((x) => x.firstCapital === c.id) ? P.capitalLust * drive : 0) - 0.02 * near(g.units.filter((u) => u.owner === c.owner && landFighter(u)), c.tile, 3) + 0.3 * c.pop;
+        const s = -d - 1.5 * (g.cityStrength(c) > 0 ? weight(g.cityStrength(c)) : 0) / (1 + 0.5 * g.players[c.owner]!.era) + (g.cityStrength(c) === 0 ? 4 : 0) + (g.players.some((x) => x.firstCapital === c.id) ? P.capitalLust * drive : 0) - 0.02 * near(g.units.filter((u) => u.owner === c.owner && landFighter(u)), c.tile, 3) + 0.3 * c.pop;
         if (s > bestS) { best = c; bestS = s; from = home; }
       }
       if (best) {
@@ -267,18 +266,17 @@ export function militaryPhase(g: Game, p: Player, P: AiPolicy, cities: readonly 
         if (pv) cands.push({ u, mode, atk: pv.atk, def: pv.def });
       }
       if (!cands.length) continue;
-      cands.sort((a, b) => Number(b.mode === 'ranged') - Number(a.mode === 'ranged') || b.atk / (b.atk + b.def) - a.atk / (a.atk + a.def));
+      cands.sort((a, b) => Number(b.mode === 'ranged') - Number(a.mode === 'ranged') || (b.atk - b.def) - (a.atk - a.def));
       const city = g.cityByTile.get(t), value = worth(def) * (city ? 1.5 : 1) + (city ? 40 + 10 * city.pop : 0) * (cands.some((c) => c.mode === 'melee') ? 1 : 0.3);
       const foesBy = foeUnits.filter((e) => !e.dead && e !== def && dist(e.tile, t) <= 2.5).reduce((x, e) => x + strength(e), 0);
       let hp = def.hp, taken = 0, open = 0;
-      const full = 0.5 + def.hp / 200;
       for (let k = 0; k < cands.length && hp > 0; k++) {
         const c = cands[k]!;
         // (The target weaker as it is hurt: its strength falls with its health.)
-        const odds = c.atk / (c.atk + c.def * ((0.5 + hp / 200) / full)), n = c.mode === 'ranged' ? VOLLEY_ROUNDS : MELEE_ROUNDS;
-        hp -= Math.min(hp, n * hit() * odds);
+        const edge = c.atk - c.def + wounds(hp) - wounds(def.hp);
+        hp -= Math.min(hp, blow(edge));
         if (c.mode === 'melee') {
-          taken += (Math.min(c.u.hp, n * hit() * (1 - odds)) / 100) * worth(c.u);
+          taken += (Math.min(c.u.hp, blow(-edge)) / 100) * worth(c.u);
           open += (foesBy / Math.max(1, strength(c.u))) * worth(c.u) * 0.1;
         }
         const kill = hp <= 0 ? 0.85 : hp < 30 ? 0.4 * (1 - hp / 30) : 0;

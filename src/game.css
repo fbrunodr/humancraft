@@ -186,6 +186,10 @@ body.military #notices { right: 504px; }
 .uhead .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .meter { position: relative; height: 8px; border-radius: 4px; background: rgba(16, 22, 34, 0.16); box-shadow: inset 0 0 0 1px rgb(var(--lift) / 0.08); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: 4px; background: var(--good); }
+/* (A fight foreseen, in the tile card: each side's strength, and its health with what the fight takes of it.) */
+.fore { margin-top: 6px; } .fore .who { display: flex; justify-content: space-between; gap: 12px; } .fore .str { font-weight: 700; }
+.fore small { display: block; opacity: 0.75; } .fore .end small { display: inline; }
+.meter.hp { margin: 3px 0 2px; } .meter.hp > u { position: absolute; top: 0; height: 100%; background: var(--bad); opacity: 0.55; }
 .meter.mid > i { background: var(--warn); } .meter.low > i { background: var(--bad); }
 .meter.food > i { background: var(--c-food); } .meter.prod > i { background: var(--c-prod); } .meter.cul > i { background: var(--c-cul); } .meter.sci > i { background: var(--c-sci); } .meter.coh > i { background: var(--c-coh); }
 .ustats { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -706,3 +710,23 @@ table.grid.ecities .ic { color: var(--brass); }
 .pcard .aim .ic { font-size: 12px; }
 .pcard .aim.military { color: #8c2a1f; } .pcard .aim.science { color: #1c4f96; } .pcard .aim.economy { color: #7a5a0c; } .pcard .aim.growth { color: #2f6b1f; } .pcard .aim.culture { color: #6a3a9c; }
 .pcard.current { border-color: var(--brass-hi); box-shadow: 0 0 0 1px var(--brass-hi); }
+
+/* The guide: its topics down the side, the open one's text beside them. */
+#sheets button.iconly { padding: 6px 8px; }
+.guide { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 34px; align-items: start; }
+.guide nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; }
+.guide nav button { display: flex; align-items: center; gap: 9px; padding: 7px 10px; text-align: left; font-size: 13px; color: var(--muted); background: none; border-color: transparent; }
+.guide nav button .ic { font-size: 15px; color: var(--brass); }
+.guide nav button:hover { color: var(--text); background: rgb(var(--lift) / 0.06); }
+.guide nav button.active { color: var(--brass-hi); border-color: var(--brass-lo); background: rgba(201, 165, 92, 0.22); }
+.guide article { max-width: 720px; }
+.guide article h4 { margin: 18px 0 4px; font-size: 13px; }
+.guide article p { margin: 0; line-height: 1.6; color: var(--text); }
+
+/* A tutorial's panel: the step in hand, top middle, clear of the trackers and the notices. */
+#tutor { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 24; width: min(520px, calc(100vw - 600px)); min-width: 360px; padding: 12px 14px 10px;
+  background: var(--panel); border: 1px solid var(--brass-lo); border-radius: 8px; box-shadow: var(--shadow); backdrop-filter: blur(10px); }
+#tutor .thead { display: flex; align-items: baseline; gap: 8px; } #tutor .thead b { flex: 1; color: var(--brass-hi); font-size: 13px; } #tutor .thead small { color: var(--muted); }
+#tutor p { margin: 8px 0 10px; line-height: 1.55; font-size: 13px; }
+#tutor .tfoot { display: flex; align-items: center; gap: 6px; } #tutor .tfoot .grow { flex: 1; }
+#tutor .tfoot button { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; }

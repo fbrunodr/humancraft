@@ -1,6 +1,6 @@
-import { unitDef, buildDef, civAdjective, isUnitKey, isWonder, BUILDINGS, WONDERS, type BuildKey } from './rules.ts';
+import { unitDef, domainOf, buildDef, civAdjective, isUnitKey, isWonder, BUILDINGS, WONDERS, type BuildKey } from './rules.ts';
 import { terrainName } from './terrain.ts';
-import { HUMAN, BUILDABLE, PILLAGE_GOLD, UNITS_PER_SOURCE, VICTORIES, FORT_TURNS, FORT_DEFENSE, type Game, type City, type Unit } from './game.ts';
+import { type Part, HUMAN, BUILDABLE, PILLAGE_GOLD, UNITS_PER_SOURCE, VICTORIES, FORT_TURNS, FORT_DEFENSE, type Game, type City, type Unit } from './game.ts';
 import type { Selection } from './render.ts';
 import { canAssault, canShoot, type AttackMode } from './unitClasses.ts';
 import { techDef } from './techs.ts';
@@ -178,7 +178,7 @@ export class UI {
     this.game = game;
     // (The military's button stands among them, after the cities': it opens a panel beside the map, not a sheet over it.)
     const sheetButton = ([k, ic, name]: (typeof SHEET_BUTTONS)[number]) => `<button data-sheet="${k}">${icon(ic)}<span>${name}</span></button>`;
-    $('sheets').innerHTML = `${SHEET_BUTTONS.slice(0, 2).map(sheetButton).join('')}<button data-panel="military">${icon('shield')}<span>Military</span></button>${SHEET_BUTTONS.slice(2).map(sheetButton).join('')}`;
+    $('sheets').innerHTML = `${SHEET_BUTTONS.slice(0, 2).map(sheetButton).join('')}<button data-panel="military">${icon('shield')}<span>Military</span></button>${SHEET_BUTTONS.slice(2).map(sheetButton).join('')}<button class="iconly" data-sheet="guide" ${tip('Guide', 'How everything in the game works')}>${icon('book')}</button>`;
     $('menuBtn').innerHTML = icon('menu');
     document.body.addEventListener('click', (e) => {
       const from = e.target instanceof Element ? e.target : null;
@@ -412,7 +412,7 @@ export class UI {
         const mend = k !== null && g.builtAt(t) === k && g.pillaged[t]! > 0;
         orders.push(order('improve', 'hammer', k ? `${mend ? 'Repair the' : 'Build a'} ${IMPROVEMENTS[k].name.toLowerCase()}` : 'Improve the land',
           k ? `${plural(g.improveTurns(t, u.owner), 'turn')}${mend ? ' · free' : ` · one of the ${plural(u.charges, 'improvement')} it can still build`}` : '', 'I', why));
-        orders.push(order('fort', 'fort', 'Build a fort', `${plural(FORT_TURNS, 'turn')} · one of the ${plural(u.charges, 'improvement')} it can still build. A unit in it defends ${Math.round(100 * FORT_DEFENSE)}% stronger, (a city's walls give more). It stands in the tile's improvement's place: the tile has one or the other`, 'O', g.fortBlock(u)));
+        orders.push(order('fort', 'fort', 'Build a fort', `${plural(FORT_TURNS, 'turn')} · one of the ${plural(u.charges, 'improvement')} it can still build. A unit in it defends with +${FORT_DEFENSE} strength, (a city's walls give more). It stands in the tile's improvement's place: the tile has one or the other`, 'O', g.fortBlock(u)));
         orders.push(order('road', 'road', 'Lay a road', `${plural(g.roadTurns(u.tile), 'turn')} · free. Units move twice as far along roads; a city joined to the capital by road trades with it`, 'L', g.roadBlock(u)));
       }
       // (What it was told on an earlier turn can be taken back: its work left, its journey forgotten.)
@@ -435,9 +435,9 @@ export class UI {
     const stats = [
       stat('moves', `${u.moves}/${g.maxMoves(u.type, u.owner)}`, 'Moves', 'Left this turn, of its most'),
       T.improves ? stat('hammer', String(u.charges), 'Improvements', 'It can still build this many; roads and repairs are free, as often as wanted') : '',
-      T.civilian ? '' : stat('sword', String(T.melee), 'Melee strength', 'Closing in, and defending against it'),
+      T.civilian ? '' : stat('sword', String(T.melee), 'Strength', domainOf(T) === 'air' ? 'In the air: against fighters and anti-aircraft fire' : 'Closing in, and defending against anything'),
       T.rangedAtk ? stat('arrow', `${T.rangedAtk}${(T.reach ?? 1) > 1 ? ` <small>reach ${T.reach}</small>` : ''}`, 'Ranged strength', 'Firing from a distance, unanswered') : '',
-      T.civilian ? '' : stat('shield', String(T.rangedDef), 'Defence under fire', 'Against arrows, shot and shell'),
+      T.antiAir ? stat('shield', `${T.antiAir} <small>within ${T.aaRange ?? 1}</small>`, 'Anti-air strength', 'Its fire on enemy aircraft flying near') : '',
     ].join('');
     return `<div class="unitcard" style="--civ:${owner.color};--on:${inkOn(owner.color)}">
       <div class="portrait ${T.civilian ? 'civilian' : ''}">${icon(unitIcon(u.type))}</div>
@@ -485,7 +485,7 @@ export class UI {
     // What holds it: its garrison (a city does not defend itself).
     const holder = g.bestDefender(c.tile, -1, 'melee');
     const garrison = `<div class="mrow">${icon('shield', holder ? '' : 'bad')}<div class="txt"><b>Garrison</b><span>${holder
-      ? `${esc(unitDef(holder.type).name)} · strength ${g.cityStrength(c).toFixed(1)}${g.walled(c) ? ' behind walls' : ''}`
+      ? `${esc(unitDef(holder.type).name)} · strength ${g.cityStrength(c)}${g.walled(c) ? ' behind walls' : ''}`
       : '<span class="bad">none: any enemy can walk in</span>'}</span></div><div class="meter ${holder && holder.hp > 60 ? '' : holder && holder.hp > 30 ? 'mid' : 'low'}"><i style="width:${holder ? holder.hp : 0}%"></i></div></div>`;
     const meter = (ic: IconKey, cls: string, name: string, text: string, f: number) =>
       `<div class="mrow">${icon(ic, cls)}<div class="txt"><b>${name}</b><span>${text}</span></div><div class="meter ${cls}"><i style="width:${(100 * Math.min(1, Math.max(0, f))).toFixed(1)}%"></i></div></div>`;
@@ -539,7 +539,7 @@ export class UI {
       if (isUnitKey(k)) {
         const U = unitDef(k);
         ic = unitIcon(k);
-        note = U.civilian ? (U.desc ?? '') : `${icon('sword')} ${U.melee}${U.rangedAtk ? ` · ${icon('arrow')} ${U.rangedAtk}` : ''} · ${icon('shield')} ${U.rangedDef} · ${icon('moves')} ${U.mv}`;
+        note = U.civilian ? (U.desc ?? '') : `${icon('sword')} ${U.melee}${U.rangedAtk ? ` · ${icon('arrow')} ${U.rangedAtk}` : ''} · ${icon('moves')} ${U.mv}`;
       } else if (isWonder(k)) { ic = 'star'; cls = 'wonder'; note = bonusStr(WONDERS[k].yields) || esc(d.desc ?? ''); }
       else note = `${bonusStr(BUILDINGS[k].yields)}${buildingTag(k)}` || esc(d.desc ?? '');
       return `<button class="prow ${cls} ${c.building === k ? 'active' : ''}" data-act="build" data-key="${k}" ${tip(esc(d.name), `${esc(d.desc ?? '')}${d.desc ? ' · ' : ''}${g.costOf(k)} production`)}>
@@ -632,9 +632,9 @@ export class UI {
     }
     if (!g.isWater(t)) {
       const def = g.defenseBonus(t);
-      lines.push(`Move cost ${g.moveCost(t)}${def ? ` · Defence +${Math.round(def * 100)}%` : ''}`);
+      lines.push(`Move cost ${g.moveCost(t)}${def ? ` · Defence +${def}` : ''}`);
     }
-    if (g.fort[t]) lines.push(`${icon('fort')} <b>Fort</b> <small>a unit in it defends ${Math.round(100 * FORT_DEFENSE)}% stronger</small>`);
+    if (g.fort[t]) lines.push(`${icon('fort')} <b>Fort</b> <small>a unit in it defends with +${FORT_DEFENSE} strength</small>`);
     if (g.road[t]) lines.push(`${icon('road')} Road`);
     if (owner >= 0) lines.push(`<span class="swatch" style="background:${g.players[owner].color}"></span>Territory of the ${esc(g.players[owner].name)}`);
     if (g.visible[t]) {
@@ -649,13 +649,17 @@ export class UI {
       else if (!path && !(g.isEnemyOccupied(t, u.owner) && modeOf(g, u, t) === 'ranged' && g.fireReach(u).has(t))) lines.push('<span class="bad">Unreachable</span>');
       else if (g.isEnemyOccupied(t, u.owner) && g.attackBlockAt(u, t, modeOf(g, u, t)) !== null) {
         const mode = modeOf(g, u, t), d = g.bestDefender(t, u.owner, mode);
-        lines.push(`<span class="bad">${unitDef(u.type).name} ${g.attackBlockAt(u, t, mode)}${d ? ` (${unitDef(d.type).name})` : ''}</span>`);
+        const other = mode === 'ranged' ? 'melee' : 'ranged';
+        const can = (other === 'melee' ? canAssault(u.type) : canShoot(u.type)) && !attackInput.swap && g.attackBlockAt(u, t, other) === null;
+        lines.push(`<span class="bad">${unitDef(u.type).name} ${g.attackBlockAt(u, t, mode)}${d ? ` (${unitDef(d.type).name})` : ''}</span>${can ? ` <small>(Shift: ${other === 'melee' ? 'close in' : 'shoot'})</small>` : ''}`);
       } else if (g.isEnemyOccupied(t, u.owner)) {
         const mode = modeOf(g, u, t), pv = g.combatPreview(u, t, mode);
         const city = g.cityByTile.get(t), how = mode === 'ranged' ? 'Fire' : 'Assault';
         const other = canShoot(u.type) && canAssault(u.type) ? ` <small>(Shift: ${mode === 'ranged' ? 'close in' : 'shoot'})</small>` : '';
         lines.push(pv
-          ? `<span class="warn">${icon(mode === 'ranged' ? 'arrow' : 'sword')} ${how}: ${pv.atk.toFixed(1)} against ${pv.def.toFixed(1)} (${unitDef(pv.defender.type).name})${mode === 'ranged' ? (g.fireReach(u).has(t) ? ', unanswered' : ' — out of reach: it moves closer first') : ''}</span>${other}`
+          ? `<span class="warn">${icon(mode === 'ranged' ? 'arrow' : 'sword')} ${how}${mode === 'ranged' && !g.fireReach(u).has(t) ? ' — out of reach: it moves closer first' : ''}</span>${other}${
+            foreseen(`Your ${unitDef(u.type).name}`, pv.atk, pv.atkParts, u.hp, pv.foreseen.attacker, pv.foreseen.attackerRange, mode === 'ranged')}${
+            foreseen(`${g.players[pv.defender.owner]!.name} ${unitDef(pv.defender.type).name}`, pv.def, pv.defParts, pv.defender.hp, pv.foreseen.defender, pv.foreseen.defenderRange, false)}`
           : city ? '<span class="warn">No garrison: walk in and it is yours</span>' : '<span class="warn">Undefended — capture!</span>');
       } else if (path) lines.push(`${icon('moves')} ${plural(g.pathTurns(u, path), 'turn')} away`);
     }
@@ -664,12 +668,23 @@ export class UI {
   }
 }
 
+// One side of a fight foreseen (game.ts combatPreview): its strength and what makes it up, and its health now, what
+// the fight takes of it (dice equal) and what is left, with what the dice can make of that.
+function foreseen(who: string, strength: number, parts: readonly Part[], hp: number, after: number, [lo, hi]: [number, number], safe: boolean): string {
+  const why = parts.slice(1).map(([name, n]) => `${esc(name)} ${n > 0 ? '+' : '−'}${Math.abs(n)}`).join(' · ');
+  const end = safe ? 'unharmed' : after > 0 ? `${hp} → <b>${after}</b>${lo === hi ? '' : ` <small>(${lo === 0 ? 'destroyed' : lo} to ${hi})</small>`}` : `${hp} → <b class="bad">destroyed</b>${hi > 0 ? ` <small>(or left with up to ${hi})</small>` : ''}`;
+  return `<div class="fore"><div class="who"><b>${esc(who)}</b><span class="str">${strength}</span></div>${why ? `<small>${parts[0]![1]} · ${why}</small>` : ''}`
+    + `<div class="meter hp"><i style="width:${after}%"></i><u style="left:${after}%;width:${hp - after}%"></u></div><div class="end">${end}</div></div>`;
+}
+
 // The player's attack orders: Shift held (main.ts) turns a unit's attack
 // from its usual way (fire, if it can shoot) to the other.
 export const attackInput = { swap: false };
 // How `u` would attack `t` now, Shift held or not.
 export function modeOf(g: Game, u: Unit, t: number): AttackMode {
-  const usual = g.attackModeFor(u, t);
+  // (A unit that can shoot shoots whatever stands there, even where its fire cannot reach it, a garrison: the player
+  // is told why, and that Shift closes in. It never closes in unasked.)
+  const usual = canShoot(u.type) && g.bestDefender(t, u.owner, 'ranged') ? 'ranged' : g.attackModeFor(u, t);
   if (!attackInput.swap) return usual;
   const other: AttackMode = usual === 'ranged' ? 'melee' : 'ranged';
   return (other === 'melee' ? canAssault(u.type) : canShoot(u.type)) ? other : usual;

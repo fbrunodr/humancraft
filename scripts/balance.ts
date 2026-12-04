@@ -10,7 +10,7 @@ import { UNITS, unitDef, domainOf, type UnitKey } from '../src/rules.ts';
 import { TECH_KEYS, techDef } from '../src/techs.ts';
 import { POLITICS_KEYS, politicsDef } from '../src/politics.ts';
 import { canShoot, canAssault, isShooter } from '../src/unitClasses.ts';
-import { combatStrength, matchup, fightRounds, SIEGE_VS_UNITS, SIEGE_VS_CITY, VOLLEY_ROUNDS, MELEE_ROUNDS } from '../src/game.ts';
+import { blow, combatStrength, matchup, fightRounds, SIEGE_VS_CITY } from '../src/game.ts';
 import { mulberry32 } from '../src/rng.ts';
 import { ERAS } from '../src/cities.ts';
 
@@ -36,10 +36,10 @@ export function clash(x: UnitKey, y: UnitKey, n = 2000, seed = 7): number {
       const me = who[turn]!, foe = who[1 - turn]!, T = unitDef(me), r = reach(me);
       if (r > 0) {
         if (dist > r) { dist = Math.max(r, dist - T.mv); continue; }
-        const A = combatStrength(me, 'ranged', hp[turn]!, 0) * matchup(me, foe, 'atk'), D = combatStrength(foe, 'guard', hp[1 - turn]!, 0) * matchup(foe, me, 'def');
+        const A = combatStrength(me, 'ranged', hp[turn]!, 0) + matchup(me, foe, 'atk'), D = combatStrength(foe, 'guard', hp[1 - turn]!, 0) + matchup(foe, me, 'def');
         hp[1 - turn] = fightRounds(hp[turn]!, hp[1 - turn]!, A, D, 'ranged', rng).defender;
       } else if (dist <= T.mv) {
-        const A = combatStrength(me, 'melee', hp[turn]!, 0) * matchup(me, foe, 'atk'), D = combatStrength(foe, 'melee', hp[1 - turn]!, 0) * matchup(foe, me, 'def');
+        const A = combatStrength(me, 'melee', hp[turn]!, 0) + matchup(me, foe, 'atk'), D = combatStrength(foe, 'melee', hp[1 - turn]!, 0) + matchup(foe, me, 'def');
         const out = fightRounds(hp[turn]!, hp[1 - turn]!, A, D, 'melee', rng);
         hp[turn] = out.attacker; hp[1 - turn] = out.defender;
         dist = 1;
@@ -54,12 +54,12 @@ export function clash(x: UnitKey, y: UnitKey, n = 2000, seed = 7): number {
 // three exchanges against a garrison of strength `city`; an engine twice
 // as strong as its attack says (game.ts SIEGE_VS_CITY over SIEGE_VS_UNITS).
 export function wallDamage(k: UnitKey, city: number): number {
-  const T = unitDef(k), s = (isShooter(k) ? T.rangedAtk ?? 0 : T.melee) * (T.siege ? SIEGE_VS_UNITS * SIEGE_VS_CITY : 1);
-  return (isShooter(k) ? VOLLEY_ROUNDS : MELEE_ROUNDS) * 24.5 * (s / (s + city));
+  const T = unitDef(k), s = (isShooter(k) ? T.rangedAtk ?? 0 : T.melee) + (T.siege ? SIEGE_VS_CITY : 0);
+  return blow(s - city);
 }
-// A garrison's strength in an era: the era's foot, fortified behind walls (three times its strength).
-const FOOT = [1.5, 2.5, 4, 7, 10.5, 16, 23.5] as const;
-export const cityOf = (era: number): number => 3 * FOOT[Math.min(era, FOOT.length - 1)]!;
+// A garrison's strength in an era: the era's foot, fortified behind walls.
+const FOOT = [25, 35, 45, 55, 65, 75, 85] as const;
+export const cityOf = (era: number): number => FOOT[Math.min(era, FOOT.length - 1)]! + 18;
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const only = process.argv[2] === undefined ? null : Number(process.argv[2]);
@@ -71,7 +71,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(pad('', 34) + units.map((u) => pad(u, 6)).join(' '));
     for (const a of units) {
       const T = unitDef(a);
-      const stats = `${T.melee}/${T.rangedAtk ?? '-'}${T.reach ? `r${T.reach}` : ''}/${T.rangedDef} m${T.mv} $${T.cost}${T.needs ? ` ${T.needs}` : ''}`;
+      const stats = `${T.melee}/${T.rangedAtk ?? '-'}${T.reach ? `r${T.reach}` : ''} m${T.mv} $${T.cost}${T.needs ? ` ${T.needs}` : ''}`;
       const w = wallDamage(a, cityOf(era));
       console.log(pad(`${UNIT_ERA.get(a) === era ? '' : '·'}${a}`, 14) + pad(stats, 20) + units.map((d) => (a === d ? '   -  ' : pad(String(Math.round(100 * clash(a, d, 600))).padStart(4), 6))).join(' ')
         + `   walls ${w.toFixed(0).padStart(3)} ${((100 * w) / T.cost).toFixed(0).padStart(4)}`);

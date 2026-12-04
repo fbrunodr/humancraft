@@ -829,6 +829,8 @@ export class GlobeRenderer {
     this.renderer.forceContextLoss();
   }
 
+  // Whether a unit's attack is still playing (main.ts: the next unit waits for it).
+  fighting(id: number): boolean { return this.unitView.inFight(id); }
   focusOn(tile: number): void {
     this.cam.focus(this.game.tiles[tile].center);
   }

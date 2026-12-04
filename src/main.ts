@@ -7,6 +7,8 @@ import { TECH_KEYS } from './techs.ts';
 import { POLITICS_KEYS } from './politics.ts';
 import { TRAIT_KEYS } from './identity.ts';
 import { LEVELS, DEFAULT_LEVEL } from './aiPolicy.ts';
+import { aiTurn } from './ai.ts';
+import { TUTORIALS, type TutorialScene, type Tutorial } from './tutorials.ts';
 import { saveGame, loadGame, saveInfo } from './save.ts';
 import { VERSION } from './version.ts';
 import { trueStartsOf } from './mapPaint.ts';
@@ -56,9 +58,10 @@ function showStartScreen(): void {
   const BACK = '<button class="back" data-go="home">‹ Back</button>';
 
   function home(): void {
-    menu.innerHTML = `<div>${TITLE}<div class="home"><button class="primary" data-go="play">Play</button><button data-go="continue" hidden></button><button data-go="load">Load a saved game</button><button data-go="tools">Dev tools</button><p class="note" id="loadNote" hidden></p><p class="note">${VERSION}</p></div></div>`;
+    menu.innerHTML = `<div>${TITLE}<div class="home"><button class="primary" data-go="play">Play</button><button data-go="continue" hidden></button><button data-go="load">Load a saved game</button><button data-go="learn">Tutorials</button><button data-go="tools">Dev tools</button><p class="note" id="loadNote" hidden></p><p class="note">${VERSION}</p></div></div>`;
     on('[data-go="play"]', setup);
     on('[data-go="tools"]', tools);
+    on('[data-go="learn"]', learn);
     // (A saved game, loaded: the world made again from its seed, its state put back.)
     const load = (text: string): void => {
       const info = saveInfo(text), note = document.getElementById('loadNote');
@@ -88,12 +91,78 @@ function showStartScreen(): void {
       b.addEventListener('click', () => load(text));
     });
   }
+  // The tutorials: a small prepared game to each system (tutorials.ts).
+  function learn(): void {
+    menu.innerHTML = `<div>${TITLE}<div class="card">
+      <div class="cardhead">${BACK}<h2>Tutorials</h2></div>
+      <div class="toollist">${TUTORIALS.map((t) => `<a href="#" data-learn="${t.key}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>
+    </div></div>`;
+    on('[data-go="home"]', home);
+    on('[data-learn]', (b) => {
+      const t = TUTORIALS.find((x) => x.key === b.dataset['learn']);
+      if (!t) return;
+      menu.innerHTML = '<div class="loading">Shaping the world…</div>';
+      setTimeout(() => { const scene = t.build(); startGame(scene.game, { tutorial: t, scene }); menu.remove(); }, 40);
+    });
+  }
   function tools(): void {
     menu.innerHTML = `<div>${TITLE}<div class="card">
       <div class="cardhead">${BACK}<h2>Dev tools</h2></div>
-      <div class="toollist">${DEV_TOOLS.map((t) => `<a href="${t.href}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>
+      <div class="toollist"><a href="#" data-go="ahead"><b>A game under way</b><span>A world played on by its civs to some turn, then yours</span></a>${DEV_TOOLS.map((t) => `<a href="${t.href}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>
     </div></div>`;
     on('[data-go="home"]', home);
+    on('[data-go="ahead"]', ahead);
+  }
+  // A game under way: a world made from a seed and played on by its civs, the player's own among them, up to a turn
+  // (drawn anywhere in the game's length, unless given), then handed over: a game to look at as it stands at any age,
+  // with no hours of play before. (One that ends first, or leaves the player's civ dead, is played again to a turn before that.)
+  function ahead(): void {
+    let aSize: MapSizeKey = 'small';
+    menu.innerHTML = `<div>${TITLE}<div class="card">
+      <div class="cardhead"><button class="back" data-go="tools">‹ Back</button><h2>A game under way</h2></div>
+      <span class="label">World</span>
+      <div class="sizes">${(Object.keys(MAP_SIZES) as MapSizeKey[]).filter((k) => k !== 'large').map((k) => `<button data-size="${k}"><b>${MAP_SIZES[k].name}</b><span>${MAP_SIZES[k].players} civs</span></button>`).join('')}</div>
+      <span class="label">Turn <small>· empty: any, to the game's end</small></span>
+      <div class="seedrow"><input id="aturn" type="text" inputmode="numeric" placeholder="any"></div>
+      <span class="label">Seed</span>
+      <div class="seedrow"><input id="aseed" type="text" inputmode="numeric" value="${Math.floor(Math.random() * 1e6)}"></div>
+      <button id="ago" class="primary">Play it on</button>
+    </div></div>`;
+    const mark = () => menu.querySelectorAll<HTMLElement>('[data-size]').forEach((b) => b.classList.toggle('active', b.dataset['size'] === aSize));
+    mark();
+    on('[data-go="tools"]', tools);
+    on('[data-size]', (b) => { const k = b.dataset['size'] ?? ''; if (isMapSize(k)) { aSize = k; mark(); } });
+    on('#ago', () => {
+      const seed = Number((document.getElementById('aseed') as HTMLInputElement).value) || 1, asked = Number((document.getElementById('aturn') as HTMLInputElement).value) || 0;
+      const as = CIVS[Math.floor(Math.random() * CIVS.length)]!.name;
+      const make = (): Game => { const g = new Game({ size: aSize, seed, script: 'continents', level: DEFAULT_LEVEL, civ: as, speed: DEFAULT_SPEED }); g.players[HUMAN]!.isHuman = false; return g; };
+      menu.innerHTML = '<div class="loading">Shaping the world…</div>';
+      const say = (m: string) => { const el = menu.querySelector('.loading'); if (el) el.textContent = m; };
+      const pause = () => new Promise<void>((r) => { setTimeout(r, 0); });
+      void (async () => {
+        await pause();
+        let g = make(), goal = asked > 0 ? Math.min(asked, g.turnLimit - 1) : 2 + Math.floor(Math.random() * (g.turnLimit - 2));
+        for (;;) {
+          while (g.turn < goal && !g.over && g.players[HUMAN]!.alive) {
+            aiTurn(g, g.players[HUMAN]!);
+            g.endTurn();
+            if (g.turn % 2 === 0) { say(`The ${as} and their rivals play on: turn ${g.turn} of ${goal}…`); await pause(); }
+          }
+          if (!g.over && g.players[HUMAN]!.alive) break;
+          // (It ended first: again, to a turn before its end.)
+          goal = 1 + Math.floor(Math.random() * Math.max(1, g.turn - 3));
+          g = make();
+        }
+        // (Handed over: its units wait for orders, none still on an errand of the AI's.)
+        const me = g.players[HUMAN]!;
+        me.isHuman = true;
+        for (const u of g.units) if (u.owner === HUMAN) { u.goal = null; u.goalMode = null; u.aiTarget = null; }
+        g.updateVisibility();
+        g.log(`You lead the ${me.name} from turn ${g.turn}.`);
+        startGame(g);
+        menu.remove();
+      })();
+    });
   }
   function setup(): void {
     const sizes = (Object.keys(MAP_SIZES) as MapSizeKey[]).map((k) => {
@@ -165,7 +234,7 @@ function showStartScreen(): void {
   home();
 }
 
-function startGame(game: Game): void {
+function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScene } | null = null): void {
   const sizeKey = game.options.size, seed = game.seed;
   const view = new GlobeRenderer(document.getElementById('c') as HTMLCanvasElement, game);
   view.allowWalk = false; // (the ground is walked on the dev pages only: V is a missionary's key here)
@@ -424,7 +493,8 @@ function startGame(game: Game): void {
     // (A letter came from another civilization: it is put before the player.)
     if (game.dealOffers.length && !game.over) sheets.showLetters();
     // (Kept at the end of every turn: the game can be gone back to from the first screen.)
-    void putSave(AUTOSAVE, saveGame(game)).catch(() => {});
+    // (Not a tutorial's: the game left off stays the player's own.)
+    if (!lesson) void putSave(AUTOSAVE, saveGame(game)).catch(() => {});
     sel = null;
     // (An attack on the player's units or cities while the others moved: the camera goes there, to see it fought.)
     const struck = game.events.slice(before).find((e) => (e.kind === 'attack' && e.data['defenderOwner'] === HUMAN) || (e.kind === 'cityCaptured' && e.data['from'] === HUMAN));
@@ -441,6 +511,41 @@ function startGame(game: Game): void {
     return p ? [sel.unit.tile, ...p] : null;
   }
 
+  const TUTOR_VIEW = 1.55;
+  // A tutorial's panel: the step in hand, moved on from when what it asks is done (or, where it asks nothing, by Next).
+  const tutorBox = lesson ? Object.assign(document.createElement('div'), { id: 'tutor' }) : null;
+  let stepAt = 0, stepFrom = game.events.length, stepShown = -1;
+  if (tutorBox && lesson) {
+    (document.getElementById('hud') ?? document.body).appendChild(tutorBox);
+    tutorBox.addEventListener('click', (e) => {
+      const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tutor]') : null;
+      if (!b) return;
+      const n = lesson.scene.steps.length;
+      switch (b.dataset['tutor']) {
+        case 'next': if (stepAt < n - 1) { stepAt++; stepFrom = game.events.length; } break;
+        case 'back': if (stepAt > 0) { stepAt--; stepFrom = game.events.length; } break;
+        case 'look': { const t = lesson.scene.steps[stepAt]!.look; if (t !== undefined) view.focusOn(t); break; }
+        case 'guide': sheets.showGuide(lesson.tutorial.guide); break;
+        case 'leave': location.href = location.pathname + '?noguard'; return;
+        default: break;
+      }
+      refresh();
+    });
+  }
+  function tutor(): void {
+    if (!tutorBox || !lesson) return;
+    const steps = lesson.scene.steps;
+    // (Done: on to the next, and to any after it that are done already.)
+    while (stepAt < steps.length - 1 && steps[stepAt]!.until?.(game, game.events.slice(stepFrom))) { stepAt++; stepFrom = game.events.length; }
+    const s = steps[stepAt]!, last = stepAt === steps.length - 1;
+    // (The first step: the camera down at the scene, near enough to make out its units; later ones only turn to where they point.)
+    if (stepShown !== stepAt) { if (s.look !== undefined) { if (stepShown < 0) view.lookAt(s.look, TUTOR_VIEW); else view.focusOn(s.look); } stepShown = stepAt; }
+    tutorBox.innerHTML = `<div class="thead"><b>${lesson.tutorial.name}</b><small>${stepAt + 1} / ${steps.length}</small></div>
+      <p>${s.say}</p>
+      <div class="tfoot">${stepAt > 0 ? '<button data-tutor="back">Back</button>' : ''}${s.look !== undefined ? '<button data-tutor="look">Show me</button>' : ''}<span class="grow"></span>
+        <button data-tutor="guide">${icon('book')} Guide</button>${last ? '<button class="primary" data-tutor="leave">Finish</button>' : `<button class="${s.until ? '' : 'primary'}" data-tutor="next">${s.until ? 'Skip' : 'Next'}</button>`}</div>`;
+  }
+
   function refresh(): void {
     if (sel?.kind === 'unit' && sel.unit.dead) sel = null;
     if (sel?.kind === 'city' && sel.city.owner !== HUMAN) sel = { kind: 'tile', tile: sel.city.tile };
@@ -452,6 +557,7 @@ function startGame(game: Game): void {
     view.syncOverlay(sel, hover, previewPath(), marks());
     for (const c of game.cities) if (c.building) wealthy.delete(c.id);
     ui.render(sel, hover, nextStep().step, placing);
+    tutor();
     sheets.render();
     minimap.redraw();
     drawLenses();
@@ -466,8 +572,22 @@ function startGame(game: Game): void {
     view.focusOn(u.tile);
   }
 
+  // A unit's order given: on to the next one, if this one is done for the
+  // turn. (After an attack, only once the fight has played: the player
+  // watches what they ordered, WATCH seconds at most.)
+  const WATCH = 8;
   function afterUnitAction(u: Unit): void {
-    if (u.dead || u.moves <= 0 || u.fortified || u.skipped) selectNextUnit();
+    if (!(u.dead || u.moves <= 0 || u.fortified || u.skipped)) return;
+    if (!view.fighting(u.id)) { selectNextUnit(); return; }
+    const since = performance.now();
+    const wait = (): void => {
+      // (The player moved on by themselves, or the turn did: nothing to do.)
+      if (sel && !(sel.kind === 'unit' && sel.unit === u)) return;
+      if (view.fighting(u.id) && performance.now() - since < WATCH * 1000) { requestAnimationFrame(wait); return; }
+      selectNextUnit();
+      refresh();
+    };
+    requestAnimationFrame(wait);
   }
 
   function act(a: Action): void {
@@ -599,7 +719,10 @@ function startGame(game: Game): void {
       if (sel?.kind === 'unit' && sel.unit.owner === HUMAN && t !== sel.unit.tile) {
         // (Shift held: it attacks the other way, closing in instead of shooting.)
         const u = sel.unit;
-        game.goTo(u, t, attackInput.swap && game.isEnemyOccupied(t, u.owner) ? modeOf(game, u, t) : null);
+        const mode = game.isEnemyOccupied(t, u.owner) ? modeOf(game, u, t) : null;
+        // (Told to shoot a garrison its fire cannot reach: it stays where it is, the card saying why.)
+        if (mode === 'ranged' && game.attackBlockAt(u, t, mode)?.startsWith('cannot fire into a city')) return;
+        game.goTo(u, t, mode);
         afterUnitAction(u);
       }
     } else if (button === 0) {

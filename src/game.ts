@@ -160,7 +160,7 @@ const STARTING: readonly BuildKey[] = ['warrior', 'slinger', 'scout', 'settler',
 
 // ---- combat (shared with the Units page's battle sandbox) ----
 // Fortified, a unit defends this much better.
-export const FORTIFY_BONUS = 0.4;
+export const FORTIFY_BONUS = 8;
 // What a unit that did not move or attack heals a turn, attacked or not:
 // in a city of its own, and elsewhere on its civ's land or waters; outside
 // its civ's territory it does not heal at all (ships the same).
@@ -169,7 +169,9 @@ export const GARRISON_HEAL = 15, FIELD_HEAL = 10;
 // fort to the unit in it. By simulation (scripts/siege.ts): two of a kind
 // take an open city from one of the same more often than not; behind
 // walls two seldom do, and it takes three.
-export const CITY_DEFENSE = 0.2, FORT_DEFENSE = 0.3, WALLS_DEFENSE = 0.5;
+export const CITY_DEFENSE = 5, FORT_DEFENSE = 7, WALLS_DEFENSE = 10;
+// And each of its barracks and stable.
+export const QUARTERS_DEFENSE = 5;
 // A fort: the turns a worker takes to build one (one of its improvements:
 // a charge). It stands in an improvement's place: the tile has one or the other.
 export const FORT_TURNS = 4;
@@ -178,65 +180,78 @@ export const FORT_TURNS = 4;
 export type Stat = 'melee' | 'ranged' | 'guard';
 // What an attacker and its target fight with, as the attack is made.
 export const statOf = (mode: AttackMode, role: 'atk' | 'def'): Stat => (mode === 'melee' ? 'melee' : role === 'atk' ? 'ranged' : 'guard');
-// A unit's strength, with a bonus (a fraction: defending, its ground, city,
-// fortified), weakened as it is hurt (half at no HP).
-export function combatStrength(type: UnitKey, stat: Stat, hp: number, bonus: number): number {
-  const T = unitDef(type), s = stat === 'melee' ? T.melee : stat === 'ranged' ? T.rangedAtk ?? 0 : T.rangedDef;
-  return s * (1 + bonus) * (0.5 + 0.5 * hp / 100);
+// Strength is one scale for the whole game (rules.ts), and only the
+// difference between two strengths counts. Whatever was once a share more
+// (a policy's +10%, the ground's +25%) is so many points on it: the points
+// that weigh the same in a fight (points).
+export const SCALE = 25;
+export const points = (share: number): number => Math.round(SCALE * Math.log(1 + share));
+// What its wounds take from a unit's strength: a point for every 10 of its 100 HP gone, WOUNDED at most.
+export const WOUNDED = 10;
+export const wounds = (hp: number): number => Math.min(WOUNDED, Math.max(0, Math.round((100 - hp) / 10)));
+// A unit's strength, with what is added to it (points: defending, its
+// ground, city, fortified, its civ's policies), less its wounds.
+export type Figure = Stat | 'antiAir';
+export function combatStrength(type: UnitKey, stat: Figure, hp: number, bonus: number): number {
+  const T = unitDef(type), s = stat === 'ranged' ? T.rangedAtk ?? 0 : stat === 'antiAir' ? T.antiAir ?? 0 : T.melee;
+  return s + bonus - wounds(hp);
 }
 // Siege engines are this much weaker against units than their attack
-// (they are built for walls: twice as strong against a city).
-export const SIEGE_VS_UNITS = 0.5;
-// And this much stronger again against a unit garrisoned in a city (on top of the above: twice their attack in all).
-export const SIEGE_VS_CITY = 4;
-// The counters between two units (rules.ts): what `self`'s strength is
-// multiplied by against `other`, `self` attacking or defending. Spears and
-// pikes hold off horse (not armour: only anti-tank guns stop that), a charge
-// rides down archers and engines, engines are weak against units.
+// (they are built for walls).
+export const SIEGE_VS_UNITS = -17;
+// And this much stronger than their attack against a unit garrisoned in a city (twice the blow: 17 points on the scale).
+export const SIEGE_VS_CITY = 17;
+// The counters between two units (rules.ts): what is added to `self`'s
+// strength against `other`, `self` attacking or defending. Spears and
+// pikes hold off horse, anti-tank guns armour; a charge rides down archers
+// and engines; a submarine hunts ships; an engine is clumsy against troops.
 export function matchup(self: UnitKey, other: UnitKey, role: 'atk' | 'def'): number {
   const S = unitDef(self), O = unitDef(other);
-  let k = 1;
+  let k = 0;
   if (O.mounted && !O.armored) k += S.vsMounted ?? 0;
   if (O.armored) k += S.vsArmor ?? 0;
-  if (role === 'atk' && (isShooter(other) || O.siege)) k += S.vsRanged ?? 0;
+  // (A charge rides down archers and engines, not the guns made to stop it.)
+  if (role === 'atk' && (isShooter(other) || O.siege) && !(S.armored ? O.vsArmor : O.vsMounted)) k += S.vsRanged ?? 0;
   if (domainOf(O) === 'sea') k += S.vsShips ?? 0;
   if (domainOf(O) === 'air') k += S.vsAir ?? 0;
-  if (role === 'atk' && S.siege) k *= SIEGE_VS_UNITS;
+  // (An engine is clumsy against troops in the field; a bomber is not: its bombs fall on them as on a city.)
+  if (role === 'atk' && S.siege && domainOf(S) !== 'air') k += SIEGE_VS_UNITS;
   return k;
 }
-// A fight between strengths A and D: exchanges of 18-31 damage, each won by
-// the attacker with odds A / (A + D). A melee goes on until one side has
-// no HP left; fire is a volley of three exchanges, the target never firing
-// back (an exchange it wins is a miss); a dogfight (fighters intercepting)
-// is three exchanges, each side hurting the other.
-// The HP each side is left with (at or below 0: destroyed).
-export type Fight = 'melee' | 'ranged' | 'dogfight' | 'strike';
-// A clash at close quarters is this many exchanges, not a fight to the
-// death: a battle between equals takes a few attacks, over a turn or
-// three, and either side may break off, be relieved or be reinforced.
-// What an exchange costs the side that loses it, of a unit's 100: a clash
-// between equals takes about 36 from each (Civ V's is 30 from each; more
-// here, since a unit that is losing pulls back to heal and a fight drags
-// on by that alone), so two that go at each other every turn fight for two turns.
-export const HIT_MIN = 14, HIT_MAX = 22;
-export const MELEE_ROUNDS = 4;
-// A volley of fire is this many (the target never answering): lighter than a clash, as it costs the shooter nothing.
-export const VOLLEY_ROUNDS = 2;
-export const CRUSH_FROM = 2, CRUSH_MAX = 3;
-const crush = (edge: number): number => Math.min(CRUSH_MAX, Math.max(1, edge / CRUSH_FROM));
+// A fight between strengths A and D is one blow each way, its weight set by
+// how the two compare: between equals BLOW of a unit's 100 HP; every 10
+// points of advantage half as much again to the one, a third less to the
+// other (17 points: twice; 28: a fresh unit destroyed at a stroke). No blow
+// misses. Luck is a die on each side (1 to DIE), added to its strength for
+// the fight: equal dice, and the result is the one foreseen (expect).
+// At close quarters (`melee`) the defender answers in full; fire (`ranged`:
+// arrows, guns, bombs, an anti-aircraft burst) is never answered; fighters
+// meeting an aircraft (`dogfight`) are answered at half weight.
+// The HP each side is left with (at or below 0: destroyed; never both: an
+// attacker that would fall with its enemy is left standing, barely).
+export type Fight = 'melee' | 'ranged' | 'dogfight';
+export const BLOW = 33, DIE = 6;
+export const blow = (edge: number): number => Math.max(1, Math.round(BLOW * Math.exp(edge / SCALE)));
+const ANSWER: Record<Fight, number> = { melee: 1, ranged: 0, dogfight: 0.5 };
+// What a fight costs each side, the attacker `edge` points the stronger (dice and all).
+export const blows = (edge: number, kind: Fight): { attacker: number; defender: number } =>
+  ({ attacker: ANSWER[kind] ? Math.max(1, Math.round(blow(-edge) * ANSWER[kind])) : 0, defender: blow(edge) });
 export function fightRounds(hpA: number, hpD: number, A: number, D: number, kind: Fight, rng: () => number): { attacker: number; defender: number } {
-  // (An air strike: a volley's exchanges, and what it strikes fires back at half effect: an aircraft comes home hurt from troops that can shoot.)
-  const back = kind === 'melee' ? 1 : kind === 'dogfight' || kind === 'strike' ? 0.5 : 0;
-  for (let round = 0; hpA > 0 && hpD > 0 && round < (kind === 'melee' ? MELEE_ROUNDS : kind === 'ranged' || kind === 'strike' ? VOLLEY_ROUNDS : 3); round++) {
-    const dmg = HIT_MIN + Math.floor(rng() * (HIT_MAX - HIT_MIN + 1));
-    // (At close quarters a side more than twice as strong hits the harder
-    // for it, to three times: riflemen do not trade blows with warriors,
-    // they sweep them away. Between units of a kind, bonuses and all,
-    // nothing changes; nor for fire, which is weighed by its own odds.)
-    const close = kind === 'melee';
-    if (rng() < A / (A + D)) hpD -= Math.round(dmg * (close ? crush(A / D) : 1)); else hpA -= Math.round(dmg * back * (close ? crush(D / A) : 1));
-  }
-  return { attacker: hpA, defender: hpD };
+  const die = (): number => 1 + Math.floor(rng() * DIE);
+  const cost = blows(A + die() - D - die(), kind), attacker = hpA - cost.attacker, defender = hpD - cost.defender;
+  return { attacker: attacker <= 0 && defender <= 0 ? 1 : attacker, defender };
+}
+// The share of a fight's blows that fall on the defender (0.5: equals), and what a strength weighs beside
+// another where strengths are summed (an army's, a civ's): twice as much for every 17 points.
+export const odds = (atk: number, def: number): number => 1 / (1 + Math.exp((def - atk) / SCALE));
+export const weight = (strength: number): number => Math.exp(strength / SCALE);
+// What a fight is foreseen to leave each side with: the result with equal
+// dice, and the least and the most the dice can make of it for each.
+export interface Foreseen { attacker: number; defender: number; attackerRange: [number, number]; defenderRange: [number, number] }
+export function expect(hpA: number, hpD: number, A: number, D: number, kind: Fight): Foreseen {
+  const at = (luck: number): { attacker: number; defender: number } => { const c = blows(A - D + luck, kind); return { attacker: Math.max(0, hpA - c.attacker), defender: Math.max(0, hpD - c.defender) }; };
+  const even = at(0), worst = at(1 - DIE), best = at(DIE - 1);
+  return { ...even, attackerRange: [worst.attacker, best.attacker], defenderRange: [best.defender, worst.defender] };
 }
 
 // ---- one unit per tile ----
@@ -253,7 +268,7 @@ export const slotOf = (type: UnitKey): Slot => {
 export const AIR_PER_CITY = 4;
 // A land unit embarked on the water (its civ has Sailing) defends at
 // this share of its strength, and can't attack.
-export const EMBARKED_DEF = 0.5;
+export const EMBARKED_DEF = -17;
 export const EMBARK_TECH = 'sailing';
 // The deep ocean is closed to every ship and embarked unit until its civ knows this (the Renaissance's first: Civ V's
 // Astronomy): before it they keep to the shallows, the coasts and the lakes, and what lies over the ocean is not theirs to find.
@@ -342,7 +357,12 @@ export interface CombatPreview {
   def: number;
   defender: Unit;
   mode: AttackMode;
+  foreseen: Foreseen; // the HP each side is left with, dice equal, and what the dice can make of it
+  atkParts: Part[];   // what each strength is made of (the first: the unit's own figure)
+  defParts: Part[];
 }
+// A part of a unit's strength in a fight: what it is, and the points it adds.
+export type Part = [name: string, points: number];
 
 export interface Message {
   turn: number;
@@ -555,7 +575,7 @@ export class Game {
   }
 
   // What the ground adds to a defender's strength: its terrain, and a fort standing there.
-  defenseBonus(t: number): number { return terrainDefense(this.terrainAt(t)) + (this.fort[t] ? FORT_DEFENSE : 0); }
+  defenseBonus(t: number): number { return points(terrainDefense(this.terrainAt(t))) + (this.fort[t] ? FORT_DEFENSE : 0); }
 
   ownerOf(t: number): number {
     const c = this.tileCity[t];
@@ -904,7 +924,7 @@ export class Game {
       if (!reach || v.owner === u.owner || !this.atWar(u.owner, v.owner)) continue;
       const near = this.tilesWithinMap(v.tile, reach);
       if (!way.some((t) => near.has(t))) continue;
-      const after = fightRounds(v.hp, u.hp, this.unitStrength(v, 'ranged', 'atk', tile) * matchup(v.type, u.type, 'atk'), this.unitStrength(u, 'ranged', 'def', tile), 'ranged', this.rng);
+      const after = fightRounds(v.hp, u.hp, combatStrength(v.type, 'antiAir', v.hp, this.combatEdge(v.owner)), combatStrength(u.type, 'guard', u.hp, this.combatEdge(u.owner)), 'ranged', this.rng);
       u.hp = after.defender;
       this.record('intercept', v.owner, { unit: v.type, target: u.type, hp: Math.max(0, u.hp) });
       if (u.owner === HUMAN || v.owner === HUMAN) this.log(`${this.players[v.owner].name} anti-aircraft fire hit the ${this.players[u.owner].name} ${unitDef(u.type).name}${u.hp <= 0 ? ', shooting it down' : ''}.`);
@@ -924,7 +944,7 @@ export class Game {
       if (!best || v.hp > best.hp) best = v;
     }
     if (!best) return true;
-    const after = fightRounds(best.hp, u.hp, this.unitStrength(best, 'ranged', 'atk', tile) * matchup(best.type, u.type, 'atk'), this.unitStrength(u, 'ranged', 'def', tile), 'dogfight', this.rng);
+    const after = fightRounds(best.hp, u.hp, combatStrength(best.type, 'guard', best.hp, this.combatEdge(best.owner)) + matchup(best.type, u.type, 'atk'), combatStrength(u.type, 'guard', u.hp, this.combatEdge(u.owner)), 'dogfight', this.rng);
     best.hp = after.attacker;
     u.hp = after.defender;
     this.record('intercept', best.owner, { unit: best.type, target: u.type, hp: Math.max(0, u.hp) });
@@ -1029,21 +1049,31 @@ export class Game {
   }
 
   // A unit's strength in an attack made so (`mode`), attacking or defending.
+  // What a civ's policies and traits add to its units' strength in any fight.
+  combatEdge(owner: number): number { return points(total(this.effectsOf(this.players[owner]!), 'combat') / 100); }
+  // What makes up a unit's strength in a fight on `tile`, made so (`mode`), each part named: its figure, its wounds,
+  // and whatever adds to it there. (Not the counters between the two units: matchup, siegeEdge.)
+  strengthParts(u: Unit, mode: AttackMode, role: 'atk' | 'def', tile: number): Part[] {
+    const fx = this.effectsOf(this.players[u.owner]!), stat = statOf(mode, role);
+    const parts: Part[] = [[stat === 'ranged' ? 'Ranged strength' : 'Strength', combatStrength(u.type, stat, 100, 0)], ['Wounded', -wounds(u.hp)], ['Policies and traits', this.combatEdge(u.owner)]];
+    if (role === 'atk') parts.push(['Attacking a city', this.cityByTile.has(tile) ? points(total(fx, 'vsCities') / 100) : 0]);
+    else if (this.isEmbarked(u)) parts.push(['Embarked', EMBARKED_DEF]);
+    else {
+      const city = this.cityByTile.get(tile);
+      parts.push(['Ground', points(terrainDefense(this.terrainAt(tile)))], ['Fort', this.fort[tile] ? FORT_DEFENSE : 0], ['On its own land', this.ownerOf(tile) === u.owner ? points(total(fx, 'homeDefense') / 100) : 0]);
+      // (In a city: its streets, or its walls if it has them; its barracks; and what its civ's policies add to them.)
+      if (city) parts.push([this.walled(city) ? 'City walls' : 'City', Math.round(((this.walled(city) ? WALLS_DEFENSE : CITY_DEFENSE) + QUARTERS_DEFENSE * (Number(city.buildings.has('barracks')) + Number(city.buildings.has('stable')))) * (1 + total(fx, 'cityStrength') / 100))]);
+      parts.push(['Fortified', u.fortified ? FORTIFY_BONUS : 0]);
+    }
+    return parts.filter(([, n], i) => i === 0 || n !== 0);
+  }
   unitStrength(u: Unit, mode: AttackMode, role: 'atk' | 'def', tile: number): number {
-    const fx = this.effectsOf(this.players[u.owner]!), combat = 1 + total(fx, 'combat') / 100, stat = statOf(mode, role);
-    if (role === 'atk') return combatStrength(u.type, stat, u.hp, 0) * (combat + (this.cityByTile.has(tile) ? total(fx, 'vsCities') / 100 : 0));
-    let bonus = this.defenseBonus(tile) + (this.ownerOf(tile) === u.owner ? total(fx, 'homeDefense') / 100 : 0);
-    const city = this.cityByTile.get(tile);
-    // (In a city: its streets, or its walls if it has them; its barracks; and what its civ's policies add to them.)
-    if (city) bonus += ((this.walled(city) ? WALLS_DEFENSE : CITY_DEFENSE) + 0.25 * (Number(city.buildings.has('barracks')) + Number(city.buildings.has('stable')))) * (1 + total(fx, 'cityStrength') / 100);
-    if (u.fortified) bonus += FORTIFY_BONUS;
-    if (this.isEmbarked(u)) return combatStrength(u.type, stat, u.hp, 0) * combat * EMBARKED_DEF;
-    return combatStrength(u.type, stat, u.hp, bonus) * combat;
+    return this.strengthParts(u, mode, role, tile).reduce((s, [, n]) => s + n, 0);
   }
 
   // The unit that defends a tile against an attack made so (the strongest against it).
   bestDefender(tile: number, attackerOwner: number, mode: AttackMode = 'melee'): Unit | null {
-    let best: Unit | null = null, bestS = -1;
+    let best: Unit | null = null, bestS = -Infinity;
     for (const d of this.units) {
       // (Aircraft never defend a tile, nor ships in port.)
       const dom = domainOf(unitDef(d.type));
@@ -1058,7 +1088,13 @@ export class Game {
   combatPreview(u: Unit, tile: number, mode: AttackMode = this.attackModeFor(u, tile)): CombatPreview | null {
     const d = this.bestDefender(tile, u.owner, mode);
     if (!d) return null;
-    return { atk: this.unitStrength(u, mode, 'atk', tile) * matchup(u.type, d.type, 'atk') * this.siegeEdge(u, tile), def: this.unitStrength(d, mode, 'def', tile) * matchup(d.type, u.type, 'def'), defender: d, mode };
+    const versus = (y: Unit): string => `Against ${unitDef(y.type).name}`;
+    // (An engine's part told as one: what it has against a garrison, or against troops in the field.)
+    const engine = unitDef(u.type).siege && domainOf(unitDef(u.type)) !== 'air' ? SIEGE_VS_UNITS : 0, edge = this.siegeEdge(u, tile);
+    const atkParts: Part[] = [...this.strengthParts(u, mode, 'atk', tile), [versus(d), matchup(u.type, d.type, 'atk') - engine], edge ? ['Siege against a garrison', engine + edge] : ['Siege against troops in the field', engine]];
+    const defParts: Part[] = [...this.strengthParts(d, mode, 'def', tile), [versus(u), matchup(d.type, u.type, 'def')]];
+    const sum = (parts: Part[]): number => parts.reduce((s, [, n]) => s + n, 0), atk = sum(atkParts), def = sum(defParts);
+    return { atk, def, defender: d, mode, foreseen: expect(u.hp, d.hp, atk, def, mode), atkParts: atkParts.filter(([, n], i) => i === 0 || n !== 0), defParts: defParts.filter(([, n], i) => i === 0 || n !== 0) };
   }
 
   // (`mode`: by fire, or closing in: unless told, attackModeFor.)
@@ -1078,16 +1114,14 @@ export class Game {
     if (!d) this.onBattle?.(u, tile, style);
     if (d) {
       // (The counters: pikes against horse, a charge against archers...)
-      const A = this.unitStrength(u, mode, 'atk', tile) * matchup(u.type, d.type, 'atk') * this.siegeEdge(u, tile);
-      const D = this.unitStrength(d, mode, 'def', tile) * matchup(d.type, u.type, 'def');
+      const A = this.unitStrength(u, mode, 'atk', tile) + matchup(u.type, d.type, 'atk') + this.siegeEdge(u, tile);
+      const D = this.unitStrength(d, mode, 'def', tile) + matchup(d.type, u.type, 'def');
       const before = { a: u.hp, d: d.hp };
-      // (An aircraft striking troops is fired back on; a missile or a bomb is not: it is spent.)
-      const air = domainOf(unitDef(u.type)) === 'air' && !unitDef(u.type).missile && !unitDef(u.type).nuke;
-      const after = fightRounds(u.hp, d.hp, A, D, air && mode === 'ranged' ? 'strike' : mode, this.rng);
+      const after = fightRounds(u.hp, d.hp, A, D, mode, this.rng);
       this.onBattle?.(u, tile, style, { defender: d.id, attackerHp: after.attacker, defenderHp: after.defender });
       u.hp = after.attacker;
       d.hp = after.defender;
-      this.record('attack', u.owner, { unit: u.type, defender: d.type, defenderOwner: d.owner, tile, A: +A.toFixed(2), D: +D.toFixed(2), hp: [before.a, Math.max(0, u.hp)], defenderHp: [before.d, Math.max(0, d.hp)] });
+      this.record('attack', u.owner, { unit: u.type, defender: d.type, defenderOwner: d.owner, tile, A, D, hp: [before.a, Math.max(0, u.hp)], defenderHp: [before.d, Math.max(0, d.hp)] });
       if (u.hp <= 0) this.record('unitLost', u.owner, { unit: u.type, tile: u.tile, by: d.owner });
       if (d.hp <= 0) this.record('unitLost', d.owner, { unit: d.type, tile, by: u.owner });
       const an = this.players[u.owner].name, dn = this.players[d.owner].name;
@@ -1134,11 +1168,12 @@ export class Game {
     const d = this.bestDefender(c.tile, -1, 'melee');
     return d ? this.unitStrength(d, 'melee', 'def', c.tile) : 0;
   }
-  // An engine against a garrison: built for it (SIEGE_VS_CITY over what
-  // engines lose against units, so twice as strong as its attack says).
+  // An engine against a garrison: built for it (SIEGE_VS_CITY more than its attack says, where in the field it
+  // has SIEGE_VS_UNITS: matchup's handicap is taken back here).
   private siegeEdge(u: Unit, tile: number): number {
     const c = this.cityByTile.get(tile);
-    return unitDef(u.type).siege && c !== undefined && c.owner !== u.owner ? SIEGE_VS_CITY : 1;
+    // (A bomber: as much stronger against a garrison than in the field, where it has no engine's handicap.)
+    return unitDef(u.type).siege && c !== undefined && c.owner !== u.owner ? SIEGE_VS_CITY - (domainOf(unitDef(u.type)) === 'air' ? 0 : SIEGE_VS_UNITS) : 0;
   }
 
   // ---------- pillage and raze ----------
@@ -3060,6 +3095,7 @@ export class Game {
   }
 
   private checkElimination(): void {
+    if (this.seeAll) return;
     for (const p of this.players) {
       if (!p.alive) continue;
       const hasCity = this.cities.some((c) => c.owner === p.id);
@@ -3106,7 +3142,7 @@ export class Game {
   // science, the first to know the last tech; and, if no one has won by the
   // turn limit, on time by the best score. Checked as each turn ends.
   private checkVictory(): void {
-    if (this.winner) return;
+    if (this.winner || this.seeAll) return;
     const alive = this.players.filter((p) => p.alive);
     const best = (f: (p: Player) => number) => alive.reduce((a, b) => (f(b) > f(a) ? b : a));
     const lord = this.capitalsLord();
@@ -3173,7 +3209,11 @@ export class Game {
     for (const c of this.cities) if (c.owner === id) for (const x of this.tilesWithin(c.tile, 2)) known[x] = 1;
   }
 
+  // (A tutorial's scene: everything in sight, the whole map over; no one wins it or is put out of it, whatever its
+  // civs know or have lost: it goes on for as long as it is played with. Not saved.)
+  seeAll = false;
   updateVisibility(): void {
+    if (this.seeAll) { this.visible.fill(1); this.explored.fill(1); return; }
     this.visible.fill(0);
     const reveal = (t: number, r: number) => { for (const x of this.tilesWithin(t, r)) this.visible[x] = 1; };
     for (const u of this.units) {
