@@ -5,8 +5,10 @@ import { capital, prodPct, yieldPct, pct, count, moves, onImprovement, perSpecia
 // Politics: how a society governs itself. A tree like the techs' (a deep
 // web), paid for with cohesion (cities.ts): each item needs those before it
 // and unlocks governments, policies (cards a government has slots for),
-// some buildings, wonders and units; Women's Suffrage also makes half of
-// the civ's units women (unitModels.ts). Unlike identity (identity.ts),
+// some buildings, wonders and units; Civil Rights also makes half of the
+// civ's units women (SUFFRAGE_CIVIC; unitModels.ts), and Theology lets a
+// city build its religions' cathedrals (religion.ts). The tree and each
+// item's place on its sheet (`at`) were drawn by hand (2026-12-05). Unlike identity (identity.ts),
 // nothing here is for good: governments and policies can be changed at any
 // time, for free.
 
@@ -57,6 +59,7 @@ export const POLICIES = {
   militaryResearch:  mil('Military Research', yieldPct('science', 5), prodPct('military', 25)),
   defenseInDepth:    mil('Defense in Depth', pct('homeDefense', 40), pct('cityStrength', 40)),
   warEconomy:        mil('War Economy', prodPct('military', 50), yieldPct('culture', -10)),
+  signalsIntelligence: mil('Signals Intelligence', pct('combat', 15), pct('homeDefense', 25)),
   // ---- economic ----
   urbanPlanning:     eco('Urban Planning', yieldPct('prod', 10)),
   landSurveyors:     eco('Land Surveyors', pct('growth', -10)),
@@ -88,6 +91,11 @@ export const POLICIES = {
   economicPlanning:  eco('Economic Planning', pct('upkeep', -35), pct('buildingUpkeep', -20)),
   researchGrants:    eco('Research Grants', yieldPct('science', 20)),
   consumerism:       eco('Consumerism', yieldPct('gold', 20), yieldPct('culture', 5)),
+  publicHousing:     eco('Public Housing', pct('growth', -20), prodPct('building', 15)),
+  renewableEnergy:   eco('Renewable Energy', yieldPct('prod', 15), pct('buildingUpkeep', -20)),
+  deregulation:      eco('Deregulation', yieldPct('gold', 30), yieldPct('cohesion', -5)),
+  skilledImmigration: eco('Skilled Immigration', yieldPct('science', 15), pct('growth', -10)),
+  endowments:        eco('Endowments', perSpecialist('scientist', { science: 2 }), perSpecialist('artist', { culture: 2 })),
   // ---- social ----
   oralTradition:     soc('Oral Tradition', yieldPct('culture', 15)),
   ancestorWorship:   soc('Ancestor Worship', yieldPct('faith', 20)),
@@ -119,6 +127,15 @@ export const POLICIES = {
   socialWelfare:     soc('Social Welfare', pct('growth', -15), yieldPct('cohesion', 15)),
   massCulture:       soc('Mass Culture', yieldPct('culture', 30)),
   civilRights:       soc('Civil Rights', yieldPct('cohesion', 30)),
+  patronsOfTheArts:  soc('Patrons of the Arts', perSpecialist('artist', { culture: 1 }), prodPct('wonder', 15)),
+  ruleOfLaw:         soc('Rule of Law', yieldPct('cohesion', 15), pct('buildingUpkeep', -15)),
+  culturalExchange:  soc('Cultural Exchange', yieldPct('culture', 20), yieldPct('science', 5)),
+  conservation:      soc('Conservation', yieldPct('food', 10), yieldPct('cohesion', 15)),
+  universalDeclaration: soc('Universal Declaration', yieldPct('cohesion', 35)),
+  asylum:            soc('Asylum', pct('growth', -20), yieldPct('culture', 10)),
+  socialCredit:      soc('Social Credit', yieldPct('cohesion', 30), yieldPct('culture', -10)),
+  meltingPot:        soc('Melting Pot', yieldPct('culture', 25), yieldPct('faith', 10)),
+  charitableFoundations: soc('Charitable Foundations', yieldPct('cohesion', 20), pct('upkeep', -20)),
 } satisfies Record<string, PolicyDef>;
 export type PolicyKey = keyof typeof POLICIES;
 export const POLICY_KEYS = Object.keys(POLICIES) as PolicyKey[];
@@ -171,17 +188,19 @@ export const SLOT_KINDS: readonly PolicySlot[] = ['military', 'economic', 'socia
 
 export const POLITICS_KEYS = [
   // Ancient
-  'codeOfLaws', 'tribalCouncil', 'craftsmanship', 'earlyEmpire', 'ancestralRites', 'militaryTradition', 'kingship', 'foreignTrade',
+  'ancestralRites', 'customaryLaw', 'chieftaincy', 'tribalCouncil', 'ritualFeasts', 'earlyEmpire', 'heroCults',
   // Classical
-  'politicalPhilosophy', 'citizenship', 'gamesRecreation', 'militaryTraining', 'standingLegions', 'recordedHistory', 'monetaryPolicy', 'colonialCharters',
+  'poetry', 'politicalPhilosophy', 'standingLegions', 'recordedHistory', 'monetaryPolicy', 'citizenship', 'militaryTraining',
   // Medieval
-  'feudalism', 'civilService', 'divineRight', 'canonLaw', 'guilds', 'knighthood', 'mercenaries', 'manorialSystem', 'scholasticLearning',
+  'theology', 'civilService', 'feudalism', 'canonLaw', 'guilds', 'commonLaw', 'knighthood',
   // Renaissance
-  'humanism', 'mercantilism', 'diplomaticService', 'absolutism', 'colonialism', 'constitutionalism', 'militaryReform', 'theEnlightenment',
+  'absolutism', 'patronage', 'mercantilism', 'humanism', 'socialContract', 'colonialism', 'charteredCompanies',
   // Industrial
-  'nationalism', 'civilEngineering', 'urbanization', 'womensSuffrage', 'representativeGovernment', 'scorchedEarth', 'agrarianReform',
+  'defenseDoctrine', 'tradeUnions', 'constitutionalism', 'freeTrade', 'nationalism', 'agrarianReform', 'liberalism',
   // Modern
-  'ideology', 'massMedia', 'mobilization', 'socialWelfare', 'globalization', 'civilRights', 'defenseDoctrine',
+  'totalWar', 'classStruggle', 'civilRights', 'socialWelfare', 'propaganda', 'internationalism',
+  // Information
+  'informationWarfare', 'environmentalism', 'humanRights', 'privatization', 'surveillanceState', 'multiculturalism', 'philanthropy',
 ] as const;
 export type PoliticsKey = typeof POLITICS_KEYS[number];
 
@@ -190,6 +209,7 @@ export interface PoliticsDef {
   readonly era: EraIndex;
   readonly cost: number;
   readonly needs: readonly PoliticsKey[];
+  readonly at: readonly [number, number];   // its place on the tree's sheet: the column within its era, the row (laid out by hand, 2026-12-05)
   readonly policies?: readonly PolicyKey[];
   readonly governments?: readonly GovernmentKey[];
   readonly buildings?: readonly BuildingKey[];
@@ -200,63 +220,67 @@ export interface PoliticsDef {
 export const POLITICS_COST_SCALE = 2.5;
 // And by era (a civ's cohesion grows faster than the costs above).
 const ERA_COST: Record<EraIndex, number> = { 0: 0.5, 1: 0.8, 2: 1.1, 3: 1.6, 4: 2.1, 5: 2.7, 6: 3.4 };
-const c = (name: string, era: EraIndex, cost: number, needs: readonly PoliticsKey[], unlocks: Omit<PoliticsDef, 'name' | 'era' | 'cost' | 'needs'> = {}): PoliticsDef =>
-  ({ name, era, cost: Math.round(cost * POLITICS_COST_SCALE * ERA_COST[era]), needs, ...unlocks });
+const c = (name: string, era: EraIndex, cost: number, at: readonly [number, number], needs: readonly PoliticsKey[], unlocks: Omit<PoliticsDef, 'name' | 'era' | 'cost' | 'at' | 'needs'> = {}): PoliticsDef =>
+  ({ name, era, cost: Math.round(cost * POLITICS_COST_SCALE * ERA_COST[era]), at, needs, ...unlocks });
+// The civic with which half of a civ's units are women (unitModels.ts).
+export const SUFFRAGE_CIVIC: PoliticsKey = 'civilRights';
 
 export const POLITICS: Record<PoliticsKey, PoliticsDef> = {
   // ---- Ancient ----
-  codeOfLaws:        c('Code of Laws', 0, 20, [], { policies: ['discipline', 'urbanPlanning'] }),
-  tribalCouncil:     c('Tribal Council', 0, 30, ['codeOfLaws'], { policies: ['councilOfElders', 'oralTradition'] }),
-  craftsmanship:     c('Craftsmanship', 0, 30, ['codeOfLaws'], { policies: ['warriorCode', 'landSurveyors'] }),
-  earlyEmpire:       c('Early Empire', 0, 40, ['codeOfLaws'], { policies: ['colonization', 'tribute'], buildings: ['courthouse'] }),
-  ancestralRites:    c('Ancestral Rites', 0, 35, ['tribalCouncil'], { policies: ['ancestorWorship', 'inspiration'] }),
-  militaryTradition: c('Military Tradition', 0, 40, ['craftsmanship'], { policies: ['levy', 'palisades'] }),
-  kingship:          c('Kingship', 0, 45, ['ancestralRites', 'earlyEmpire'], { policies: ['sacredKingship'] }),
-  foreignTrade:      c('Foreign Trade', 0, 40, ['earlyEmpire'], { policies: ['caravansaries'] }),
+  ancestralRites:      c('Ancestral Rites', 0, 25, [0, 0], [], { policies: ['ancestorWorship', 'oralTradition'] }),
+  customaryLaw:        c('Customary Law', 0, 20, [0, 1], [], { policies: ['discipline', 'urbanPlanning'] }),
+  chieftaincy:         c('Chieftaincy', 0, 25, [0, 2], [], { policies: ['warriorCode', 'tribute'] }),
+  tribalCouncil:       c('Tribal Council', 0, 30, [0, 3], [], { policies: ['councilOfElders', 'landSurveyors'] }),
+  ritualFeasts:        c('Ritual Feasts', 0, 42, [1, 0], ['ancestralRites'], { policies: ['inspiration', 'sacredKingship'] }),
+  earlyEmpire:         c('Early Empire', 0, 42, [1, 2], ['chieftaincy', 'customaryLaw'], { policies: ['colonization', 'caravansaries', 'levy'], buildings: ['courthouse'] }),
+  heroCults:           c('Hero Cults', 0, 42, [1, 3], ['tribalCouncil'], { governments: ['autocracy'], policies: ['palisades', 'corvee'] }),
   // ---- Classical ----
-  politicalPhilosophy: c('Political Philosophy', 1, 65, ['tribalCouncil', 'earlyEmpire'], { governments: ['autocracy', 'oligarchy', 'classicalRepublic'], buildings: ['forum'] }),
-  citizenship:       c('Citizenship', 1, 70, ['politicalPhilosophy'], { policies: ['citizenship', 'civicPride'] }),
-  gamesRecreation:   c('Games and Recreation', 1, 65, ['craftsmanship', 'kingship'], { policies: ['corvee', 'aesthetics'] }),
-  militaryTraining:  c('Military Training', 1, 70, ['militaryTradition'], { policies: ['phalanx', 'veterancy', 'maneuver'] }),
-  standingLegions:   c('Standing Legions', 1, 75, ['militaryTraining', 'earlyEmpire'], { policies: ['legion', 'siegecraft', 'archeryRanges'] }),
-  recordedHistory:   c('Recorded History', 1, 75, ['politicalPhilosophy', 'ancestralRites'], { policies: ['literaryTradition', 'naturalPhilosophy', 'scripture'] }),
-  monetaryPolicy:    c('Monetary Policy', 1, 70, ['foreignTrade'], { policies: ['coinage', 'monumentalWorks'] }),
-  colonialCharters:  c('Colonial Charters', 1, 70, ['foreignTrade'], { policies: ['frontierSettlement', 'stateGranaries'] }),
+  poetry:              c('Poetry', 1, 65, [0, 0], ['ritualFeasts'], { policies: ['literaryTradition', 'aesthetics'], buildings: ['odeon'] }),
+  politicalPhilosophy: c('Political Philosophy', 1, 65, [0, 2], ['earlyEmpire', 'heroCults'], { governments: ['oligarchy'], policies: ['civicPride', 'naturalPhilosophy'], buildings: ['forum'] }),
+  standingLegions:     c('Standing Legions', 1, 65, [0, 3], ['heroCults'], { policies: ['legion', 'siegecraft', 'archeryRanges'] }),
+  recordedHistory:     c('Recorded History', 1, 75, [1, 0], ['poetry', 'politicalPhilosophy'], { policies: ['scripture', 'monumentalWorks'] }),
+  monetaryPolicy:      c('Monetary Policy', 1, 75, [1, 1], ['politicalPhilosophy'], { policies: ['coinage', 'stateGranaries'] }),
+  citizenship:         c('Citizenship', 1, 75, [1, 2], ['politicalPhilosophy'], { governments: ['classicalRepublic'], policies: ['citizenship', 'frontierSettlement'] }),
+  militaryTraining:    c('Military Training', 1, 75, [1, 3], ['standingLegions'], { policies: ['phalanx', 'veterancy', 'maneuver'] }),
   // ---- Medieval ----
-  feudalism:         c('Feudalism', 2, 95, ['militaryTraining'], { policies: ['serfdom', 'feudalLevy'] }),
-  civilService:      c('Civil Service', 2, 100, ['recordedHistory', 'citizenship'], { policies: ['bureaucracy', 'meritocracy'], wonders: ['angkorWat'] }),
-  divineRight:       c('Divine Right', 2, 105, ['politicalPhilosophy', 'feudalism'], { governments: ['monarchy'], policies: ['castellans'], wonders: ['notreDame'] }),
-  canonLaw:          c('Canon Law', 2, 100, ['recordedHistory', 'kingship'], { governments: ['theocracy'], policies: ['monasticism', 'pilgrimage', 'holyWar'] }),
-  guilds:            c('Guilds', 2, 105, ['civilService', 'monetaryPolicy'], { governments: ['merchantRepublic'], policies: ['townCharters', 'guildSystem'] }),
-  knighthood:        c('Knighthood', 2, 100, ['feudalism'], { policies: ['chivalry'] }),
-  mercenaries:       c('Mercenaries', 2, 105, ['feudalism', 'monetaryPolicy'], { policies: ['condottieri', 'professionalArmy'] }),
-  manorialSystem:    c('Manorial System', 2, 95, ['feudalism', 'colonialCharters'], { policies: ['manorialism', 'almshouses'] }),
-  scholasticLearning: c('Scholastic Learning', 2, 105, ['canonLaw'], { policies: ['scholasticism', 'courtlyCulture'] }),
+  theology:            c('Theology', 2, 95, [0, 0], ['recordedHistory'], { policies: ['monasticism', 'pilgrimage'], wonders: ['hagiaSophia', 'staveChurch'] }),
+  civilService:        c('Civil Service', 2, 95, [0, 1], ['recordedHistory', 'monetaryPolicy'], { policies: ['bureaucracy', 'meritocracy'], wonders: ['angkorWat'] }),
+  feudalism:           c('Feudalism', 2, 95, [0, 3], ['militaryTraining'], { governments: ['monarchy'], policies: ['serfdom', 'feudalLevy', 'manorialism'] }),
+  canonLaw:            c('Canon Law', 2, 105, [1, 0], ['theology'], { governments: ['theocracy'], policies: ['holyWar', 'scholasticism'], wonders: ['notreDame'] }),
+  guilds:              c('Guilds', 2, 105, [1, 1], ['civilService'], { policies: ['townCharters', 'guildSystem'] }),
+  commonLaw:           c('Common Law', 2, 105, [1, 2], ['citizenship', 'civilService'], { policies: ['almshouses', 'courtlyCulture'] }),
+  knighthood:          c('Knighthood', 2, 105, [1, 3], ['feudalism'], { policies: ['chivalry', 'castellans'] }),
   // ---- Renaissance ----
-  humanism:          c('Humanism', 3, 120, ['scholasticLearning', 'guilds'], { policies: ['humanism', 'academiesOfArt'] }),
-  mercantilism:      c('Mercantilism', 3, 125, ['guilds'], { policies: ['mercantilism', 'luxuryTrade'] }),
-  diplomaticService: c('Diplomatic Service', 3, 120, ['civilService', 'divineRight'], { policies: ['rationalism'], buildings: ['chancery'] }),
-  absolutism:        c('Absolutism', 3, 130, ['divineRight', 'mercenaries'], { governments: ['absoluteMonarchy'], policies: ['standingArmy', 'traceItalienne'] }),
-  colonialism:       c('Colonialism', 3, 125, ['mercantilism'], { policies: ['colonialOffices', 'jointStock'] }),
-  constitutionalism: c('Constitutionalism', 3, 135, ['humanism', 'diplomaticService'], { governments: ['constitutionalMonarchy'], policies: ['freePress', 'religiousTolerance'] }),
-  militaryReform:    c('Military Reform', 3, 130, ['absolutism', 'knighthood'], { policies: ['drillManuals', 'siegeTrains', 'grandeArmee'] }),
-  theEnlightenment:  c('The Enlightenment', 3, 140, ['constitutionalism'], { policies: ['enlightenment'] }),
+  absolutism:          c('Absolutism', 3, 125, [0, 0], ['canonLaw'], { governments: ['absoluteMonarchy'], policies: ['standingArmy', 'traceItalienne'], buildings: ['chancery'] }),
+  patronage:           c('Patronage', 3, 125, [0, 1], ['guilds'], { policies: ['academiesOfArt', 'patronsOfTheArts'], wonders: ['florenceCathedral', 'stPeters'] }),
+  mercantilism:        c('Mercantilism', 3, 125, [0, 2], ['guilds'], { governments: ['merchantRepublic'], policies: ['mercantilism', 'luxuryTrade'] }),
+  humanism:            c('Humanism', 3, 125, [0, 3], ['commonLaw'], { policies: ['humanism', 'rationalism'] }),
+  socialContract:      c('Social Contract', 3, 125, [0, 4], ['commonLaw', 'knighthood'], { policies: ['freePress', 'religiousTolerance'] }),
+  colonialism:         c('Colonialism', 3, 135, [1, 2], ['mercantilism'], { policies: ['colonialOffices', 'jointStock'] }),
+  charteredCompanies:  c('Chartered Companies', 3, 135, [1, 3], ['mercantilism', 'humanism'], { policies: ['condottieri', 'professionalArmy'] }),
   // ---- Industrial ----
-  nationalism:       c('Nationalism', 4, 200, ['theEnlightenment', 'militaryReform'], { policies: ['nationalism', 'conscription'], wonders: ['statueOfLiberty'] }),
-  civilEngineering:  c('Civil Engineering', 4, 195, ['colonialism'], { policies: ['publicWorks', 'scientificManagement'] }),
-  urbanization:      c('Urbanization', 4, 210, ['civilEngineering', 'theEnlightenment'], { policies: ['urbanHygiene', 'grandOpera'], wonders: ['bigBen'] }),
-  womensSuffrage:    c("Women's Suffrage", 4, 205, ['theEnlightenment'], { policies: ['publicEducation'] }),
-  representativeGovernment: c('Representative Government', 4, 215, ['urbanization'], { governments: ['democracy'], policies: ['freeMarket', 'laissezFaire'] }),
-  scorchedEarth:     c('Scorched Earth', 4, 210, ['nationalism'], { policies: ['totalWar', 'generalStaff'] }),
-  agrarianReform:    c('Agrarian Reform', 4, 190, ['manorialSystem', 'theEnlightenment'], { policies: ['enclosure'] }),
+  defenseDoctrine:     c('Defense Doctrine', 4, 195, [0, 0], ['absolutism'], { policies: ['drillManuals', 'siegeTrains', 'defenseInDepth'] }),
+  tradeUnions:         c('Trade Unions', 4, 195, [0, 1], ['patronage'], { policies: ['publicWorks', 'scientificManagement'] }),
+  constitutionalism:   c('Constitutionalism', 4, 195, [0, 2], ['colonialism'], { governments: ['constitutionalMonarchy'], policies: ['enlightenment', 'publicEducation'], wonders: ['bigBen'] }),
+  freeTrade:           c('Free Trade', 4, 195, [0, 4], ['charteredCompanies', 'socialContract'], { policies: ['freeMarket', 'laissezFaire'] }),
+  nationalism:         c('Nationalism', 4, 210, [1, 0], ['defenseDoctrine'], { policies: ['nationalism', 'conscription', 'grandeArmee'], wonders: ['statueOfLiberty'] }),
+  agrarianReform:      c('Agrarian Reform', 4, 210, [1, 1], ['tradeUnions'], { policies: ['enclosure', 'urbanHygiene'] }),
+  liberalism:          c('Liberalism', 4, 210, [1, 4], ['freeTrade'], { policies: ['grandOpera', 'ruleOfLaw'] }),
   // ---- Modern ----
-  ideology:          c('Ideology', 5, 270, ['nationalism', 'representativeGovernment'], { governments: ['communism', 'fascism'], buildings: ['ministry'] }),
-  massMedia:         c('Mass Media', 5, 285, ['urbanization'], { policies: ['propaganda', 'massCulture'], wonders: ['cristoRedentor'] }),
-  mobilization:      c('Mobilization', 5, 290, ['scorchedEarth', 'ideology'], { policies: ['railMobilization', 'blitzkrieg', 'warEconomy', 'militaryResearch'] }),
-  socialWelfare:     c('Social Welfare', 5, 300, ['ideology', 'womensSuffrage'], { policies: ['socialWelfare', 'fiveYearPlan', 'economicPlanning'] }),
-  globalization:     c('Globalization', 5, 320, ['massMedia', 'socialWelfare'], { policies: ['consumerism', 'researchGrants'] }),
-  civilRights:       c('Civil Rights', 5, 300, ['womensSuffrage', 'massMedia'], { policies: ['civilRights', 'equalRights'] }),
-  defenseDoctrine:   c('Defense Doctrine', 5, 290, ['mobilization'], { policies: ['defenseInDepth'] }),
+  totalWar:            c('Total War', 5, 280, [0, 0], ['nationalism'], { governments: ['fascism'], policies: ['totalWar', 'generalStaff', 'warEconomy'] }),
+  classStruggle:       c('Class Struggle', 5, 280, [0, 1], ['agrarianReform', 'constitutionalism'], { governments: ['communism'], policies: ['fiveYearPlan', 'economicPlanning'] }),
+  civilRights:         c('Civil Rights', 5, 280, [0, 2], ['constitutionalism', 'liberalism'], { governments: ['democracy'], policies: ['civilRights', 'equalRights'] }),
+  socialWelfare:       c('Social Welfare', 5, 280, [0, 4], ['liberalism'], { policies: ['socialWelfare', 'publicHousing'] }),
+  propaganda:          c('Propaganda', 5, 300, [1, 1], ['totalWar', 'classStruggle'], { policies: ['propaganda', 'massCulture'], buildings: ['ministry'], wonders: ['cristoRedentor'] }),
+  internationalism:    c('Internationalism', 5, 300, [1, 3], ['civilRights', 'socialWelfare'], { policies: ['researchGrants', 'culturalExchange'] }),
+  // ---- Information ----
+  informationWarfare:  c('Information Warfare', 6, 380, [0, 0], ['propaganda'], { policies: ['blitzkrieg', 'militaryResearch', 'railMobilization'] }),
+  environmentalism:    c('Environmentalism', 6, 380, [0, 1], ['propaganda', 'internationalism'], { policies: ['renewableEnergy', 'conservation'] }),
+  humanRights:         c('Human Rights', 6, 380, [0, 2], ['civilRights'], { policies: ['universalDeclaration', 'asylum'] }),
+  privatization:       c('Privatization', 6, 380, [0, 3], ['internationalism'], { policies: ['consumerism', 'deregulation'] }),
+  surveillanceState:   c('Surveillance State', 6, 410, [1, 0], ['informationWarfare'], { policies: ['signalsIntelligence', 'socialCredit'] }),
+  multiculturalism:    c('Multiculturalism', 6, 410, [1, 2], ['humanRights'], { policies: ['meltingPot', 'skilledImmigration'] }),
+  philanthropy:        c('Philanthropy', 6, 410, [1, 3], ['humanRights'], { policies: ['endowments', 'charitableFoundations'] }),
 };
 export const politicsDef = (k: PoliticsKey): PoliticsDef => POLITICS[k];
 

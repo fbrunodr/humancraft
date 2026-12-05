@@ -4,7 +4,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { Game, HUMAN, UN_TECH, UN_EVERY, UN_SHARE, MIN_WAR, VICTORIES } from '../src/game.ts';
-import { regard, regardLevel, powerOf, moodOf, weigh, dealRoll, MEMOS, REGARD_CUTS, aiVote } from '../src/diplomacy.ts';
+import { regard, regardLevel, powerOf, moodOf, weigh, dealRoll, MEMOS, REGARD_CUTS, aiVote, noteDeal, tradeFlow, economy, TRADE_SHARES, DEAL_MOST } from '../src/diplomacy.ts';
+import { TECH_KEYS } from '../src/techs.ts';
 import { DEAL_TURNS, DEAL_MIN, type Offer } from '../src/deals.ts';
 
 // Three civs with a city each, all met; the second and third played by the computer for what they sign.
@@ -225,5 +226,53 @@ describe('D4: the United Nations', () => {
     g.endTurn();
     expect(g.un.last?.winner).toBeNull();
     expect(g.winner).toBeNull();
+  });
+});
+
+// Trade counts with a civ by how much of it there is beside its own economy.
+describe('D5: trade counts by its volume', () => {
+  const rich = (g: Game, id: number) => { const p = g.players[id]!; p.ledger = { ...p.ledger, income: { ...p.ledger.income, prod: 5000 } }; g.memoVersion++; };
+  const tech = TECH_KEYS.find((k) => !new Game({ size: 'small', seed: 5 }).players[0]!.techs.has(k))!;
+  it('a deal settled at once is remembered by both sides, for what was exchanged beside their economies', () => {
+    const { g } = world();
+    noteDeal(g, { from: HUMAN, to: 1, give: [{ k: 'gold', n: 200 }], get: [{ k: 'tech', tech }] });
+    for (const [of, toward] of [[1, 0], [0, 1]] as const) {
+      const v = g.memos[of]![toward]!.trade ?? 0;
+      expect(v).toBeGreaterThan(0);
+      expect(v).toBeLessThanOrEqual(DEAL_MOST);
+    }
+    expect(reason(g, 1, HUMAN, MEMOS.trade.text)).toBeGreaterThan(0);
+  });
+  it('the same deal is nothing to a civ whose economy dwarfs it', () => {
+    const { g } = world();
+    rich(g, 1);
+    noteDeal(g, { from: HUMAN, to: 1, give: [{ k: 'gold', n: 200 }], get: [{ k: 'tech', tech }] });
+    expect(g.memos[1]![0]!.trade ?? 0).toBe(0);
+    expect(g.memos[0]![1]!.trade ?? 0).toBeGreaterThan(0);
+  });
+  it('a coin for something, or gold for gold, is no trade; nor is a gift, a demand or a peace', () => {
+    const { g } = world();
+    noteDeal(g, { from: HUMAN, to: 1, give: [{ k: 'gold', n: 1 }], get: [{ k: 'tech', tech }] });
+    noteDeal(g, { from: HUMAN, to: 1, give: [{ k: 'gold', n: 900 }], get: [{ k: 'gold', n: 900 }] });
+    noteDeal(g, { from: HUMAN, to: 1, give: [{ k: 'gold', n: 900 }], get: [] });
+    noteDeal(g, { from: HUMAN, to: 1, give: [{ k: 'gold', n: 200 }], get: [{ k: 'tech', tech }], peace: true });
+    expect(g.memos[1]![0]!.trade ?? 0).toBe(0);
+    expect(g.memos[0]![1]!.trade ?? 0).toBe(0);
+  });
+  it('standing trade counts while it runs, by the share of a civ\'s economy it is: gold a turn for a resource, not gold for gold', () => {
+    const { g } = world();
+    g.deals.push({ a: 0, b: 1, give: [{ k: 'goldPerTurn', n: 4 }], get: [{ k: 'goldPerTurn', n: 4 }], since: g.turn, until: g.turn + DEAL_TURNS });
+    expect(tradeFlow(g, 0, 1)).toBe(0);
+    g.deals.push({ a: 0, b: 1, give: [{ k: 'goldPerTurn', n: 3 }], get: [{ k: 'resource', resource: 'ivory' }], since: g.turn, until: g.turn + DEAL_TURNS });
+    const flow = tradeFlow(g, 0, 1);
+    expect(flow).toBeGreaterThan(0);
+    expect(flow).toBeLessThanOrEqual(3);
+    expect(tradeFlow(g, 1, 0)).toBe(flow);
+    const points = (id: number) => TRADE_SHARES.filter((x) => flow / economy(g.players[id]!) >= x).length;
+    expect(points(1)).toBeGreaterThan(0);
+    expect(reason(g, 1, HUMAN, 'trade')).toBe(points(1));
+    rich(g, 1);
+    expect(reason(g, 1, HUMAN, 'trade')).toBe(0);
+    expect(reason(g, HUMAN, 1, 'trade')).toBe(points(0));
   });
 });

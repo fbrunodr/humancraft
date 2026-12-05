@@ -32,7 +32,7 @@ import { IMPROVEMENTS, IMPROVEMENT_KEYS, IMPROVE_TURNS, drained, out, OUTPUT_KEY
 import { techDef, techPath, improvementStage, STAGE_TECHS, TECHS, type TechKey, FINAL_TECH } from './techs.ts';
 import { politicsDef, politicsPath, GOVERNMENTS, governmentDef, reformOf, policyDef, fits, SLOT_KINDS, type PoliticsKey, type GovernmentKey, type PolicyKey, type PolicySlot } from './politics.ts';
 import { traitDef, traitBlock, traitCost, type TraitKey } from './identity.ts';
-import { MISSIONARY_FAITH, MISSIONARIES_MOST, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, TITHE, TEMPLE_TECH, CATHEDRAL_TECH, type ReligionKey } from './religion.ts';
+import { MISSIONARY_FAITH, MISSIONARIES_MOST, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, TITHE, TEMPLE_TECH, CATHEDRAL_CIVIC, type ReligionKey } from './religion.ts';
 import { placeResources, resourceDef, empireBonus, RESOURCE_IMPROVEMENT, type ResourceKey } from './resources.ts';
 import { total, yieldBonus, prodBonus, flat, tileBonus, specialistBonus, movesBonus, type Effect, type ProdTarget } from './effects.ts';
 import { cityUpkeep, unitUpkeep, buildingUpkeep, inflation, arrearsOf, WEALTH_RATE } from './economy.ts';
@@ -2201,7 +2201,7 @@ export class Game {
     for (const k of p.politics) add(politicsDef(k));
     // (Each religion's buildings: a city that holds it builds them, offers.)
     if (p.techs.has(TEMPLE_TECH)) for (const k of TEMPLE_KEYS) out.add(k);
-    if (p.techs.has(CATHEDRAL_TECH)) for (const k of CATHEDRAL_KEYS) out.add(k);
+    if (p.politics.has(CATHEDRAL_CIVIC)) for (const k of CATHEDRAL_KEYS) out.add(k);
     return out;
   }
   governmentsOf(p: Player): GovernmentKey[] {
@@ -2470,7 +2470,6 @@ export class Game {
       if (ra > A.gold || rb > B.gold) { this.endDeal(t, `the ${(ra > A.gold ? A : B).name} could not pay`); continue; }
       A.gold += rb - ra;
       B.gold += ra - rb;
-      if (goods) { this.remember(t.a, t.b, 'trade'); this.remember(t.b, t.a, 'trade'); }
     }
   }
   // Its net gold a turn from deals.

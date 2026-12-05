@@ -11,7 +11,7 @@ import {
   PATHS, FAITH_KEYS, PAIR_SLOTS, openSlots, traitDef, pathTraits, traitBlock, pathLevels, epithet, traitOfReligion, BLOCK_TEXT, isTraitKey,
   type PathKey, type TraitKey,
 } from './identity.ts';
-import { RELIGION_KEYS, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, MISSIONARIES_MOST, TITHE, TEMPLE_TECH, CATHEDRAL_TECH, type ReligionKey } from './religion.ts';
+import { RELIGION_KEYS, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, MISSIONARIES_MOST, TITHE, TEMPLE_TECH, CATHEDRAL_CIVIC, type ReligionKey } from './religion.ts';
 import { RESOURCE_KEYS, resourceDef, empireBonus, type ResourceKey } from './resources.ts';
 import { describe as describeEffect, describeAll, yieldBonus, total, type Effect } from './effects.ts';
 import { ERAS, BUILDINGS, WONDERS, IMPROVEMENTS, OUTPUT_KEYS, out, type EraIndex, type ImprovementKey, type OutputKey } from './cities.ts';
@@ -536,8 +536,9 @@ export class Sheets {
       const ks = keys.filter((k) => def(k).era === e);
       if (!ks.length) continue;
       const base = Math.min(...ks.map(depthOf));
-      // (The tech tree was laid out by hand: techs.ts `at`.)
-      for (const k of ks) col.set(k, kind === 'tech' ? start + techDef(k as TechKey).at[0] : Math.max(start, start + depthOf(k) - base));
+      // (Both trees were laid out by hand: techs.ts and politics.ts `at`.)
+      void base;
+      for (const k of ks) col.set(k, start + def(k).at[0]);
       const end = Math.max(...ks.map((k) => col.get(k)!)) + 1;
       bands.push({ era: e as EraIndex, from: start, to: end });
       start = end;
@@ -560,7 +561,7 @@ export class Sheets {
       const drift = Math.min(at[0]!, Math.max(0, Math.round(order.reduce((a, k, i) => a + at[i]! - want.get(k)!, 0) / order.length)));
       order.forEach((k, i) => row.set(k, at[i]! - drift));
     }
-    if (kind === 'tech') for (const k of keys) row.set(k, techDef(k as TechKey).at[1]);
+    for (const k of keys) row.set(k, def(k).at[1]);
     // (Every plate as tall as the fullest one's chips ask.)
     const chips = new Map(keys.map((k) => [k, this.unlockChips(kind, k)]));
     const drawn = new Map(keys.map((k) => [k, this.chipsHtml(chips.get(k)!)]));
@@ -743,7 +744,7 @@ export class Sheets {
     return `<div class="page"><div class="rules"><div><h4>Founding</h4><p>A religion is founded by the first civilization to adopt its faith, a trait of the Devotion path of identity (Meditation founds Hinduism). A civilization adopts one faith at most. Its capital becomes the holy city; whoever holds a holy city takes ${TITHE} gold a turn from every city in the world that holds its religion.</p></div>
       <div><h4>Spreading</h4><p>A city holds any number of religions and never loses one. A religion comes to a city by a missionary and no other way. A missionary's preaching takes ${spreadChance(0, true)} times in 100 in a city with no religion; ${spreadChance(1, true)} in a city of your own that holds one already, ${spreadChance(2, true)} with two, down to ${spreadChance(n - 1, true)} with ${n - 1}; in another civilization's city ${spreadChance(1, false)}, ${spreadChance(2, false)}, down to ${spreadChance(n - 1, false)}. The missionary is spent either way.</p></div>
       <div><h4>The state</h4><p>Every religion gives the same. Under a state religion each of your cities that holds it makes ${bonusStr(out(STATE_BONUS))}. In a secular state each city makes ${bonusStr(out(SECULAR_BONUS))} for every religion it holds past its first: the same with three, and worth more once your cities hold four each. Civilizations of one state religion think the better of each other; of rival ones, the worse.</p></div>
-      <div><h4>Buildings</h4><p>Each religion has its own temple (${techDef(TEMPLE_TECH).name}) and cathedral (${techDef(CATHEDRAL_TECH).name}), built in a city that holds it: a city of three religions may build all three. Faith buys them, a Shrine, missionaries and, under a state religion, fighting units.</p></div></div>
+      <div><h4>Buildings</h4><p>Each religion has its own temple (${techDef(TEMPLE_TECH).name}) and cathedral (the civic ${politicsDef(CATHEDRAL_CIVIC).name}), built in a city that holds it: a city of three religions may build all three. Faith buys them, a Shrine, missionaries and, under a state religion, fighting units.</p></div></div>
       ${this.stateHtml()}
       <h3>Religions</h3><div class="rcards">${cards}</div>
       ${this.convertHtml()}

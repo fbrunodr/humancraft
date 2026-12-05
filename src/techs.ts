@@ -18,11 +18,11 @@ export const TECH_KEYS = [
   // Ancient
   'sailing', 'mysticism', 'agriculture', 'domestication', 'hunting', 'mining', 'writing', 'irrigation', 'archery', 'masonry',
   // Classical
-  'celestialNavigation', 'philosophy', 'mathematics', 'calendar', 'horsebackRiding', 'construction', 'ironWorking', 'poetry', 'currency', 'artisanship',
+  'celestialNavigation', 'philosophy', 'mathematics', 'calendar', 'horsebackRiding', 'construction', 'ironWorking', 'currency', 'artisanship',
   // Medieval
-  'compass', 'theology', 'alchemy', 'drainage', 'machinery', 'fortification', 'universities', 'cropRotation', 'chivalry', 'metalCasting',
+  'compass', 'alchemy', 'drainage', 'machinery', 'fortification', 'universities', 'cropRotation', 'chivalry', 'metalCasting',
   // Renaissance
-  'advancedHulls', 'patronage', 'chemistry', 'banking', 'printingPress', 'physics', 'cartography', 'thermometer', 'engineering', 'gunpowder',
+  'advancedHulls', 'chemistry', 'banking', 'printingPress', 'physics', 'cartography', 'thermometer', 'engineering', 'gunpowder',
   // Industrial
   'biology', 'steamPower', 'economics', 'fertilizer', 'ballistics', 'rifling', 'railroad', 'thermodynamics', 'scientificMethod', 'flight', 'explosives',
   // Modern
@@ -74,24 +74,21 @@ export const TECHS: Record<TechKey, TechDef> = {
   calendar: t('Calendar', 1, 50, [0, 4], ['irrigation'], { effects: [onImprovement('plantation', { food: 1 })] }),
   horsebackRiding: t('Horseback Riding', 1, 50, [0, 5], ['domestication', 'archery'], { units: ['chariotArcher'] }),
   construction: t('Construction', 1, 50, [0, 6], ['masonry'], { buildings: ['workshop', 'aqueduct'], wonders: ['colosseum', 'petra'] }),
-  ironWorking: t('Iron Working', 1, 50, [0, 7], ['masonry'], { units: ['swordsman'], wonders: ['statueOfZeus', 'terracottaArmy'] }), // (reveals Iron)
-  poetry: t('Poetry', 1, 60, [1, 1], ['philosophy'], { buildings: ['odeon'] }),
+  ironWorking: t('Iron Working', 1, 50, [1, 7], ['masonry'], { units: ['swordsman'], wonders: ['statueOfZeus', 'terracottaArmy'] }), // (reveals Iron)
   currency: t('Currency', 1, 60, [1, 3], ['mathematics'], { buildings: ['market', 'countingHouse', 'caravanserai'] }),
   artisanship: t('Artisanship', 1, 60, [1, 5], ['construction', 'horsebackRiding'], { units: ['compositeBowman', 'horseArcher'], wonders: ['mausoleum', 'apadana'] }),
   // ---- Medieval ----
   compass: t('Compass', 2, 60, [0, 0], ['celestialNavigation'], { units: ['galleass', 'cog'], effects: [onImprovement('boats', { food: 1 })] }),
-  theology: t('Theology', 2, 60, [0, 1], ['poetry'], { wonders: ['hagiaSophia', 'staveChurch'] }), // (each religion's cathedral: religion.ts)
   alchemy: t('Alchemy', 2, 60, [0, 2], ['mathematics', 'philosophy'], { buildings: ['academy'] }),
   drainage: t('Drainage', 2, 60, [0, 4], ['calendar'], { wonders: ['machuPicchu'], effects: [onImprovement('wetland', { food: 1 })] }),
   machinery: t('Machinery', 2, 60, [0, 5], ['artisanship'], { units: ['crossbowman'], effects: [yieldPct('prod', 5)] }),
   fortification: t('Fortification', 2, 60, [0, 6], ['construction'], { units: ['pikeman', 'trebuchet'], effects: [pct('cityStrength', 25)] }),
-  universities: t('Universities', 2, 75, [1, 2], ['alchemy', 'theology'], { buildings: ['guildHall', 'university'] }),
+  universities: t('Universities', 2, 75, [1, 2], ['alchemy'], { buildings: ['guildHall', 'university'] }),
   cropRotation: t('Crop Rotation', 2, 75, [1, 4], ['drainage'], { wonders: ['chichenItza'], effects: [onImprovement('farm', { food: 1 }), onImprovement('pasture', { food: 1 })] }),
   chivalry: t('Chivalry', 2, 75, [1, 6], ['fortification', 'machinery'], { units: ['knight'], effects: [onImprovement('camp', { gold: 1 })] }),
   metalCasting: t('Metal Casting', 2, 75, [1, 7], ['ironWorking', 'construction'], { units: ['longswordsman'], buildings: ['smithy'], wonders: ['leaningTower'] }),
   // ---- Renaissance ----
   advancedHulls: t('Advanced Hulls', 3, 100, [0, 0], ['universities', 'compass'], { units: ['explorer', 'caravel', 'frigate'] }), // (the deep ocean opens: game.ts)
-  patronage: t('Patronage', 3, 100, [0, 1], ['theology'], { wonders: ['florenceCathedral', 'stPeters'], effects: [perSpecialist('artist', { culture: 1 })] }),
   chemistry: t('Chemistry', 3, 100, [0, 2], ['universities'], { effects: [onImprovement('mine', { prod: 1 })] }),
   banking: t('Banking', 3, 100, [0, 3], ['currency', 'universities'], { buildings: ['bank'], wonders: ['forbiddenCity'], effects: [perSpecialist('merchant', { gold: 1 }), onImprovement('plantation', { gold: 1 })] }),
   printingPress: t('Printing Press', 3, 100, [0, 5], ['machinery'], { wonders: ['tajMahal'], effects: [perSpecialist('scientist', { science: 1 }), yieldPct('culture', 5)] }),
@@ -103,7 +100,7 @@ export const TECHS: Record<TechKey, TechDef> = {
   // ---- Industrial ----
   biology: t('Biology', 4, 175, [0, 0], ['cartography'], { buildings: ['museum'], wonders: ['neuschwanstein'], effects: [pct('growth', -10)] }),
   steamPower: t('Steam Power', 4, 175, [0, 2], ['thermometer', 'gunpowder'], { units: ['ironclad', 'cruiser'], buildings: ['factory'], effects: [onImprovement('mine', { prod: 1 })] }), // (reveals Coal)
-  economics: t('Economics', 4, 175, [0, 3], ['banking', 'printingPress', 'patronage'], { buildings: ['stockExchange', 'publicSchool'], effects: [yieldPct('gold', 5)] }),
+  economics: t('Economics', 4, 175, [0, 3], ['banking', 'printingPress'], { buildings: ['stockExchange', 'publicSchool'], effects: [yieldPct('gold', 5)] }),
   fertilizer: t('Fertilizer', 4, 175, [0, 4], ['cropRotation', 'chemistry'], { effects: [onImprovement('farm', { food: 1 }), onImprovement('plantation', { gold: 1 })] }),
   ballistics: t('Ballistics', 4, 175, [0, 6], ['engineering'], { units: ['gatlingGun', 'cavalry'] }),
   rifling: t('Rifling', 4, 195, [1, 1], ['gunpowder'], { units: ['rifleman'], wonders: ['brandenburgGate'] }),

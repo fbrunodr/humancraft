@@ -25,7 +25,7 @@
 // cities make CONVERSION_COST less cohesion for CONVERSION_TURNS.
 //
 // Each religion has its own buildings, the same for all but the name: a
-// temple (TEMPLE_TECH) and, with that, a cathedral (CATHEDRAL_TECH), built
+// temple (the tech TEMPLE_TECH) and a cathedral (the civic CATHEDRAL_CIVIC), built
 // only in a city that holds the religion; a city of three religions may
 // build all three temples.
 //
@@ -83,4 +83,4 @@ export const CONVERSION_COST = 0.5;
 export const TITHE = 1;
 
 // The techs its buildings wait for (the city holding the religion besides).
-export const TEMPLE_TECH = 'mysticism', CATHEDRAL_TECH = 'theology';
+export const TEMPLE_TECH = 'mysticism', CATHEDRAL_CIVIC = 'theology';

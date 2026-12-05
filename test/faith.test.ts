@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { Game, HUMAN, VICTORIES, TRUCE_TURNS } from '../src/game.ts';
-import { spreadChance, RELIGION_KEYS, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, MISSIONARIES_MOST, MISSIONARY_FAITH, TITHE, TEMPLE_TECH, CATHEDRAL_TECH } from '../src/religion.ts';
+import { spreadChance, RELIGION_KEYS, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, MISSIONARIES_MOST, MISSIONARY_FAITH, TITHE, TEMPLE_TECH, CATHEDRAL_CIVIC } from '../src/religion.ts';
 import { templeOf, cathedralOf, BUILDINGS } from '../src/cities.ts';
 import { FINAL_TECH } from '../src/techs.ts';
 
@@ -135,7 +135,7 @@ describe('F2: the state and its religion', () => {
     p.techs.add(TEMPLE_TECH);
     expect(g.canBuild(a, templeOf('christianity'))).toBe(true);
     expect(g.canBuild(a, templeOf('islam'))).toBe(false);
-    p.techs.add(CATHEDRAL_TECH);
+    p.politics.add(CATHEDRAL_CIVIC);
     expect(g.canBuild(a, cathedralOf('christianity'))).toBe(false); // (its temple first)
     a.buildings.add(templeOf('christianity'));
     expect(g.canBuild(a, cathedralOf('christianity'))).toBe(true);

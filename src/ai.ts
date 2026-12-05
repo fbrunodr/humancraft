@@ -842,8 +842,9 @@ function gains(g: Game, a: number, b: number): number {
 // What having resource r is worth to civ p a turn, in yield points: a
 // luxury's empire bonus; a strategic more when something it can build needs
 // it. Nothing if it has it already.
-export function resourceWorth(g: Game, p: Player, r: ResourceKey): number {
-  if (g.hasResource(p.id, r)) return 0;
+export function resourceWorth(g: Game, p: Player, r: ResourceKey): number { return g.hasResource(p.id, r) ? 0 : resourceUse(g, p, r); }
+// What a resource does for a civ each turn it has it (its own or bought), in gold's worth.
+export function resourceUse(g: Game, p: Player, r: ResourceKey): number {
   const d = resourceDef(r);
   if (d.kind === 'luxury') { const y = addOut(empireBonus(r, p.era), flat(g.effectsOf(p), 'luxury')); return OUTPUT_KEYS.reduce((s, k) => s + y[k], 0); }
   if (d.kind !== 'strategic') return 0;

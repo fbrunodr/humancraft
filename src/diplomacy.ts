@@ -27,13 +27,42 @@ import { PATHS, PATH_KEYS, pathLevels } from './identity.ts';
 import { religionDef } from './religion.ts';
 import { resourceDef, type ResourceKey } from './resources.ts';
 import { techDef, TECH_KEYS, type TechKey } from './techs.ts';
-import { BUILDINGS } from './cities.ts';
+import { BUILDINGS, OUTPUT_KEYS } from './cities.ts';
 import { DEAL_TURNS, between, isLasting, type Item, type Offer } from './deals.ts';
-import { power as armyPower, resourceWorth, aiAcceptsPeace, warlike, RANKS, type Rank } from './ai.ts';
+import { power as armyPower, resourceWorth, resourceUse, aiAcceptsPeace, warlike, RANKS, type Rank } from './ai.ts';
 import type { Game, Player, City } from './game.ts';
 
 // How many times a civ's culture must be another's to count a point with it, and two (regard).
 export const CULTURE_SWAY = [1.4, 2.5] as const;
+
+// ---------- trade ----------
+
+// Trade counts with a civ by how much of it there is beside its own economy, never by the mere fact of a deal:
+// a coin for a coin is nothing to anyone.
+// What a civ's cities make in a turn, all of it (its economy's size; at least ECONOMY_LEAST, a village's).
+const ECONOMY_LEAST = 10;
+export const economy = (p: Player): number => Math.max(ECONOMY_LEAST, OUTPUT_KEYS.reduce((s, k) => s + p.ledger.income[k], 0));
+// What flows each turn between two civs under their standing deals, each way, as its receiver has the use of it
+// (gold a turn at its face, a resource for what it does for the one that gets it), and the lesser of the two: their
+// trade (what one gives and gets nothing for is tribute, not trade; gold passed both ways is no trade at all, and
+// is left out).
+export function tradeFlow(g: Game, a: number, b: number): number {
+  let toA = 0, toB = 0, goldA = 0, goldB = 0;
+  const worth = (i: Item, to: number): number => (i.k === 'goldPerTurn' ? i.n : i.k === 'resource' ? resourceUse(g, g.players[to]!, i.resource) : 0);
+  for (const t of g.deals) {
+    if (!between(t, a, b)) continue;
+    const [fromA, fromB] = t.a === a ? [t.give, t.get] : [t.get, t.give];
+    for (const i of fromA) { toB += worth(i, b); if (i.k === 'goldPerTurn') goldB += i.n; }
+    for (const i of fromB) { toA += worth(i, a); if (i.k === 'goldPerTurn') goldA += i.n; }
+  }
+  const wash = Math.min(goldA, goldB);
+  return Math.min(toA, toB) - wash;
+}
+// The shares of a civ's economy its standing trade with another must come to, to count a point with it, two, three (regard).
+export const TRADE_SHARES = [0.05, 0.15, 0.3] as const;
+// A deal settled at once is remembered by each side (MEMOS.trade) as so many points: what it exchanged (the lesser of
+// what it got and what it gave, as it weighs them) over DEAL_SPAN turns of its economy, DEAL_MOST a deal at most.
+export const DEAL_SPAN = 10, DEAL_MOST = 1.5;
 
 // ---------- what is remembered ----------
 
@@ -54,7 +83,7 @@ export const MEMOS = {
   preachedRival: { each: -1,    most: -3,  fade: 12, text: 'Your missionaries stir up our people with a rival creed' },
   votedAgainst:  { each: -2,    most: -4,  fade: 20, text: 'You voted against us in the United Nations' },
   peace:         { each: 0.025, most: 3,   fade: 1e9, text: 'Years of peace between us' },
-  trade:         { each: 0.05,  most: 3,   fade: 20, text: 'Our trade has been fair and steady' },
+  trade:         { each: 1,     most: 3,   fade: 20, text: 'We have done good business together' },
   gift:          { each: 1,     most: 4,   fade: 12, text: 'You were generous to us' },
   demandMet:     { each: 1,     most: 2,   fade: 15, text: 'You gave us what we asked' },
   sharedWar:     { each: 0.1,   most: 4,   fade: 20, text: 'We fought the same enemy' },
@@ -145,6 +174,9 @@ export function regard(g: Game, of: number, toward: number): Regard {
   const ob = g.deals.find((t) => between(t, of, toward) && t.give.some((i) => i.k === 'openBorders'));
   if (ob) add('Our borders are open to each other', g.turn - ob.since >= 30 ? 2 : 1);
   if (g.pact(of, toward)) add('We are sworn to defend each other', 3);
+  // (Their standing trade, by how much of its economy it is.)
+  const share = tradeFlow(g, of, toward) / economy(A), lean = TRADE_SHARES.filter((x) => share >= x).length;
+  if (lean) add(lean === 3 ? 'Our prosperity leans on our trade with you' : lean === 2 ? 'We trade much with each other' : 'We trade with each other', lean);
   // Whose side they are on.
   for (const o of g.players) {
     if (!o.alive || o.id === of || o.id === toward) continue;
@@ -339,12 +371,23 @@ export const aiAnswers = (g: Game, o: Offer): boolean => g.offerBlock(o) === nul
 
 // What a deal signed leaves in the two civs' memories of each other: a
 // gift (much more given than got, as the taker weighs it) is remembered
-// by the taker.
+// by the taker; a deal settled at once, by both, for as much as it was
+// beside their economies (a lasting one counts while it runs: tradeFlow).
 export function noteDeal(g: Game, o: Offer): void {
   const forTo = o.give.reduce((s, i) => s + gainOf(g, g.players[o.to]!, i, o.from), 0) - o.get.reduce((s, i) => s + costOf(g, g.players[o.to]!, i, o.from), 0);
   const forFrom = o.get.reduce((s, i) => s + gainOf(g, g.players[o.from]!, i, o.to), 0) - o.give.reduce((s, i) => s + costOf(g, g.players[o.from]!, i, o.to), 0);
   const size = (x: number) => Math.min(3, Math.floor(x / 60));
   if (o.demand) { g.remember(o.from, o.to, 'demandMet'); return; }
+  if (!o.peace && !offerLasts(o) && o.give.length && o.get.length) {
+    const sides = [[o.to, o.from, o.give, o.get], [o.from, o.to, o.get, o.give]] as const;
+    for (const [me, them, got, gave] of sides) {
+      // (Gold for gold is no trade: only what is over, one way, was paid for something.)
+      const gold = (list: readonly Item[]): number => list.reduce((n, i) => n + (i.k === 'gold' ? i.n : 0), 0), wash = Math.min(gold(got), gold(gave));
+      const p = g.players[me]!, volume = Math.min(got.reduce((s, i) => s + gainOf(g, p, i, them), 0), gave.reduce((s, i) => s + costOf(g, p, i, them), 0)) - wash;
+      const points = Math.min(DEAL_MOST, volume / (DEAL_SPAN * economy(p)));
+      if (points >= 0.05) g.remember(me, them, 'trade', points);
+    }
+  }
   if (!o.get.length && forTo >= 60) g.remember(o.to, o.from, 'gift', size(forTo));
   if (!o.give.length && forFrom >= 60) g.remember(o.from, o.to, 'gift', size(forFrom));
 }
