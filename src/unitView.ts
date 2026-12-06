@@ -5,6 +5,7 @@ import type { Billboard } from './billboards.ts';
 import type { ArchCiv } from './architecture.ts';
 import { unitDef, domainOf, type UnitKey } from './rules.ts';
 import { UNIT_CLASS, firesAtClose, returnFire, type AttackStyle, type Projectile } from './unitClasses.ts';
+import type { Fight as FightHeard } from './battleSound.ts';
 import { CARRIER_DECK, IN_FLIGHT, UNIT_LOOK, figuresFor, formationSlots, unitModel, variantOf, rides, headOffset, hairModel, transportModel, muzzleOf, wearsHelmet, womenShare, isMachine, colsOf, GEAR, HAIR_BY, HAIR_STYLES, STRIKE, GUARD, DRAW, whirls, bowman, cuts, thrusts, draws, longArms } from './unitModels.ts';
 import { mulberry32 } from './rng.ts';
 import { clustered } from './lod.ts';
@@ -230,6 +231,7 @@ export interface UnitViewEnv {
   readonly center: (t: number) => THREE.Vector3;               // a tile's center (unit vector)
   readonly ground: (dir: THREE.Vector3) => { ground: number; water: number }; // heights above radius 1
   readonly step: number;                                        // tile step (radians)
+  readonly heard?: (f: FightHeard, tile: number) => void;           // a fight has begun on `tile`: what it will sound like (battleSound.ts)
   readonly blast?: (at: THREE.Vector3, reach: number) => void;  // a nuclear weapon has gone off at `at`, its blast `reach` tiles round (the view's part: the flash, the ground wave)
 }
 
@@ -720,6 +722,10 @@ export class UnitView {
     if (result && a) this.doom(a, result.attackerHp, play, 'attacker', now);
     if (result && main) this.doom(main, result.defenderHp, play, 'defender', now);
     if (melee) { this.struck(a, main); this.struck(main, a); }
+    if (a) this.env.heard?.({
+      attacker: a.unit.type, defender: main?.unit.type ?? null, style, dur: durOf(play), go: play.go, strike: play.strike, close: melee,
+      attackerFalls: result !== undefined && result.attackerHp <= 0, defenderFalls: result !== undefined && result.defenderHp <= 0,
+    }, tile);
   }
 
   // An aircraft on its way to strike `tile` met by what guards it (game.ts onCover; told before its strike, fight):
@@ -1032,7 +1038,7 @@ export class UnitView {
       if (f.flak && !f.flakFired && t > p.go[1] * FLAK_AT && s.figures[0]) {
         f.flakFired = true;
         const mark = aim(s.figures[0]);
-        for (const [i, gun] of f.flak.entries()) this.volleys.loose(gun.figures.map((g) => g.pos.clone().addScaledVector(g.up, 0.7 * this.size)), mark, this.size * 1.5, now + 0.05 * i, 31 * i + s.unit.id, 'bullet', [], mark.length());
+        for (const [i, gun] of f.flak.entries()) (this.volleys.by = gun.unit.type, this.volleys).loose(gun.figures.map((g) => g.pos.clone().addScaledVector(g.up, 0.7 * this.size)), mark, this.size * 1.5, now + 0.05 * i, 31 * i + s.unit.id, 'bullet', [], mark.length());
         for (let k = 0; k < 3 + 2 * f.flak.length; k++) {
           const r = (n: number): number => frac(Math.sin((k + 1) * 12.9898 * n + s.unit.id) * 43758.5453) - 0.5;
           this.volleys.flak(mark.clone().add(new THREE.Vector3(r(1), r(2), r(3)).multiplyScalar(3 * this.size)), now + 0.12 + 0.11 * k);
@@ -1042,6 +1048,7 @@ export class UnitView {
       if (f.prey && !f.preyFired && t > p.go[1] - 0.07 && f.prey.figures[0]) {
         f.preyFired = true;
         const mark = aim(f.prey.figures[0]);
+        this.volleys.by = s.unit.type;
         for (let k = 0; k < 3; k++) this.volleys.loose(s.figures.map((g) => g.pos.clone()), mark, this.size, now + 0.09 * k, 17 * k + s.unit.id, 'bullet', [], mark.length());
         this.volleys.flak(mark, now + 0.25);
       }
@@ -1108,6 +1115,7 @@ export class UnitView {
       // (From the air: at the ground under it, and from under the aircraft, not over it.)
       // (A machine's shot leaves its muzzle: unitModels.ts muzzleOf.)
       const aloft = s.alt > 0, h = aloft ? this.env.ground(f.at) : null, muzzle = s.unit.embarked ? null : muzzleOf(s.unit.type);
+      this.volleys.by = s.unit.type;
       const { fire, land } = this.volleys.loose(s.figures.map((g) => (muzzle && !aloft ? g.pos.clone().addScaledVector(g.up, muzzle[0] * this.size).addScaledVector(g.head, muzzle[1] * this.size) : g.pos.clone().addScaledVector(g.up, (aloft ? 0.15 : 0.75) * this.size))), f.at, this.env.step * 0.12, now, f.fired * 7 + s.unit.id, shot.kind, aims,
         h ? f.at.length() * (1 + Math.max(h.ground, h.water)) : undefined, muzzle !== null && !aloft);
       s.figures.forEach((g, i) => { if (g.fall > now) g.shot = fire[i] ?? now; });
@@ -1742,7 +1750,9 @@ const PUFF_FRAGMENT = /* glsl */ `
 
 export class Volleys {
   // What is heard of it (the game's: render.ts): a volley as it goes off, what lands, what bursts; each at its time (seconds, as `now`).
-  sound: ((s: Projectile | 'impact' | 'explosion' | 'flak' | 'nuke', at: number) => void) | null = null;
+  // (`kind`: what flies; `by`: the unit that looses it, set by who calls loose.)
+  sound: ((what: 'shot' | 'land' | 'explosion' | 'flak' | 'nuke', at: number, kind: Projectile | null, by: UnitKey | null) => void) | null = null;
+  by: UnitKey | null = null;
   readonly lines: THREE.LineSegments;
   private readonly arrows: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; kind: Projectile }[] = [];
   private readonly puffs: Puff[] = [];
@@ -1824,7 +1834,7 @@ export class Volleys {
         this.puff(lifted(0.4), t0 + dur + 0.05, 1.4, 0.6, 2.2, 0.5, 0xa89878, 0.25);
       }
     }
-    if (fire.length) { this.sound?.(kind, Math.min(...fire)); if (kind !== 'arrow' && kind !== 'bullet') this.sound?.('impact', Math.min(...land)); }
+    if (fire.length) { this.sound?.('shot', Math.min(...fire), kind, this.by); this.sound?.('land', Math.min(...land), kind, this.by); }
     return { fire, land };
   }
 
@@ -1838,7 +1848,7 @@ export class Volleys {
   // bomb's: a flash, a ball of fire, earth thrown up, and smoke climbing
   // over it (a nuclear one's in a tall column with its cap).
   burst(at: THREE.Vector3, now: number, big: number): void {
-    this.sound?.('explosion', now);
+    this.sound?.('explosion', now, null, null);
     const up = (this.flatUp ?? at).clone().normalize(), lifted = (h: number) => at.clone().addScaledVector(up, h * this.size);
     this.puff(lifted(0.6 * big), now, 0.16, 1.6 * big, 3.2 * big, 1, 0xfff4c0, 0);
     this.puff(lifted(0.9 * big), now + 0.04, 0.6, 1.4 * big, 3.4 * big, 1, 0xff8a28, 0.7);
@@ -1851,7 +1861,7 @@ export class Volleys {
   // blast reaches): a ball of light over the whole tile, the fireball swelling and darkening, dust driven out along
   // the ground, a stem of smoke climbing, and its cap spreading over it, which stands a long while.
   mushroom(at: THREE.Vector3, now: number, tile: number, reach: number): void {
-    this.sound?.('nuke', now);
+    this.sound?.('nuke', now, null, null);
     const up = (this.flatUp ?? at).clone().normalize(), big = 0.75 + 0.25 * reach, T = tile * big;
     const lifted = (h: number) => at.clone().addScaledVector(up, h * this.size);
     const e = new THREE.Vector3(1, 0, 0).cross(up).normalize(), n = up.clone().cross(e);
@@ -1874,7 +1884,7 @@ export class Volleys {
 
   // An anti-aircraft shell bursting in the air at `at`: a flash and a small dark puff that hangs there.
   flak(at: THREE.Vector3, now: number): void {
-    this.sound?.('flak', now);
+    this.sound?.('flak', now, null, null);
     this.puff(at, now, 0.12, 0.5, 1.1, 1, 0xfff0b0, 0);
     this.puff(at, now + 0.03, 1.6, 0.6, 1.5, 0.7, 0x2a2826, 0.08);
   }

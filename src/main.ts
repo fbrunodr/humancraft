@@ -245,7 +245,7 @@ function showStartScreen(): void {
 function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScene } | null = null): void {
   const sizeKey = game.options.size, seed = game.seed;
   const view = new GlobeRenderer(document.getElementById('c') as HTMLCanvasElement, game);
-  view.sound = (snd, delay) => effects.play(snd, delay);
+  view.take = (bank, delay, gain, len) => effects.sample(bank, delay, gain, len);
   view.allowWalk = false; // (the ground is walked on the dev pages only: V is a missionary's key here)
   const ui = new UI(game, act);
   // (Dev: the game to look at from the console: select a unit, redraw.)

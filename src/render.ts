@@ -21,7 +21,7 @@ import { buildPropGeometry, catalogEntry, turfFarGeometry, CATALOG, CATALOG_KIND
 import { FLORA_KEEP } from './floraData.ts';
 import { BUILDING_KINDS, buildBuildingGeometry, type BuildingKind } from './buildingCatalog.ts';
 import { useOf } from './houseKit.ts';
-import type { Sound } from './sfx.ts';
+import { fightSounds, shotSound, type PlayTake } from './battleSound.ts';
 import { WORKS_VARIANT, houseFarGeometry, houseGeometry, houseSmoke, isEarthenKind, isHouseKind, parseHouseKind, type HouseKind } from './houses.ts';
 import { isWonderModelKind, wonderGeometry, type WonderModelKind } from './wonderModels.ts';
 import { isFloraRural, isCropRural, isSmoothRural, roamOf, isRuralModelKind, ruralGeometry, ruralFarGeometry, hasRuralFar, ruralModelKind, standBeast, tallOf, type RuralModelKind } from './rural/models.ts';
@@ -207,8 +207,8 @@ const ROAD_LAYER = 0.00002; // how far the surface sits above the edges
 // always covers the edges of the one under it and lies under the surface of the one over it.
 const JUNCTION_STEP = 0.00001;
 const PAINT_LAYER = 0.00001; // how far each layer of what a wonder lays on the ground sits over the one under it
-// A fight seen is heard for this long (seconds: its animation's length at most); blades meet this long after it starts.
-const HEARD_FOR = 14, CLASH_AT = 0.7;
+// A fight seen is heard for this long (seconds: its animation's length at most).
+const HEARD_FOR = 14;
 const ROAD_KERB = [0.62, 0.59, 0.54] as const;
 // What the road material draws (roadUv.z): a track's packed earth, paved
 // streets, a town's paving, asphalt, a railway (ballast, sleepers, rails).
@@ -402,8 +402,8 @@ export class GlobeRenderer {
   private readonly wallMat: THREE.MeshStandardMaterial;
   // (A town's houses of mudbrick and adobe, houses.ts EARTHEN: weathered, propMaterial.ts WEATHER_FRAGMENT.)
   private readonly houseMat: THREE.MeshStandardMaterial;
-  // The sound effects' player (sfx.ts), when the page has one: a sound, and in how many seconds.
-  sound: ((s: Sound, delay: number) => void) | null = null;
+  // The player of the fight's recordings (sfx.ts), when the page has one.
+  take: PlayTake | null = null;
   private heardUntil = 0;
   // (People, animals, plants: round, smooth-shaded.)
   private readonly smoothMat = makePropMaterial(0.25, 0.7, this.sunDir, undefined, true, this.floraTime);
@@ -758,6 +758,7 @@ export class GlobeRenderer {
     // The units, as figurines on the ground (unitView.ts), each under its flag.
     let unitHint = 0;
     this.unitView = new UnitView({
+      heard: (f) => { if (this.take && this.heardUntil > performance.now() / 1000) fightSounds(f, this.take); },
       center: (t) => g.tiles[t].center,
       ground: (d) => {
         const l = locate(g.globe, d, unitHint);
@@ -782,14 +783,13 @@ export class GlobeRenderer {
     this.yieldBadges.mesh.userData['stat'] = 'yield icons';
     this.scene.add(this.yieldBadges.mesh);
     void document.fonts?.load('700 34px "JetBrains Mono"').then(() => { this.fontEpoch++; this.updateCities(); });
-    // What a fight sounds like, where the player sees it (`sound`, the game's: main.ts): what flies and bursts as the
-    // animation has it (unitView.ts Volleys), blades as the two sides meet.
-    this.unitView.volleys.sound = (s, at) => { if (at < this.heardUntil) this.sound?.(s, at - performance.now() / 1000); };
+    // What a fight sounds like, where the player sees it (`take`, the game's: main.ts; battleSound.ts): what flies
+    // and bursts as the animation has it (unitView.ts Volleys), and the rest as the fight begins (the view's `heard`).
+    this.unitView.volleys.sound = (what, at, kind, by) => { if (this.take && at < this.heardUntil) shotSound(what, kind, by, at - performance.now() / 1000, this.take); };
     g.onBattle = (u, t, style, result) => {
       if (g.visible[t] || g.visible[u.tile]) {
         this.heardUntil = performance.now() / 1000 + HEARD_FOR;
-        if (style === 'melee' || style === 'charge' || style === 'advance') this.sound?.('clash', CLASH_AT);
-      }
+      } else this.heardUntil = 0;
       // (A nuclear weapon on its way: the camera goes to where it will fall.)
       if (unitDef(u.type).nuke && g.explored[t]) this.focusOn(t);
       // (A city's units come out to fight: the attacker from its city, the defenders of the one attacked.)

@@ -34,6 +34,8 @@ import { UNIT_CLASS, attackBlock, attackStyle, canAssault, canAttackType, canSho
 import { WorldLabel, disposeLabels } from './worldLabel.ts';
 import { triangles } from './lowpoly.ts';
 import { mulberry32 } from './rng.ts';
+import { BANKS, BANK_KEYS, startEffects, type Bank } from './sfx.ts';
+import { fightSounds, shotSound, type PlayTake } from './battleSound.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('c');
@@ -281,7 +283,7 @@ const battleUnits = (aHp = battle.aHp, dHp = battle.dHp): ShownUnit[] => [
   ...(dHp > 0 ? [{ id: 2, type: battle.dType, civ: battle.dCiv, color: colorOf(battle.dCiv), tile: 0, hp: dHp, suffrage }] : []),
 ];
 function makeBattleView(): UnitView {
-  const view = new UnitView({ center: battleCentre, ground: () => ({ ground: 0, water: -1 }), step: BATTLE_STEP }, () => new THREE.Sprite(new THREE.SpriteMaterial({ visible: false })));
+  const view = new UnitView({ heard: (f) => fightSounds(f, take, rate), center: battleCentre, ground: () => ({ ground: 0, water: -1 }), step: BATTLE_STEP }, () => new THREE.Sprite(new THREE.SpriteMaterial({ visible: false })));
   view.group.scale.setScalar(1 / view.size);
   view.group.position.set(0, -1 / view.size, 0);
   const now = pageNow();
@@ -422,6 +424,15 @@ function showBattle(): void {
     : 'One side has fallen: Heal both to fight again.';
   $<HTMLButtonElement>('fight').disabled = !alive || fight !== null || block !== null;
 }
+// A battle's sounds, as the game plays them (sfx.ts; render.ts: what flies and bursts as it is animated, blades as the sides meet).
+const effects = startEffects();
+const take: PlayTake = (bank, delay, gain, len) => effects.sample(bank, delay, gain, len);
+// Every recording by itself (a bank a row, a button a take), to be told apart by ear: as stored, at its own pitch.
+$('takeList').innerHTML = BANK_KEYS.map((b) => `<div class="row" style="flex-wrap:wrap;gap:4px;margin:3px 0"><span style="width:74px">${b}</span>${Array.from({ length: BANKS[b] }, (_, i) => `<button data-bank="${b}" data-take="${i + 1}" style="padding:2px 8px">${i + 1}</button>`).join('')}</div>`).join('');
+$('takeList').addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-take]');
+  if (t) { effects.sample(t.dataset['bank'] as Bank, 0, 1, undefined, Number(t.dataset['take'])); t.blur(); }
+});
 function startFight(): void {
   const how = howOf();
   if (mode !== 'battle' || fight || !battleView || battle.aHp <= 0 || battle.dHp <= 0 || attackBlock(battle.aType, battle.dType, undefined, how)) return;
@@ -429,6 +440,7 @@ function startFight(): void {
   const outcome = fightRounds(battle.aHp, battle.dHp, A, D, how, Math.random), style = attackStyle(battle.aType, battle.dType, how)!, now = pageNow();
   fight = { t0: now, loop: false, outcome, dur: durOf(PLAYS[style]) };
   // (As the game: the fight first, then the units as they come out of it.)
+  battleView.volleys.sound = (what, at, kind, by) => shotSound(what, kind, by, (at - pageNow()) / rate, take);
   battleView.fight(1, 0, style, now, { defender: 2, attackerHp: outcome.attacker, defenderHp: outcome.defender });
   battleView.sync(battleUnits(outcome.attacker, outcome.defender), now);
   $('result').textContent = 'Fighting…';
