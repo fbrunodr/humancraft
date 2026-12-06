@@ -1,7 +1,7 @@
 import type { AttackStyle } from './unitClasses.ts';
 import { SUFFRAGE_CIVIC } from './politics.ts';
 import * as THREE from 'three';
-import { unitDef } from './rules.ts';
+import { unitDef, domainOf } from './rules.ts';
 import { GlobeCamera } from './camera.ts';
 import { HUMAN, type Game, type Unit, type City } from './game.ts';
 import { GROUND_COVERS, SEA_TINT, SNOW, tileLook, climateDrift, type GroundCover, type TileLook } from './look.ts';
@@ -2875,9 +2875,15 @@ export class GlobeRenderer {
       const glyph = !mine || !item ? null : isUnitKey(item) ? unitIcon(item) : isWonder(item) ? 'star' as const : 'building' as const;
       const capital = g.players[city.owner]!.capital === city.id;
       // (The units holding it, not shown themselves (updateUnits): while it is in sight.)
-      const garrison = g.visible[city.tile] ? g.units.filter((u) => u.tile === city.tile && !unitDef(u.type).civilian).length : 0;
-      const key = `c|${this.fontEpoch}|${color}|${city.pop}|${city.name}|${hp}|${capital}|${growth}|${production}|${glyph}|${garrison}`;
-      const board = this.cityLabels.add(key, (ctx) => drawCityBanner(ctx, { name: city.name, pop: city.pop, color, capital, hp, growth, production, glyph, garrison }));
+      // What is in it, by what it does for it: the land units that hold it; its aircraft, which hold nothing; and the
+      // rest, which defends nothing either (weapons spent in one strike, ships in port).
+      const inside = g.visible[city.tile] ? g.units.filter((u) => u.tile === city.tile && !unitDef(u.type).civilian) : [];
+      const spent = (u: Unit): boolean => { const d = unitDef(u.type); return d.missile === true || d.nuke !== undefined; };
+      const garrison = inside.filter((u) => domainOf(unitDef(u.type)) === 'land').length;
+      const air = inside.filter((u) => domainOf(unitDef(u.type)) === 'air' && !spent(u)).length;
+      const stock = inside.some(spent) ? 'bomb' as const : inside.some((u) => domainOf(unitDef(u.type)) === 'sea') ? 'ship' as const : null;
+      const key = `c|${this.fontEpoch}|${color}|${city.pop}|${city.name}|${hp}|${capital}|${growth}|${production}|${glyph}|${garrison}|${air}|${stock}`;
+      const board = this.cityLabels.add(key, (ctx) => drawCityBanner(ctx, { name: city.name, pop: city.pop, color, capital, hp, growth, production, glyph, garrison, air, stock }));
       board.position.copy(tile.center).multiplyScalar(this.terrain.centerRadius[city.tile] + 0.03 * s);
       this.cityBoards.push(board);
     }

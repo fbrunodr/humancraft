@@ -395,8 +395,8 @@ const bodega: Build = (l) => {
   return out;
 };
 // An espadería: a Toledo sword forge, its steel famous across Europe. A
-// stone hall with a tiled roof and a tall square stack from the forges; on
-// the mill race beside it a water wheel driving the tilt hammer within; in
+// stone hall with a tiled roof and a tall square stack from the forges; a
+// great grindstone on its frame beside it, where the blades are ground; in
 // the yard anvils, the quenching trough, a heap of charcoal and the iron
 // bars come up from the mines.
 const espaderia: Build = (l) => {
@@ -413,12 +413,11 @@ const espaderia: Build = (l) => {
   for (const k of [0.22, 0.38]) out.push(onFace(b, 'front', k * b.w, hh * 0.6, 0.0026, 0.0034, ES_DARK, E));
   out.push(...gable(b.w + 0.004, b.d + 0.004, b.d * 0.34, roof, { x: b.x, y: hh, z: b.z }, false, stone));
   out.push(...chimney(0.0042, hh * 1.55, 0.0042, stone, { x: b.x + b.w * 0.3, z: b.z - b.d * 0.12 }, 0x2a2420), ...box(0.0052, 0.0012, 0.0052, ES_GRANITE, { x: b.x + b.w * 0.3, y: hh * 1.55, z: b.z - b.d * 0.12 }, 0x1e1a16));
-  // The mill race along the hall's side, the wheel in it.
-  const rx = b.x - b.w / 2 - 0.0028, rw = 0.0034;
-  out.push(...box(rw + 0.0012, 0.0012, 2 * l.ld * 0.96, ES_GRANITE, { x: rx, z: 0 }, 0x3a6a8a));
-  out.push(P(new THREE.CylinderGeometry(0.0048, 0.0048, 0.0012, 10), 0x6a4a30, { x: rx, y: 0.0044, z: b.z + 0.0004, rz: Math.PI / 2 }));
-  out.push(cyl(0.0006, 0.0006, 0.0048, 5, 0x3a3028, { x: rx + 0.0034, y: 0.0044, z: b.z + 0.0004, rz: Math.PI / 2 }));
-  for (let i = 0; i < 4; i++) out.push(P(new THREE.BoxGeometry(0.0018, 0.0005, 0.0104), 0x4a3220, { x: rx, y: 0.0044, z: b.z + 0.0004, rx: (i * Math.PI) / 4 })); // the paddles
+  // The grindstone beside the hall, on its timber frame: the blades are ground and polished on it.
+  const gx = b.x - b.w / 2 - 0.0042, gz = b.z + b.d * 0.15;
+  for (const k of [-1, 1]) out.push(...box(0.0008, 0.0042, 0.0052, 0x6a4a30, { x: gx + k * 0.0012, z: gz }));
+  out.push(P(new THREE.CylinderGeometry(0.0034, 0.0034, 0.0011, 12), 0x9a958a, { x: gx, y: 0.0044, z: gz, rz: Math.PI / 2 }));
+  out.push(cyl(0.0004, 0.0004, 0.0036, 5, 0x3a3028, { x: gx + 0.0018, y: 0.0044, z: gz, rz: Math.PI / 2 }));
   // The yard: anvils, the trough, charcoal, bars, finished blades in a rack.
   out.push(...anvil(0.0022, { x: b.x - b.w * 0.25, z: fz + 0.006 }), ...anvil(0.0022, { x: b.x + b.w * 0.15, z: fz + 0.0075, ry: 0.4 }));
   out.push(...box(0.006, 0.0018, 0.0024, ES_GRANITE, { x: l.lw * 0.12, z: l.ld * 0.75 }, 0x2a4a5a));
@@ -776,12 +775,11 @@ const safafir: Build = (l) => {
   for (const f of ['front', 'left'] as Face[]) out.push(onFace(wb, f, 0, b.h + 0.0046, 0.0032, 0.0036, IQ_DARK, E));
   return out;
 };
-// A water mill under a noria, as on the Euphrates at Hit and Haditha: the
-// great wooden wheel turned by the canal lifts the water in pots on its
-// rim and spills it into a trough on an aqueduct of pointed arches, which
-// carries it to the mill house; there it turns the stones that grind the
-// grain. The mill house whitewashed, a dome over the stones; grain sacks
-// and a cart at its door.
+// A mill of the Euphrates towns: the mill house whitewashed, a dome over
+// the stones that grind the grain; beside it the threshing floor, a round
+// of beaten earth where the ox treads the sheaves, its beam on a post;
+// grain sacks and a cart at the door. (Once under a great water wheel, a
+// noria on a canal: no water on a town's lot now.)
 const naura: Build = (l) => {
   const wall = pick(l, IQ_WALL), dome_ = pick(l, IQ_DOME), out: G[] = [];
   const hh = wallHeight(1) * 1.3, b: Body = { ...place(l, 0.5, 0.42, 0), h: hh };
@@ -789,28 +787,17 @@ const naura: Build = (l) => {
   b.z = -l.ld + 0.007 + b.d / 2;
   const fz = b.z + b.d / 2;
   out.push(patch(2 * l.lw * 0.98, 2 * l.ld * 0.98, 0xd0c4a8));
-  // The canal down the lot's side, between its brick banks.
-  const cx = -l.lw * 0.72, cw = Math.min(0.009, l.lw * 0.4);
-  out.push(patch(cw, 2 * l.ld * 0.98, 0x4a7a8a, cx, 0, 0.0006));
-  for (const sd of [-1, 1]) out.push(...box(0.0012, 0.0012, 2 * l.ld * 0.98, IQ_BRICK, { x: cx + sd * (cw / 2 + 0.0006), z: 0 }));
   // The mill house and its dome.
   out.push(...box(b.w, hh, b.d, wall, { x: b.x, z: b.z }));
   out.push(...arch(b, 'front', -b.w * 0.15, 0, 0.0058, hh * 0.55, IQ_DARK, true, E), onFace(b, 'front', b.w * 0.25, hh * 0.55, 0.0024, 0.003, IQ_DARK, E));
   out.push(ring(b.w, 0.0016, b.d, wall, { x: b.x, y: hh, z: b.z }));
   const dr = Math.min(b.w, b.d) * 0.32;
   out.push(cyl(dr, dr, 0.002, 8, wall, { x: b.x, y: hh, z: b.z }), dome(dr, dome_, { x: b.x, y: hh + 0.002, z: b.z, sy: 1.1 }));
-  // The noria: a great closed wheel on its axle between two stone piers, pots round its rim.
-  const R = Math.min(0.011, l.ld * 0.42), wz = b.z + b.d * 0.1, ay = R + 0.0006;
-  out.push(P(new THREE.CylinderGeometry(R, R, 0.0012, 14, 1, false), 0x6a4a30, { x: cx, y: ay, z: wz, rz: Math.PI / 2 }));
-  out.push(P(new THREE.CylinderGeometry(R * 0.82, R * 0.82, 0.00125, 14, 1, false), 0x7a5a3a, { x: cx, y: ay, z: wz, rz: Math.PI / 2 }));
-  for (let i = 0; i < 3; i++) out.push(P(new THREE.BoxGeometry(0.0013, 0.0004, R * 1.9), 0x4a3220, { x: cx, y: ay, z: wz, rx: (i * Math.PI) / 3 }));
-  for (const sd of [-1, 1]) out.push(...box(0.0016, ay + 0.0006, 0.0022, IQ_BRICK, { x: cx + sd * 0.0024, z: wz }));
-  out.push(cyl(0.0005, 0.0005, 0.0064, 5, 0x3a3028, { x: cx + 0.0032, y: ay, z: wz, rz: Math.PI / 2 }));
-  // The aqueduct from the wheel's top to the mill: a wall on pointed arches, the trough along it.
-  const ax0 = cx + 0.0026, ax1 = b.x - b.w / 2, aw = ax1 - ax0, ah = R * 2 + 0.0004, aq: Body = { x: (ax0 + ax1) / 2, z: wz, w: aw, d: 0.0022, y: 0, h: ah };
-  out.push(...box(aw, ah, 0.0022, IQ_BRICK, { x: aq.x, z: wz }, 0x4a7a8a));
-  const na = Math.max(1, Math.floor(aw / 0.006));
-  for (const a of bays(aw, na)) for (const f of ['front', 'back'] as Face[]) out.push(...arch(aq, f, a, 0, Math.min(0.0036, aw / na * 0.62), ah * 0.5, 0x6a5a48, true, E));
+  // The threshing floor beside it: a round of beaten earth in a low kerb, the ox's beam on its post, sheaves by it.
+  const tx = -l.lw * 0.42, tz = b.z + b.d * 0.1, tr = Math.min(0.0095, l.lw * 0.42);
+  out.push(cyl(tr, tr, 0.0005, 14, 0xc4b48e, { x: tx, z: tz }), P(new THREE.CylinderGeometry(tr + 0.0006, tr + 0.0006, 0.0011, 14, 1, true), IQ_BRICK, { x: tx, y: 0.00055, z: tz }));
+  out.push(cyl(0.0005, 0.0005, 0.0046, 5, IQ_WOOD, { x: tx, z: tz }), ...box(tr * 1.3, 0.0005, 0.0005, IQ_WOOD, { x: tx + tr * 0.6, y: 0.0036, z: tz }));
+  for (const [dx, dz] of [[-0.45, 0.5], [0.35, -0.55], [-0.6, -0.3]] as const) out.push(cone(0.0013, 0.0034, 6, 0xd2b45a, { x: tx + dx * tr, z: tz + dz * tr }));
   // Sacks of grain and of flour; a cart at the door.
   out.push(...sacks(5, 0.0013, 0xe8dcc0, { x: b.x - b.w * 0.2, z: fz + 0.0034 }));
   out.push(...cart(0.0072, IQ_WOOD, 0x3a2a20, { x: b.x + b.w * 0.05, z: l.ld * 0.72, ry: Math.PI * 0.95 }));

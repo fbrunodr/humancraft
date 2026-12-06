@@ -612,7 +612,7 @@ export class UI {
       if (what) lines.push(`${what} ${outStr(o)}`);
     }
     const res = g.resourceFor(t, HUMAN);
-    if (res) { const d = resourceDef(res); lines.push(`${icon(resourceIcon(res))} <b>${esc(d.name)}</b> <small>${d.kind}</small> ${outStr(d.yields, true)}${d.kind === 'luxury' ? `<br><small>Its first copy: ${bonusStr(empireBonus(res, g.players[HUMAN]!.era))} to your whole civilization</small>` : d.kind === 'strategic' ? '<br><small>Owned: needed for some units and buildings</small>' : ''}`); }
+    if (res) { const d = resourceDef(res); lines.push(`${icon(resourceIcon(res))} <b>${esc(d.name)}</b> <small>${d.kind}</small> ${outStr(d.yields, true)}${d.kind === 'luxury' ? `<br><small>First copy ${bonusStr(empireBonus(res, g.players[HUMAN]!.era))}</small>` : d.kind === 'strategic' ? '<br><small>Owned: needed for some units and buildings</small>' : ''}`); }
     // What is built on it: its improvement, whose it is, and what it adds (as that civ has learned to work it); one being built.
     if (tc && !isTown(g.use[t]) && !g.wondersAt(t).length) {
       const b = g.builtAt(t), k = g.improvementAt(t);

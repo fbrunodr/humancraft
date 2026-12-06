@@ -1331,17 +1331,17 @@ const kaufhaus: Build = (l) => {
   return out;
 };
 // A Speicherstadt warehouse (Hamburg's free port, 1885 on): six floors of
-// red brick straight up out of the canal, its gables stepped and pinnacled,
-// a column of loading doors in green from the water to the hoist in the
-// gable, a copper turret on the corner; a barge moored below with its
-// load of sacks and crates.
+// red brick, its gables stepped and pinnacled, a column of loading doors
+// in green from the yard to the hoist in the gable, a copper turret on the
+// corner; in the yard below a dray with its load of sacks, and crates.
+// (Its canal and barge are gone: no water on a town's lot.)
 const speicher: Build = (l) => {
   const brick = pick(l, [0x8a3e2c, 0x7e3a2a, 0x94442e]), out: G[] = [];
   out.push(patch(2 * l.lw * 0.98, 2 * l.ld * 0.98, 0x9a948a));
-  // The canal along the front, its quay edge.
+  // The loading yard along the front, in setts.
   const cw = Math.min(0.016, l.ld * 0.62), cz = l.ld - cw / 2 - 0.0005;
-  out.push(patch(2 * l.lw * 0.98, cw, 0x3a5a6a, 0, cz, 0.0006), ...box(2 * l.lw * 0.98, 0.0012, 0.0008, 0x8a8478, { x: 0, z: cz - cw / 2 + 0.0005 }));
-  // The warehouse, straight out of the water's edge.
+  out.push(patch(2 * l.lw * 0.98, cw, 0x7a746a, 0, cz, 0.0006));
+  // The warehouse, straight up from the yard's edge.
   const wd = 2 * l.ld - cw - 0.004, wb: Body = { x: 0, z: cz - cw / 2 - wd / 2, w: 2 * l.lw * 0.9, d: wd, y: 0, h: l.H * 1.1 };
   out.push(...box(wb.w, wb.h, wb.d, brick, { x: 0, z: wb.z }), ...bands(wb, [wb.h * 0.17, wb.h * 0.5, wb.h * 0.83], 0.0009, 0xc8a878));
   const ws = { floors: 6, base: 0.0012, storey: (wb.h - 0.002) / 6 };
@@ -1362,10 +1362,10 @@ const speicher: Build = (l) => {
   // The corner turret.
   const tx = wb.w / 2 - 0.0026, tz = wb.z + wd / 2 - 0.0026;
   out.push(cyl(0.003, 0.003, 0.0085, 8, brick, { x: tx, y: wb.h, z: tz }), cone(0.0036, 0.0085, 8, BE_COPPER, { x: tx, y: wb.h + 0.0085, z: tz }));
-  // The barge at the quay.
+  // In the yard under the hoists: a dray loaded with sacks, crates stacked for the next lift.
   const bz = cz + 0.0005, bl = 2 * l.lw * 0.62;
-  out.push(...prism([[-bl / 2, bz + 0.0028], [bl / 2 - 0.003, bz + 0.0028], [bl / 2, bz], [bl / 2 - 0.003, bz - 0.0028], [-bl / 2, bz - 0.0028]], 0.0018, 0x2a2a2a, { y: 0.0002 }, 0x5a4a3a));
-  out.push(...sacks(4, 0.0011, 0xd8c8a0, { x: -bl * 0.2, y: 0.002, z: bz }), ...crates(3, 0.0022, 0x8a6a4a, { x: bl * 0.15, y: 0.002, z: bz }));
+  out.push(...cart(Math.min(0.0085, bl * 0.4), 0x5a4030, 0x2a2a2a, { x: -bl * 0.2, z: bz, ry: Math.PI / 2 }), ...sacks(4, 0.0011, 0xd8c8a0, { x: -bl * 0.2, y: 0.0028, z: bz }));
+  out.push(...crates(5, 0.0024, 0x8a6a4a, { x: bl * 0.2, z: bz }));
   return out;
 };
 

@@ -108,6 +108,8 @@ export interface CityBanner {
   readonly production: number | null;  // 0..1 of what it builds (null: nothing, or another civ's)
   readonly glyph: IconKey | null;      // what it builds
   readonly garrison?: number;          // the units holding it (they aren't shown on its tile): a shield, and their number past one
+  readonly air?: number;               // aircraft based in it (they hold nothing: a city with these alone is anyone's who walks in): an aircraft
+  readonly stock?: IconKey | null;     // what else lies in it and defends nothing: weapons spent in one strike (a bomb), ships in port (a ship)
 }
 
 // A city's banner (a 512 × 112 cell): its size in a roundel, its name on its
@@ -117,7 +119,7 @@ export interface CityBanner {
 export function drawCityBanner(ctx: CanvasRenderingContext2D, b: CityBanner): void {
   ctx.font = '700 34px "JetBrains Mono", ui-monospace, monospace';
   const label = b.name.toUpperCase();
-  const star = b.capital ? 34 : 0, glyph = b.glyph ? 54 : 0, held = b.garrison ? 50 : 0;
+  const star = b.capital ? 34 : 0, glyph = b.glyph ? 54 : 0, held = (b.garrison ? 50 : 0) + (b.air ? 44 : 0) + (b.stock ? 44 : 0);
   const textW = Math.min(330 - star - held, ctx.measureText(label).width);
   const w = 74 + star + textW + 26 + held + glyph, h = 64;
   const x = (512 - w) / 2, y = 14;
@@ -181,8 +183,12 @@ export function drawCityBanner(ctx: CanvasRenderingContext2D, b: CityBanner): vo
   ctx.fillStyle = ink;
   ctx.fillText(label, tx, ty + 2.5, textW);
   // (Held: a shield in its civ's ink, the number of its units on it past one.)
+  // (Then what holds nothing: its aircraft, and what else lies in it.)
+  let mx = x + w - glyph - 36;
+  if (b.stock) { drawIcon(ctx, b.stock, mx, ty, 28, ink); mx -= 44; }
+  if (b.air) { drawIcon(ctx, 'plane', mx, ty, 30, ink); mx -= 44; }
   if (b.garrison) {
-    const sx = x + w - glyph - 36;
+    const sx = mx;
     drawIcon(ctx, 'shield', sx, ty, 34, ink);
     if (b.garrison > 1) {
       ctx.font = '700 19px "JetBrains Mono", ui-monospace, monospace';

@@ -1195,14 +1195,14 @@ const kaufhaus: Build = (l) => {
   out.push(...tree(l.lw * 0.62, -l.ld * 0.7, 0.85, 0x4f6e38));
   return out;
 };
-// A Gerberhaus: a tanners' works by the stream. The house tall and narrow,
+// A Gerberhaus: a tanners' works. The house tall and narrow,
 // its upper storeys and the roof's gable opened in slatted galleries where
 // the hides hung to dry in the draught; below, tanning pits and vats in
-// the yard, hides stretched on frames, a heap of oak bark for the tannin,
-// the stream along the back.
+// the yard, hides stretched on frames, a heap of oak bark for the tannin.
+// (No stream on its lot: a strip of water ending at the lot's edge read as a carpet.)
 const gerberhaus: Build = (l) => {
   const infill = pick(l, FW_INFILL), oak = pick(l, FW_OAK), roof = pick(l, FW_ROOF), out: G[] = [];
-  out.push(patch(2 * l.lw * 0.98, 2 * l.ld * 0.98, 0x7d9a55), patch(2 * l.lw * 0.98, Math.min(0.008, l.ld * 0.3), 0x4a7a9a, 0, -l.ld * 0.98 + Math.min(0.008, l.ld * 0.3) / 2, 0.0006));
+  out.push(patch(2 * l.lw * 0.98, 2 * l.ld * 0.98, 0x7d9a55));
   const b0 = place(l, 0.5, 0.46, l.ld * 0.98), b = { ...b0, x: -l.lw * 0.94 + b0.w / 2, z: Math.min(b0.z, -l.ld * 0.98 + Math.min(0.008, l.ld * 0.3) + 0.002 + b0.d / 2), h: wallHeight(l.floors > 1 ? 2 : 1) * 1.15 };
   const front = b.z + b.d / 2, g0 = wallHeight(1) * 0.62;
   out.push(patch(2 * l.lw * 0.9, l.ld * 0.98 - front + l.ld * 0.0, 0x9a8a6a, 0, (front + l.ld * 0.98) / 2, 0.0005));
