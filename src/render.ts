@@ -21,7 +21,8 @@ import { buildPropGeometry, catalogEntry, turfFarGeometry, CATALOG, CATALOG_KIND
 import { FLORA_KEEP } from './floraData.ts';
 import { BUILDING_KINDS, buildBuildingGeometry, type BuildingKind } from './buildingCatalog.ts';
 import { useOf } from './houseKit.ts';
-import { WORKS_VARIANT, houseFarGeometry, houseGeometry, houseSmoke, isHouseKind, parseHouseKind, type HouseKind } from './houses.ts';
+import type { Sound } from './sfx.ts';
+import { WORKS_VARIANT, houseFarGeometry, houseGeometry, houseSmoke, isEarthenKind, isHouseKind, parseHouseKind, type HouseKind } from './houses.ts';
 import { isWonderModelKind, wonderGeometry, type WonderModelKind } from './wonderModels.ts';
 import { isFloraRural, isCropRural, isSmoothRural, roamOf, isRuralModelKind, ruralGeometry, ruralFarGeometry, hasRuralFar, ruralModelKind, standBeast, tallOf, type RuralModelKind } from './rural/models.ts';
 import { CityProps, tileFrame, SUMMIT_FLAT, SUMMIT_HOUSES, type CitySpot, type SinkSheet } from './cityProps.ts';
@@ -206,6 +207,8 @@ const ROAD_LAYER = 0.00002; // how far the surface sits above the edges
 // always covers the edges of the one under it and lies under the surface of the one over it.
 const JUNCTION_STEP = 0.00001;
 const PAINT_LAYER = 0.00001; // how far each layer of what a wonder lays on the ground sits over the one under it
+// A fight seen is heard for this long (seconds: its animation's length at most); blades meet this long after it starts.
+const HEARD_FOR = 14, CLASH_AT = 0.7;
 const ROAD_KERB = [0.62, 0.59, 0.54] as const;
 // What the road material draws (roadUv.z): a track's packed earth, paved
 // streets, a town's paving, asphalt, a railway (ballast, sleepers, rails).
@@ -397,8 +400,11 @@ export class GlobeRenderer {
   // (Only the walls textured, as stone: propMaterial.ts SURFACE_FRAGMENT, at a storey's size; their
   // towers plain, one colour: on their narrow faces the courses only made stripes.)
   private readonly wallMat: THREE.MeshStandardMaterial;
-  // (A town's houses: weathered, propMaterial.ts WEATHER_FRAGMENT.)
+  // (A town's houses of mudbrick and adobe, houses.ts EARTHEN: weathered, propMaterial.ts WEATHER_FRAGMENT.)
   private readonly houseMat: THREE.MeshStandardMaterial;
+  // The sound effects' player (sfx.ts), when the page has one: a sound, and in how many seconds.
+  sound: ((s: Sound, delay: number) => void) | null = null;
+  private heardUntil = 0;
   // (People, animals, plants: round, smooth-shaded.)
   private readonly smoothMat = makePropMaterial(0.25, 0.7, this.sunDir, undefined, true, this.floraTime);
   private readonly roamDepth = makeRoamDepthMaterial(this.floraTime);
@@ -776,7 +782,14 @@ export class GlobeRenderer {
     this.yieldBadges.mesh.userData['stat'] = 'yield icons';
     this.scene.add(this.yieldBadges.mesh);
     void document.fonts?.load('700 34px "JetBrains Mono"').then(() => { this.fontEpoch++; this.updateCities(); });
+    // What a fight sounds like, where the player sees it (`sound`, the game's: main.ts): what flies and bursts as the
+    // animation has it (unitView.ts Volleys), blades as the two sides meet.
+    this.unitView.volleys.sound = (s, at) => { if (at < this.heardUntil) this.sound?.(s, at - performance.now() / 1000); };
     g.onBattle = (u, t, style, result) => {
+      if (g.visible[t] || g.visible[u.tile]) {
+        this.heardUntil = performance.now() / 1000 + HEARD_FOR;
+        if (style === 'melee' || style === 'charge' || style === 'advance') this.sound?.('clash', CLASH_AT);
+      }
       // (A nuclear weapon on its way: the camera goes to where it will fall.)
       if (unitDef(u.type).nuke && g.explored[t]) this.focusOn(t);
       // (A city's units come out to fight: the attacker from its city, the defenders of the one attacked.)
@@ -1732,7 +1745,7 @@ export class GlobeRenderer {
           // (A farm's crops are drawn with the flora, and hide from high up as its understory does.)
           // (Shrubs and fences of cards are drawn with it too, casting their shadows as trees do.)
           const cards = isRuralModelKind(kind) && isFloraRural(kind), crop = cards && isCropRural(kind);
-          mesh = new THREE.InstancedMesh(instanceGeometry(this.geometryOf(kind), cap), isFloraKind(kind) || cards ? this.propMat : isRuralModelKind(kind) && isSmoothRural(kind) ? this.smoothMat : kind === 'wallSegment' || kind === 'wallGate' ? this.wallMat : isHouseKind(kind) ? this.houseMat : this.buildingMat, cap);
+          mesh = new THREE.InstancedMesh(instanceGeometry(this.geometryOf(kind), cap), isFloraKind(kind) || cards ? this.propMat : isRuralModelKind(kind) && isSmoothRural(kind) ? this.smoothMat : kind === 'wallSegment' || kind === 'wallGate' ? this.wallMat : isEarthenKind(kind) ? this.houseMat : this.buildingMat, cap);
           // (The turf belongs to its tile as its trees do: shown from as far.)
           mesh.userData['hideAbove'] = kind === 'turf' ? Infinity : isFloraKind(kind) ? HIDE_ABOVE[CATALOG[kind].layer] : Infinity;
           // (Crops hide once the camera is higher than they reach, cullProps.)
@@ -1782,7 +1795,7 @@ export class GlobeRenderer {
             for (const [name, attr] of Object.entries((house ? houseFarGeometry(kind) : turf ? turfFarGeometry() : rural ? ruralFarGeometry(kind as RuralModelKind) : this.farGeometryOf(kind as CatalogKind)).attributes)) geo.setAttribute(name, attr);
             geo.setAttribute('leafTint', leaf);
             if (rural) geo.setAttribute('wander', wander);
-            far = new THREE.InstancedMesh(geo, house ? this.houseMat : rural ? mesh.material : this.propMat, mesh.instanceMatrix.count);
+            far = new THREE.InstancedMesh(geo, house ? (isEarthenKind(kind) ? this.houseMat : this.buildingMat) : rural ? mesh.material : this.propMat, mesh.instanceMatrix.count);
             if (house) mesh.userData['farAt'] = HOUSE_FAR;
             if (rural) mesh.userData['farAt'] = RURAL_FAR;
             far.instanceMatrix = mesh.instanceMatrix;

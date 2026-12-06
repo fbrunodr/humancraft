@@ -1,0 +1,45 @@
+The music of Human craft
+
+Every piece is in the public domain. Each file here was rendered for this
+game from a free edition of the score published by the Mutopia Project
+(mutopiaproject.org): the notes are the edition's; the tempo, phrasing,
+dynamics and pedal were added in rendering, and some parts are played by
+other instruments than the edition names.
+
+Editions in the public domain (Mutopia Project):
+  Bach, Prelude in C major, BWV 846 (bach-prelude-c)
+  Bach, Air from the Orchestral Suite No. 3, BWV 1068, set for flute and guitar (bach-air)
+  Bach, Cello Suite No. 1, BWV 1007: Prelude (bach-cello)
+  Vivaldi, Concerto in A minor, RV 356, from L'estro armonico, Op. 3 (vivaldi-concerto)
+  Mozart, Eine kleine Nachtmusik, KV 525: Allegro, Romanze (mozart-nachtmusik, mozart-romanze)
+  Mozart, Sonata KV 331: Rondo alla turca (mozart-turca)
+  Beethoven, Für Elise, WoO 59 (beethoven-elise)
+  Schumann, Kinderszenen, Op. 15: Träumerei (schumann-traumerei)
+  Gounod, Ave Maria, for violin and piano; the violin's part played by a flute (gounod-ave-maria)
+  Grieg, Peer Gynt Suite No. 1, Op. 46: The Death of Åse, Anitra's Dance (grieg-aase, grieg-anitra)
+  Satie, Gymnopédie No. 1 (satie-gymnopedie)
+  Debussy, Suite bergamasque: Clair de lune (debussy-clair)
+  Debussy, Première Arabesque (debussy-arabesque)
+
+Editions under a Creative Commons Attribution licence:
+  Liszt, Consolation No. 3, S. 172 (liszt-consolation)
+    Typeset by Ryan Prince for the Mutopia Project, after Breitkopf & Härtel, 1850.
+    Creative Commons Attribution 3.0: creativecommons.org/licenses/by/3.0
+  Pachelbel, Canon per 3 violini e basso (pachelbel-canon)
+    Typeset by Michael Fischer v. Mollard for the Mutopia Project.
+    Creative Commons Attribution 4.0: creativecommons.org/licenses/by/4.0
+    The violins' parts are played here by string sections.
+
+Instruments:
+  Salamander Grand Piano, by Alexander Holm; SoundFont version by the
+  FreePats project (freepats.zenvoid.org).
+  Creative Commons Attribution 3.0: creativecommons.org/licenses/by/3.0
+
+  MuseScore_General SoundFont (MIT licence):
+    FluidR3 (original version) by Frank Wen, Copyright (c) 2000-02
+    Mono conversion (FluidR3Mono) by Michael Cowgill, Copyright (c) 2014-17
+    Adaptation for MuseScore_General.sf2 by S. Christian Collins, Copyright (c) 2018-19
+    Temple Blocks instrument provided by Ethan Winer, Copyright (c) 2002
+    Drumline Cymbals provided by Michael Schorsch, Copyright (c) 2016
+
+Rendered with FluidSynth (fluidsynth.org).

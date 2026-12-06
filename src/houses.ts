@@ -42,6 +42,11 @@ const TOWER_HEIGHT: readonly number[] = [1, 1.3, 0.8, 1.45, 0.9];
 export type HouseKind = `house|${Style}|${string}`;
 export const houseKind = (style: Style, fp: Footprint, floors: Floors, variant: number): HouseKind => `house|${style}|${fp}|${floors}|${variant % HOUSE_VARIANTS}`;
 export const isHouseKind = (k: string): k is HouseKind => k.startsWith('house|');
+// The styles of mudbrick and adobe: flat as painted, their walls read as card; these alone are shaded as they stand
+// (ground), trimmed (houseKit.ts trim), each house its own tint (cityProps.ts) and weathered in the shader
+// (render.ts). Every other style stands as it was drawn.
+export const EARTHEN: ReadonlySet<Style> = new Set<Style>(['nile', 'mesopotamian', 'windcatcher']);
+export const isEarthenKind = (k: string): boolean => isHouseKind(k) && EARTHEN.has(parseHouseKind(k).style);
 export function parseHouseKind(k: HouseKind): { style: Style; fp: Footprint; floors: Floors; variant: number } {
   const [, style, fp, floors, v] = k.split('|');
   return { style: style as Style, fp: fp as Footprint, floors: Number(floors) as Floors, variant: Number(v) };
@@ -532,8 +537,8 @@ export function houseGeometry(kind: HouseKind, shaded = true): G {
     try {
       if (trade) built = lot.use === 'shop' ? trade.shops[variant % VARIANTS === 2 ? 0 : 1](lot) : trade.works(lot);
       else {
-        Object.assign(VARIANT, { free: true, v: variant, body: null, wall: null, roof: null, roofY: null });
-        try { built = [...STYLE_BUILD[style](lot), ...wing(lot)]; built.push(...trim(lot, built)); } finally { VARIANT.free = false; }
+        Object.assign(VARIANT, { free: true, earthen: EARTHEN.has(style), v: variant, body: null, wall: null, roof: null, roofY: null });
+        try { built = [...STYLE_BUILD[style](lot), ...wing(lot)]; if (VARIANT.earthen) built.push(...trim(lot, built)); } finally { VARIANT.free = false; }
       }
     } finally { SMOKE.at = null; }
     const parts = built.map((p) => p.index ? p.toNonIndexed() : p);
@@ -545,7 +550,7 @@ export function houseGeometry(kind: HouseKind, shaded = true): G {
     g.setAttribute('leafMask', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
     g.computeVertexNormals();
     if (!shaded) return g;
-    ground(g);
+    if (EARTHEN.has(style)) ground(g);
     cache.set(kind, g);
   }
   return g;

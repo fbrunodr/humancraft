@@ -279,6 +279,8 @@ export class Sheets {
   private closePicker(): void { this.picking = null; this.pick.classList.add('hidden'); this.pick.innerHTML = ''; }
   // A letter came: the Diplomacy sheet opened on it.
   showLetters(): void { this.draft = null; this.dipTab = 'trade'; this.open = 'diplomacy'; this.notice = ''; this.render(); }
+  // The diplomacy sheet on one civilization (a click on its city: main.ts).
+  showCiv(civ: number): void { this.draft = null; this.civ = civ; this.dipTab = 'civs'; this.open = 'diplomacy'; this.notice = ''; this.render(); }
   // Opens a sheet (if it is not the one open).
   show(k: SheetKind): void { if (this.open !== k) this.toggle(k); }
 

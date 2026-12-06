@@ -588,7 +588,7 @@ export class UnitView {
   };
   private readonly shown = new Map<number, Shown>();
   private corpses: Corpse[] = [];
-  private readonly volleys: Volleys;
+  readonly volleys: Volleys;
   readonly size: number; // a figure's height, world units
   private now = 0; // the time of the frame drawn last (seconds)
   private readonly frustum = new THREE.Frustum();
@@ -1741,6 +1741,8 @@ const PUFF_FRAGMENT = /* glsl */ `
   }`;
 
 export class Volleys {
+  // What is heard of it (the game's: render.ts): a volley as it goes off, what lands, what bursts; each at its time (seconds, as `now`).
+  sound: ((s: Projectile | 'impact' | 'explosion' | 'flak' | 'nuke', at: number) => void) | null = null;
   readonly lines: THREE.LineSegments;
   private readonly arrows: { from: THREE.Vector3; to: THREE.Vector3; t0: number; dur: number; kind: Projectile }[] = [];
   private readonly puffs: Puff[] = [];
@@ -1822,6 +1824,7 @@ export class Volleys {
         this.puff(lifted(0.4), t0 + dur + 0.05, 1.4, 0.6, 2.2, 0.5, 0xa89878, 0.25);
       }
     }
+    if (fire.length) { this.sound?.(kind, Math.min(...fire)); if (kind !== 'arrow' && kind !== 'bullet') this.sound?.('impact', Math.min(...land)); }
     return { fire, land };
   }
 
@@ -1835,6 +1838,7 @@ export class Volleys {
   // bomb's: a flash, a ball of fire, earth thrown up, and smoke climbing
   // over it (a nuclear one's in a tall column with its cap).
   burst(at: THREE.Vector3, now: number, big: number): void {
+    this.sound?.('explosion', now);
     const up = (this.flatUp ?? at).clone().normalize(), lifted = (h: number) => at.clone().addScaledVector(up, h * this.size);
     this.puff(lifted(0.6 * big), now, 0.16, 1.6 * big, 3.2 * big, 1, 0xfff4c0, 0);
     this.puff(lifted(0.9 * big), now + 0.04, 0.6, 1.4 * big, 3.4 * big, 1, 0xff8a28, 0.7);
@@ -1847,6 +1851,7 @@ export class Volleys {
   // blast reaches): a ball of light over the whole tile, the fireball swelling and darkening, dust driven out along
   // the ground, a stem of smoke climbing, and its cap spreading over it, which stands a long while.
   mushroom(at: THREE.Vector3, now: number, tile: number, reach: number): void {
+    this.sound?.('nuke', now);
     const up = (this.flatUp ?? at).clone().normalize(), big = 0.75 + 0.25 * reach, T = tile * big;
     const lifted = (h: number) => at.clone().addScaledVector(up, h * this.size);
     const e = new THREE.Vector3(1, 0, 0).cross(up).normalize(), n = up.clone().cross(e);
@@ -1869,6 +1874,7 @@ export class Volleys {
 
   // An anti-aircraft shell bursting in the air at `at`: a flash and a small dark puff that hangs there.
   flak(at: THREE.Vector3, now: number): void {
+    this.sound?.('flak', now);
     this.puff(at, now, 0.12, 0.5, 1.1, 1, 0xfff0b0, 0);
     this.puff(at, now + 0.03, 1.6, 0.6, 1.5, 0.7, 0x2a2826, 0.08);
   }

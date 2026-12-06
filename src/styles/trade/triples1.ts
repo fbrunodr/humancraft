@@ -215,7 +215,8 @@ const kafeneion: Build = (l) => {
   out.push(...awning(b.w - 0.006, 0.0075, [0x3f6a4a, 0xeee6d2], { x: b.x, y: s.base + s.storey * 0.69, z: front + 0.0003, tilt: 0.32, stripes: 7 }));
   out.push(valance(b.w - 0.006, 0.0075, 0.0009, 0x3f6a4a, { x: b.x, y: s.base + s.storey * 0.69, z: front + 0.0003, tilt: 0.32 }));
   // The upper floor: French windows on balconies; the cornice, a balustrade round the roof, urns.
-  grWindows(b, l, s, 1, shut, Math.max(2, Math.min(6, Math.floor(b.w / 0.0105))), out);
+  // (Its own two floors, whatever its lot's: none over its roof.)
+  grWindows(b, { floors: 2 }, s, 1, shut, Math.max(2, Math.min(6, Math.floor(b.w / 0.0105))), out);
   out.push(...box(b.w + 0.002, 0.0012, b.d + 0.002, GR_MARBLE, { x: b.x, y: h - 0.001, z: b.z }, 0xb8b0a0));
   out.push(ringBox(b.w, 0.0026, b.d, GR_MARBLE, b.x, h + 0.0002, b.z), hip(b.w - 0.0012, b.d - 0.0012, Math.min(b.w, b.d) * 0.16, GR_ROOF, { x: b.x, y: h + 0.0002, z: b.z }));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) out.push(...urn(GR_MARBLE, b.x + sx * (b.w / 2 - 0.0008), h + 0.0028, b.z + sz * (b.d / 2 - 0.0008)));
@@ -289,7 +290,7 @@ const kapnapothiki: Build = (l) => {
   out.push(...box(b.w, b.h, b.d, wall, { x: b.x, z: b.z }), ...box(b.w + 0.0016, s.base + 0.002, b.d + 0.0016, 0xb8b0a0, { x: b.x, z: b.z }));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) out.push(...box(0.0022, b.h - 0.0004, 0.0022, GR_MARBLE, { x: b.x + sx * (b.w / 2 - 0.0008), z: b.z + sz * (b.d / 2 - 0.0008) }));
   // Row on row of small shuttered windows, all round, for the air the leaf needs.
-  for (const f of ['front', 'left', 'right'] as Face[]) out.push(...windows(b, f, { ...s, w: 0.0022, h: s.storey * 0.36, spacing: Math.max(0.0066, b.w / 8), sill: s.storey * 0.36, color: 0x3a3a3a, frame: GR_MARBLE, ...(f === 'front' ? { shutter: shut } : {}) }));
+  for (const f of ['front', 'left', 'right'] as Face[]) out.push(...windows(b, f, { ...s, w: 0.0022, h: s.storey * 0.36, spacing: Math.max(0.0066, b.w / 8), sill: s.storey * 0.36, color: 0x3a3a3a, frame: GR_MARBLE, ...(f === 'front' ? { shutter: shut, doorW: 0.0082 } : {}) }));
   out.push(...doubleDoor({ ...b, z: fz - b.d / 2 }, 'front', 0, 0.0064, s.storey * 0.7, 0x5a3e28, GR_MARBLE, E * 3));
   out.push(onFace(b, 'front', 0, s.base + s.storey * 0.8, 0.012, 0.0024, GR_MARBLE, E * 3), onFace(b, 'front', 0, s.base + s.storey * 0.85, 0.009, 0.0012, 0x5a5048, E * 4)); // the firm's plaque
   out.push(...box(b.w + 0.002, 0.0012, b.d + 0.002, GR_MARBLE, { x: b.x, y: b.h - 0.001, z: b.z }, 0xb8b0a0));

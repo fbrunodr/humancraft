@@ -176,7 +176,9 @@ export const TRIPLE_STYLES = {
       const fw = faceWidth(nb, f), n = Math.max(2, Math.floor(fw / 0.0045)), rows = Math.max(1, Math.floor(nh / 0.0045));
       for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) out.push(tilted(nb, f, -fw / 2 + (i + 0.5) * (fw / n), (r + 0.5) * (nh / rows), 0.0026, 0.0026, Math.PI / 4, namako, E * 2));
     }
-    for (const f of ALL) out.push(...windows(b, f, { ...s, floors: l.floors - 1, base: s.base + s.storey, w: 0.0024, h: s.storey * 0.32, spacing: 0.016, sill: s.storey * 0.35, color: 0x2b2f33, frame: tile }));
+    // (On the front, from the first floor whose windows clear the door and its eave.)
+    const over = Math.max(1, Math.ceil((0.0116 - s.base) / s.storey - 0.35));
+    for (const f of ALL) { const f0 = f === 'front' ? over : 1; if (l.floors > f0) out.push(...windows(b, f, { ...s, floors: l.floors - f0, base: s.base + f0 * s.storey, w: 0.0024, h: s.storey * 0.32, spacing: 0.016, sill: s.storey * 0.35, color: 0x2b2f33, frame: tile })); }
     // A heavy door under a small eave.
     const front = b.z + b.d / 2;
     out.push(onFace(b, 'front', 0, 0, 0.0058, 0.009, 0x2b2f33, E * 4), ...box(0.0095, 0.0008, 0.003, tile, { x: b.x, y: 0.0102, z: front + 0.0015 }));

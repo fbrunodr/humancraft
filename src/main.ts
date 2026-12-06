@@ -14,15 +14,22 @@ import { VERSION } from './version.ts';
 import { trueStartsOf } from './mapPaint.ts';
 import { putSave, getSave, downloadSave, pickSave, AUTOSAVE } from './saveStore.ts';
 import { GlobeRenderer, RESOLUTIONS, type DebugView, type Selection, type TileMark } from './render.ts';
-import { UI, assertNever, attackInput, modeOf, wonderPicked, tip, type Action, type Placing, type NextStep } from './ui.ts';
+import { UI, assertNever, attackInput, modeOf, wonderPicked, tip, noticeLook, type Action, type Placing, type NextStep } from './ui.ts';
 import { Sheets } from './sheets.ts';
 import { gameLogId } from './gameLog.ts';
 import { USE, ERAS, type EraIndex } from './cities.ts';
 import { ERA_ART } from './eraArt.ts';
+import { startMusic } from './audio.ts';
+import { startEffects, type Sound } from './sfx.ts';
 import type { ArchCiv } from './architecture.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey, isMapScript, tileCount, unitDef, domainOf, isWonder, type MapScriptKey, type MapSizeKey } from './rules.ts';
 import { canShoot } from './unitClasses.ts';
 
+// The soundtrack, from the first screen on (audio.ts).
+const music = startMusic();
+// The sound effects (sfx.ts). Every button pressed is heard.
+const effects = startEffects();
+addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('button, select, [data-sheet], [data-notice]')) effects.play('click'); }, true);
 const isMapSize = (s: string): s is MapSizeKey => s in MAP_SIZES;
 
 // The dev tools (each its own page), and what each is for.
@@ -238,6 +245,7 @@ function showStartScreen(): void {
 function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScene } | null = null): void {
   const sizeKey = game.options.size, seed = game.seed;
   const view = new GlobeRenderer(document.getElementById('c') as HTMLCanvasElement, game);
+  view.sound = (snd, delay) => effects.play(snd, delay);
   view.allowWalk = false; // (the ground is walked on the dev pages only: V is a missionary's key here)
   const ui = new UI(game, act);
   // (Dev: the game to look at from the console: select a unit, redraw.)
@@ -347,6 +355,12 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
         <label class="opt">Clouds <input type="checkbox" data-set="clouds" ${view.clouds ? 'checked' : ''}></label>
         <label class="opt">Blue sky <input type="checkbox" data-set="blueSky" ${view.blueSky ? 'checked' : ''}></label>
       </div>
+      <span class="label">Sound</span>
+      <div class="sound">
+        <label class="opt">Effects <input type="range" data-set="effects" min="0" max="100" step="5" value="${Math.round(effects.volume * 100)}"></label>
+        <label class="opt">Music <input type="range" data-set="music" min="0" max="100" step="5" value="${Math.round(music.volume * 100)}"></label>
+        ${music.now && music.volume > 0 ? `<div class="opt piece"><small>${music.now.by} · ${music.now.title}</small><button data-menu="piece">Next piece</button></div>` : ''}
+      </div>
       <span class="label">Interface</span>
       <div class="opts">
         <label class="opt">Frame rate counter <input type="checkbox" data-set="fps" ${fpsBox.classList.contains('hidden') ? '' : 'checked'}></label>
@@ -389,6 +403,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
     const to = t.closest<HTMLElement>('[data-page]')?.dataset['page'];
     if (to === 'main' || to === 'settings' || to === 'controls' || to === 'log') { openMenu(true, to); return; }
     if (t === menuBox || t.dataset['menu'] === 'close') openMenu(false);
+    else if (t.dataset['menu'] === 'piece') { music.next(); openMenu(true, 'settings'); }
     else if (t.dataset['menu'] === 'new') location.reload();
     else if (t.closest<HTMLElement>('[data-menu]')?.dataset['menu'] === 'log') downloadLog();
     else if (t.dataset['menu'] === 'save') downloadSave(`human-craft-${game.players[HUMAN]!.name.toLowerCase()}-turn-${game.turn}.json`, saveGame(game));
@@ -403,8 +418,17 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
       case 'blueSky': view.setBlueSky(on); break;
       case 'fps': fpsBox.classList.toggle('hidden', !on); setPref('civ.fps', on); break;
       case 'view': setView(t.value as DebugView); break;
+      // (Its own memory: audio.ts. The page again, for the piece's name.)
+      case 'music': openMenu(true, 'settings'); break;
+      case 'effects': effects.play('built'); break; // (how loud it is now)
     }
     saveSettings(settings);
+  });
+  // (The music follows the slider as it is dragged.)
+  menuBox.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset['set'] === 'music') music.volume = Number(t.value) / 100;
+    if (t.dataset['set'] === 'effects') effects.volume = Number(t.value) / 100;
   });
   document.getElementById('hud')!.classList.remove('hidden');
 
@@ -578,9 +602,20 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
     const img = el.querySelector('img');
     if (img) { if (img.complete) el.classList.add('in'); else img.addEventListener('load', () => el.classList.add('in')); } else el.classList.add('in');
   }
+  // The news heard as it comes: a discovery, a city founded, something built (one sound a kind at a time).
+  let heard = game.messages[game.messages.length - 1];
+  const NEWS: Partial<Record<string, Sound>> = { science: 'discovery', flag: 'found', hammer: 'built' };
+  function hearNews(): void {
+    const from = heard ? game.messages.lastIndexOf(heard) + 1 : 0, kinds = new Set<Sound>();
+    for (const m of game.messages.slice(from)) { const s = NEWS[noticeLook(m.text)[0]]; if (s && (s !== 'found' || m.text.startsWith('Founded '))) kinds.add(s); /* (the player's own cities only) */ }
+    heard = game.messages[game.messages.length - 1];
+    let k = 0;
+    for (const s of kinds) effects.play(s, 0.35 * k++);
+  }
   function refresh(): void {
+    hearNews();
     const era = game.players[HUMAN]!.era;
-    if (era > eraSeen) { eraSeen = era; if (!lesson && !game.over) showEra(era); }
+    if (era > eraSeen) { eraSeen = era; if (!lesson && !game.over) { showEra(era); effects.play('era', 0.2); } }
     if (sel?.kind === 'unit' && sel.unit.dead) sel = null;
     if (sel?.kind === 'city' && sel.city.owner !== HUMAN) sel = { kind: 'tile', tile: sel.city.tile };
     const pc = placingCity();
@@ -717,6 +752,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
         if (sel?.kind === 'city' && sel.city.owner === HUMAN) game.buy(sel.city, a.currency);
         break;
       case 'endTurn':
+        effects.play('endTurn');
         endTurn();
         break;
       case 'next':
@@ -781,6 +817,9 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
       // Clicking cycles through own units on the tile, then the city.
       const options: Selection[] = game.unitsAt(t).filter((u) => u.owner === HUMAN).map((unit) => ({ kind: 'unit', unit }));
       const city = game.cityByTile.get(t);
+      // Another civilization's city, once met: its page in the diplomacy sheet. (Its center only, and with none of the
+      // player's units on it: a borough is ground units stand and are picked on.)
+      if (city && game.explored[t] && !options.length && city.owner !== HUMAN && game.players[city.owner]!.alive && game.met[HUMAN]![city.owner]) { sel = { kind: 'city', city }; placing = null; refresh(); sheets.showCiv(city.owner); return; }
       if (city && game.explored[t]) options.push({ kind: 'city', city });
       const idx = options.findIndex((o) =>
         (o?.kind === 'unit' && sel?.kind === 'unit' && o.unit === sel.unit) ||

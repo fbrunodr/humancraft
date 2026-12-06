@@ -123,7 +123,7 @@ export const optionName = (o: GrowthOption): string =>
 export interface NextStep { readonly label: string; readonly sub: string; readonly ready: boolean }
 
 // A news item's pictogram and tone, from what it says.
-function noticeLook(text: string): [IconKey, string] {
+export function noticeLook(text: string): [IconKey, string] {
   if (/war|defeated|captured|destroyed|razed|siege|pillaged|struck|drove off|fallen|starving|nuclear|anti-aircraft|intercepted|empty/i.test(text)) return ['sword', 'war'];
   if (/^Researched|era\.$/.test(text)) return ['science', 'sci'];
   if (/known for|dopted|follows|borders|culture|founded [A-Z][a-z]+(ism|ity|am)\b/.test(text)) return ['culture', 'cul'];

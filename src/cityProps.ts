@@ -18,7 +18,7 @@ import { CLEARANCE, ON_BARE_GROUND, ON_SUMMIT, groundsBox, isWonderModelKind, la
 import { ROUND_SIDES } from './wonders/kit.ts';
 import type { TerrainHole } from './terrainMaterial.ts';
 import { CATALOG, type CatalogKind } from './propCatalog.ts';
-import { WORKS_VARIANT, houseKind, isHouseKind } from './houses.ts';
+import { WORKS_VARIANT, houseKind, isHouseKind, isEarthenKind } from './houses.ts';
 import { styleOf } from './architecture.ts';
 import { LOT_SIZE, rhoOf, type Floors, type Footprint } from './town/geometry.ts';
 import { roadLines, ROAD_HALF_WIDTH } from './roads.ts';
@@ -1594,7 +1594,7 @@ export class CityProps {
     const out: PlacedBuilding[] = [{
       kind,
       matrix: new THREE.Matrix4().compose(dir.clone().multiplyScalar(1 + base - sink), q, new THREE.Vector3(s * stretch[0], s, s * stretch[1])),
-      color: isHouseKind(kind) ? houseTint((shade - 0.92) / 0.12) : new THREE.Color(shade, shade, shade),
+      color: isEarthenKind(kind) ? houseTint((shade - 0.92) / 0.12) : new THREE.Color(shade, shade, shade),
       leaf: new THREE.Color(1, 1, 1),
     }];
     // (None under a wonder on the bare ground: it is set into the slope.)

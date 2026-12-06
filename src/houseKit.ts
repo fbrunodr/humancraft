@@ -135,19 +135,23 @@ export const faceWidth = (b: Body, f: Face) => (f === 'front' || f === 'back' ? 
 // Windows on a face, floor by floor: as many as fit `spacing` apart (the
 // middle of the ground floor of the front left for the door when `door`).
 const WINDOW_GROW = 1.3;
-export interface WinOpts { w: number; h: number; spacing: number; sill: number; color: number; frame?: number | undefined; shutter?: number | undefined; door?: boolean; floors: number; storey: number; base: number }
+export interface WinOpts { w: number; h: number; spacing: number; sill: number; color: number; frame?: number | undefined; shutter?: number | undefined; door?: boolean; doorW?: number; floors: number; storey: number; base: number }
 export function windows(b: Body, face: Face, o: WinOpts): G[] {
   const out: G[] = [], fw = faceWidth(b, face), n = Math.max(1, Math.floor((fw - 0.004) / o.spacing));
   // (Larger than the style names them, WINDOW_GROW, where their bay has the room: openings that read from where a
   // town is looked at. Each set in its wall: a reveal round it in the wall's shade, a sill under it catching the
   // light (the sill on houses of one or two floors: a taller one has too many windows for it); a home's, whose walls' colour is known.)
-  const bay = fw / n, wall = VARIANT.free && o.floors <= 4 ? VARIANT.wall : null;
-  const gw = Math.max(o.w, Math.min(o.w * WINDOW_GROW, bay * (o.shutter !== undefined ? 0.36 : 0.6))), gh = Math.max(o.h, Math.min(o.h * WINDOW_GROW, o.storey - o.sill - 0.001));
+  // (An earthen style's only: the others stand as their styles drew them.)
+  const dress = VARIANT.free && VARIANT.earthen, grow = dress ? WINDOW_GROW : 1;
+  const bay = fw / n, wall = dress && o.floors <= 4 ? VARIANT.wall : null;
+  const gw = Math.max(o.w, Math.min(o.w * grow, bay * (o.shutter !== undefined ? 0.36 : 0.6))), gh = Math.max(o.h, Math.min(o.h * grow, o.storey - o.sill - 0.001));
   const frame = o.frame ?? (wall !== null ? shade(wall, 0.64) : undefined);
   for (let f = 0; f < o.floors; f++) {
     for (let i = 0; i < n; i++) {
       const along = (i - (n - 1) / 2) * bay;
       if (o.door && f === 0 && face === 'front' && Math.abs(along) < bay / 2) continue;
+      // (A door of a known width, `doorW`, in the middle of the front: no window on the ground floor that it would cross, shutters and all.)
+      if (o.doorW !== undefined && f === 0 && face === 'front' && Math.abs(along) - (o.shutter !== undefined ? o.w * 1.03 : o.w / 2) < o.doorW / 2) continue;
       const y = b.y + o.base + f * o.storey + o.sill;
       // (Beside the door, as the style drew them: its door is as wide as it left room for.)
       const beside = o.door === true && f === 0 && face === 'front', w = beside ? o.w : gw, h = beside ? o.h : gh;
@@ -285,7 +289,8 @@ export const VARIANT_LOOK: readonly VariantLook[] = [
 // and what its style gave it so far: its main body, walls' and roofs'
 // colours. (free: the variant's shape is taken; off for anything else
 // built with the kit.)
-export const VARIANT: { free: boolean; v: number; body: Body | null; wall: number | null; roof: number | null; roofY: number | null } = { free: false, v: 0, body: null, wall: null, roof: null, roofY: null };
+// (earthen: a mudbrick or adobe style's, houses.ts EARTHEN: its windows set in their walls, its home trimmed.)
+export const VARIANT: { free: boolean; earthen: boolean; v: number; body: Body | null; wall: number | null; roof: number | null; roofY: number | null } = { free: false, earthen: false, v: 0, body: null, wall: null, roof: null, roofY: null };
 
 
 // The storey layout of a body: floor heights from the walls' height.

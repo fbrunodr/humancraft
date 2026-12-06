@@ -574,11 +574,10 @@ float surfaceShade(vec3 c, vec3 P, vec3 N) {
       float n = sNoise(q / (h * 0.35));
       return 1.0 + show * (mix((sHash(id) - 0.5) * 0.4 + 0.16 * (n - 0.5), -0.5, m));
     }
-    // Plaster: a soft mottle and fine grit, stained low where the rain splashes.
+    // Plaster: a soft mottle and fine grit.
     float show = sShow(q.y, S * 0.08);
     float mottle = sNoise(q / (S * 0.7)) - 0.5, grit = sNoise(q / (S * 0.05)) - 0.5;
-    float stain = 1.0 - smoothstep(0.0, S * 0.35, P.y);
-    return 1.0 + 0.24 * mottle + show * 0.16 * grit - 0.16 * stain;
+    return 1.0 + 0.24 * mottle + show * 0.16 * grit;
   }
   if (N.y > 0.3 && N.y < 0.95) {
     // A roof: across its slope (u) and down it (v).
@@ -617,7 +616,7 @@ float surfaceShade(vec3 c, vec3 P, vec3 N) {
 
 // A house's weather (makePropMaterial `weather`, with `surfaces`): what shows of a wall's or a roof's surface from
 // where towns are looked at, when a brick is finer than a pixel: plaster and paint in patches lighter and darker,
-// the rain's streaks down the walls, a roof's own blotches; the fine grit only near. Each house its own (vSurfP is
+// a roof's own blotches (no streaks of rain: they read as dirt); the fine grit only near. Each house its own (vSurfP is
 // shifted by where it stands: SURFACE_SEED).
 const SURFACE_SEED = /* glsl */ `
   #ifdef USE_INSTANCING
@@ -632,9 +631,8 @@ float weatherShade(vec3 c, vec3 P, vec3 N) {
     vec2 t = normalize(vec2(-N.z, N.x) + 1e-5);
     vec2 q = vec2(dot(P.xz, t), P.y);
     float mottle = 0.6 * sNoise(q / (S * 0.9)) + 0.4 * sNoise(q / (S * 0.28)) - 0.5;
-    float streak = smoothstep(0.5, 0.9, sNoise(vec2(q.x / (S * 0.11), q.y / (S * 1.7)))) * smoothstep(0.35, 0.7, sNoise(q / (S * 1.3) + 7.0));
     float grit = sShow(q.y, S * 0.05) * 0.14 * (sNoise(q / (S * 0.05)) - 0.5);
-    return 1.0 + 0.26 * mottle - 0.2 * streak + grit;
+    return 1.0 + 0.26 * mottle + grit;
   }
   vec2 q = P.xz;
   float blotch = 0.6 * sNoise(q / (S * 0.8)) + 0.4 * sNoise(q / (S * 0.25)) - 0.5;
