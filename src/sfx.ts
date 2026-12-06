@@ -11,7 +11,7 @@ export type Sound = 'click' | 'endTurn' | 'found' | 'built' | 'discovery' | 'era
 // bank a kind of sound, so many takes of it (`<bank><n>.mp3`), one drawn each time, never the same twice running,
 // at a pitch a little off its own, so no two blows sound the same. What plays when: battleSound.ts.
 export const BANKS = {
-  sword: 7, blunt: 4, thrust: 5, cry: 4, crowd: 2, grunt: 6, gallop: 1, neigh: 2, ram: 3,
+  sword: 7, blunt: 4, thrust: 5, cry: 4, crowd: 2, cheer: 3, grunt: 6, gallop: 1, neigh: 2, ram: 3,
   bow: 3, arrowhit: 3, crossbow: 3, sling: 2, engine: 1, rock: 4,
   musket: 4, rifle: 4, mg: 5, cannon: 4, artillery: 4, aa: 1, rocket: 3, whistle: 2, explosion: 5, nuke: 2,
   tank: 2, prop: 3, jet: 3, heli: 1,

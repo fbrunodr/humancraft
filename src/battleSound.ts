@@ -81,9 +81,15 @@ export interface Fight {
   attacker: UnitKey; defender: UnitKey | null; style: AttackStyle; dur: number;
   go: readonly [number, number]; strike: readonly [number, number]; close: boolean; attackerFalls: boolean; defenderFalls: boolean;
 }
+// The winners cheer when it is over (unitAnim.ts CHEER): men who have destroyed their foe and still stand, this long after the fight's end.
+const CHEER_AT = 0.15;
 export function fightSounds(f: Fight, play: PlayTake, rate = 1): void {
   const at = (sec: number): number => sec / rate, r = Math.random;
   const a = f.attacker, d = f.defender, men = voiced(a);
+  if ((f.defenderFalls && !f.attackerFalls && men) || (f.attackerFalls && !f.defenderFalls && d !== null && voiced(d))) {
+    play('cheer', at(f.dur + CHEER_AT), 0.9);
+    play('cheer', at(f.dur + CHEER_AT + 0.25 + r() * 0.3), 0.6);
+  }
   if (f.style === 'sortie') {
     const bed = AIR[a] ?? 'prop';
     play(bed, 0, bed === 'rocket' ? 0.8 : 0.7, at(Math.min(f.dur, 6.5)));
