@@ -17,7 +17,8 @@ import { GlobeRenderer, RESOLUTIONS, type DebugView, type Selection, type TileMa
 import { UI, assertNever, attackInput, modeOf, wonderPicked, tip, type Action, type Placing, type NextStep } from './ui.ts';
 import { Sheets } from './sheets.ts';
 import { gameLogId } from './gameLog.ts';
-import { USE } from './cities.ts';
+import { USE, ERAS, type EraIndex } from './cities.ts';
+import { ERA_ART } from './eraArt.ts';
 import type { ArchCiv } from './architecture.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey, isMapScript, tileCount, unitDef, domainOf, isWonder, type MapScriptKey, type MapSizeKey } from './rules.ts';
 import { canShoot } from './unitClasses.ts';
@@ -558,7 +559,28 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
         <button data-tutor="guide">${icon('book')} Guide</button>${last ? '<button class="primary" data-tutor="leave">Finish</button>' : `<button class="${s.until ? '' : 'primary'}" data-tutor="next">${s.until ? 'Skip' : 'Next'}</button>`}</div>`;
   }
 
+  // A new era entered: a card over the dimmed map, the era's painting in it and its name under it, until the player goes on
+  // (its Continue button, Enter, Space or Escape). (Not in a tutorial, whose scenes are set in an era, nor for the era a game
+  // is taken up in.)
+  let eraSeen: EraIndex = game.players[HUMAN]!.era;
+  function showEra(era: EraIndex): void {
+    document.getElementById('era')?.remove();
+    const art = ERA_ART[era], el = document.createElement('div');
+    el.id = 'era';
+    el.innerHTML = `<div class="card"><small>A new era</small>${art ? `<figure><img alt="" src="${import.meta.env.BASE_URL}eras/${art.file}"><figcaption>${art.title} · ${art.by}, ${art.year} · ${art.at}</figcaption></figure>` : ''}`
+      + `<h1>The ${ERAS[era].name} Era</h1><button class="primary">Continue</button></div>`;
+    const close = (): void => { el.remove(); removeEventListener('keydown', key, true); };
+    const key = (e: KeyboardEvent): void => { e.stopPropagation(); e.preventDefault(); if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') close(); };
+    addEventListener('keydown', key, true);
+    el.querySelector('button')!.addEventListener('click', close);
+    document.body.append(el);
+    // (The painting comes in once it has loaded.)
+    const img = el.querySelector('img');
+    if (img) { if (img.complete) el.classList.add('in'); else img.addEventListener('load', () => el.classList.add('in')); } else el.classList.add('in');
+  }
   function refresh(): void {
+    const era = game.players[HUMAN]!.era;
+    if (era > eraSeen) { eraSeen = era; if (!lesson && !game.over) showEra(era); }
     if (sel?.kind === 'unit' && sel.unit.dead) sel = null;
     if (sel?.kind === 'city' && sel.city.owner !== HUMAN) sel = { kind: 'tile', tile: sel.city.tile };
     const pc = placingCity();
