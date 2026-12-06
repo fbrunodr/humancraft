@@ -14,6 +14,9 @@ Editions in the public domain (Mutopia Project):
   Mozart, Eine kleine Nachtmusik, KV 525: Allegro, Romanze (mozart-nachtmusik, mozart-romanze)
   Mozart, Sonata KV 331: Rondo alla turca (mozart-turca)
   Beethoven, Für Elise, WoO 59 (beethoven-elise)
+  Beethoven, Sonata No. 14 "Moonlight", Op. 27 No. 2: Adagio sostenuto (beethoven-moonlight)
+    From the arrangement for two guitars by F. Tárrega and J. J. Olson, put back on the piano for this game:
+    in its own key, the melody in its own octave, the bass in octaves.
   Schumann, Kinderszenen, Op. 15: Träumerei (schumann-traumerei)
   Gounod, Ave Maria, for violin and piano; the violin's part played by a flute (gounod-ave-maria)
   Grieg, Peer Gynt Suite No. 1, Op. 46: The Death of Åse, Anitra's Dance (grieg-aase, grieg-anitra)
@@ -29,6 +32,18 @@ Editions under a Creative Commons Attribution licence:
     Typeset by Michael Fischer v. Mollard for the Mutopia Project.
     Creative Commons Attribution 4.0: creativecommons.org/licenses/by/4.0
     The violins' parts are played here by string sections.
+
+  Bach, Goldberg Variations, BWV 988: Aria (bach-goldberg-aria)
+    From the Open Goldberg Variations, the open score edition edited by Werner Schweer (public domain, CC0)
+    for the Open Goldberg Variations project (opengoldbergvariations.org).
+
+  Chopin, Nocturne in E-flat major, Op. 9 No. 2 (chopin-nocturne)
+    First Editions of Fryderyk Chopin's Music
+    Copyright 2017-2021 The Fryderyk Chopin Institute (https://nifc.pl)
+    Website: https://chopinscores.org
+    Digital scores: https://github.com/pl-wnifc/humdrum-chopin-first-editions
+    License: https://creativecommons.org/licenses/by/4.0
+    (The Kistner first edition, Leipzig; rendered to audio with phrasing and tempo added.)
 
 Instruments:
   Salamander Grand Piano, by Alexander Holm; SoundFont version by the

@@ -10,6 +10,7 @@ export interface Track { readonly file: string; readonly title: string; readonly
 export const TRACKS: readonly Track[] = [
   { file: 'bach-prelude-c', title: 'Prelude in C major, BWV 846', by: 'Johann Sebastian Bach' },
   { file: 'bach-air', title: 'Air, from the Orchestral Suite No. 3', by: 'Johann Sebastian Bach' },
+  { file: 'bach-goldberg-aria', title: 'Goldberg Variations: Aria', by: 'Johann Sebastian Bach' },
   { file: 'bach-cello', title: 'Cello Suite No. 1: Prelude', by: 'Johann Sebastian Bach' },
   { file: 'pachelbel-canon', title: 'Canon in D', by: 'Johann Pachelbel' },
   { file: 'vivaldi-concerto', title: 'Concerto in A minor, RV 356', by: 'Antonio Vivaldi' },
@@ -17,6 +18,8 @@ export const TRACKS: readonly Track[] = [
   { file: 'mozart-romanze', title: 'Eine kleine Nachtmusik: Romanze', by: 'Wolfgang Amadeus Mozart' },
   { file: 'mozart-turca', title: 'Rondo alla turca', by: 'Wolfgang Amadeus Mozart' },
   { file: 'beethoven-elise', title: 'Für Elise', by: 'Ludwig van Beethoven' },
+  { file: 'beethoven-moonlight', title: 'Moonlight Sonata: Adagio sostenuto', by: 'Ludwig van Beethoven' },
+  { file: 'chopin-nocturne', title: 'Nocturne in E-flat major, Op. 9 No. 2', by: 'Frédéric Chopin' },
   { file: 'schumann-traumerei', title: 'Träumerei', by: 'Robert Schumann' },
   { file: 'liszt-consolation', title: 'Consolation No. 3', by: 'Franz Liszt' },
   { file: 'gounod-ave-maria', title: 'Ave Maria', by: 'Charles Gounod' },
