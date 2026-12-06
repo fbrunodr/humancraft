@@ -20,6 +20,7 @@ import { gameLogId } from './gameLog.ts';
 import { USE, ERAS, type EraIndex } from './cities.ts';
 import { ERA_ART } from './eraArt.ts';
 import { startMusic } from './audio.ts';
+import { creditsHtml } from './credits.ts';
 import { startEffects, type Sound } from './sfx.ts';
 import type { ArchCiv } from './architecture.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey, isMapScript, tileCount, unitDef, domainOf, isWonder, type MapScriptKey, type MapSizeKey } from './rules.ts';
@@ -66,10 +67,11 @@ function showStartScreen(): void {
   const BACK = '<button class="back" data-go="home">‹ Back</button>';
 
   function home(): void {
-    menu.innerHTML = `<div>${TITLE}<div class="home"><button class="primary" data-go="play">Play</button><button data-go="continue" hidden></button><button data-go="load">Load a saved game</button><button data-go="learn">Tutorials</button><button data-go="tools">Dev tools</button><p class="note" id="loadNote" hidden></p><p class="note">${VERSION}</p></div></div>`;
+    menu.innerHTML = `<div>${TITLE}<div class="home"><button class="primary" data-go="play">Play</button><button data-go="continue" hidden></button><button data-go="load">Load a saved game</button><button data-go="learn">Tutorials</button><button data-go="tools">Dev tools</button><button data-go="credits">Credits</button><p class="note" id="loadNote" hidden></p><p class="note">${VERSION}</p></div></div>`;
     on('[data-go="play"]', setup);
     on('[data-go="tools"]', tools);
     on('[data-go="learn"]', learn);
+    on('[data-go="credits"]', credits);
     // (A saved game, loaded: the world made again from its seed, its state put back.)
     const load = (text: string): void => {
       const info = saveInfo(text), note = document.getElementById('loadNote');
@@ -98,6 +100,11 @@ function showStartScreen(): void {
       b.hidden = false;
       b.addEventListener('click', () => load(text));
     });
+  }
+  // Who made what the game is built with (credits.ts; in a game: its menu's page).
+  function credits(): void {
+    menu.innerHTML = `<div>${TITLE}<div class="card credits"><div class="cardhead">${BACK}<h2>Credits</h2></div>${creditsHtml()}</div></div>`;
+    on('[data-go="home"]', home);
   }
   // The tutorials: a small prepared game to each system (tutorials.ts).
   function learn(): void {
@@ -338,7 +345,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
   // The menu: this game in broad and what to do with it, a button to a line;
   // the settings, the controls and the log each a page of their own, with a
   // way back.
-  type MenuPage = 'main' | 'settings' | 'controls' | 'log';
+  type MenuPage = 'main' | 'settings' | 'controls' | 'log' | 'credits';
   const openMenu = (on: boolean, page: MenuPage = 'main') => {
     menuBox.classList.toggle('hidden', !on);
     if (!on) return;
@@ -368,6 +375,8 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
       </div>${back}`;
     } else if (page === 'controls') {
       body = `${head('Controls')}<div class="keys">${KEYS.map(([k, what]) => `<span>${k}</span><span>${what}</span>`).join('')}</div>${back}`;
+    } else if (page === 'credits') {
+      body = `${head('Credits')}${creditsHtml()}${back}`;
     } else if (page === 'log') {
       // (Your own last actions, the newest first; the whole record is every player's.)
       const text = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -392,7 +401,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
       body = `<h2>Human craft <small>${VERSION}</small></h2>
       <div class="facts">${facts.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>
       <div class="acts"><button data-menu="close" class="primary">Back to the game</button><button data-menu="save">Save the game</button>
-        <button data-page="settings">Settings</button><button data-page="controls">Controls</button><button data-page="log">Log</button>
+        <button data-page="settings">Settings</button><button data-page="controls">Controls</button><button data-page="log">Log</button><button data-page="credits">Credits</button>
         <button data-menu="new" class="danger">Leave the game</button></div>`;
     }
     menuBox.innerHTML = `<div class="card ${page}">${body}</div>`;
@@ -401,7 +410,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
   menuBox.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const to = t.closest<HTMLElement>('[data-page]')?.dataset['page'];
-    if (to === 'main' || to === 'settings' || to === 'controls' || to === 'log') { openMenu(true, to); return; }
+    if (to === 'main' || to === 'settings' || to === 'controls' || to === 'log' || to === 'credits') { openMenu(true, to); return; }
     if (t === menuBox || t.dataset['menu'] === 'close') openMenu(false);
     else if (t.dataset['menu'] === 'piece') { music.next(); openMenu(true, 'settings'); }
     else if (t.dataset['menu'] === 'new') location.reload();

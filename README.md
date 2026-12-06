@@ -158,3 +158,9 @@ Human craft is licensed under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free
 to copy, share and adapt with credit, not for commercial use, and what is
 made from it is shared under the same license. See `LICENSE`.
+
+That license covers what was made for this project. The music, the sounds of
+the fight, the era paintings and the ground textures are other people's work,
+most of it in the public domain and some asking for credit, each under its own
+terms: see `public/music/CREDITS.txt`, `public/sfx/CREDITS.txt`,
+`assets/ground/CREDITS.md` and the Credits page in the game's menu.

@@ -76,7 +76,7 @@ rifle2.mp3       Sniper Shot                                          by LeMudCr
 rifle3.mp3       SemiAutoRifle3                                       by SuperPhat  (freesound.org/s/396327)
 rifle4.mp3       AR15 pistol shot                                     by michorvath  (freesound.org/s/427598)
 rock1.mp3        Single Rock hit dirt 2.wav                           by worthahep88  (freesound.org/s/319229)
-rock2.mp3        S020_Rock_Impact_Mono.wav                            by P%C3%B3l  (freesound.org/s/385938)
+rock2.mp3        S020_Rock_Impact_Mono.wav                            by Pól  (freesound.org/s/385938)
 rock3.mp3        Concrete SMASH 2                                     by magnuswaker  (freesound.org/s/522099)
 rock4.mp3        Stone crash                                          by discofield  (freesound.org/s/711657)
 rocket1.mp3      Missile / Rocket firing                              by wubitog  (freesound.org/s/200459)

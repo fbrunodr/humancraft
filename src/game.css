@@ -355,6 +355,14 @@ body.military #notices { right: 504px; }
 #menu .card { width: min(440px, 94vw); }
 #menu .card.controls { width: min(680px, 94vw); }
 #menu .card.log { width: min(860px, 94vw); }
+#menu .card.credits { width: min(720px, 94vw); }
+.card.credits .names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; margin: 8px 0 10px; }
+.card.credits .names div { display: flex; flex-direction: column; gap: 2px; }
+.card.credits .names span { line-height: 1.4; }
+.card.credits .names small { display: block; color: var(--muted); line-height: 1.35; }
+.card.credits p.note { color: var(--muted); line-height: 1.55; margin: 6px 0; text-align: left; }
+.card.credits { text-align: left; width: min(720px, 94vw); max-height: 86vh; overflow: auto; }
+.card.credits .label { margin-top: 12px; }
 #menu .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin: 4px 0 18px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 7px; background: rgb(var(--lift) / 0.02); }
 #menu .facts > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 #menu .facts b { font-weight: 600; text-align: left; margin: 0; float: none; }
