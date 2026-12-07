@@ -1814,6 +1814,10 @@ export class GlobeRenderer {
             far.instanceMatrix = mesh.instanceMatrix;
             far.userData['stat'] = `${statOf(kind)} (far)`;
             far.receiveShadow = true;
+            // (It casts the shadow its near model did, cut to its picture as that is to its leaves: the ground
+            // under a forest is as dark from afar as from near, and nothing changes as the one takes the other's place.)
+            far.castShadow = mesh.castShadow;
+            if (mesh.customDepthMaterial) far.customDepthMaterial = mesh.customDepthMaterial;
             far.visible = false;
             mesh.userData['far'] = far;
             this.scene.add(far);
@@ -1871,6 +1875,8 @@ export class GlobeRenderer {
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, this.buildingMat);
     mesh.receiveShadow = true;
+    // (And casts them, as the houses it stands for did.)
+    mesh.castShadow = true;
     mesh.visible = false;
     mesh.userData['stat'] = 'houses (far)';
     chunk.farHouses = mesh;
@@ -1947,6 +1953,9 @@ export class GlobeRenderer {
         const far = away > farDist * ((mesh.userData['farAt'] as number | undefined) ?? 1);
         const gone = away > farDist * ((mesh.userData['goneAt'] as number | undefined) ?? Infinity);
         // (Houses far off are drawn merged, chunk.farHouses.)
+        // (A model changing for its far one: the shadows drawn again at once, with what now stands there.)
+        const nowFar = Boolean(twin && far);
+        if (mesh.userData['isFar'] !== nowFar) { if (mesh.castShadow && show && mesh.userData['isFar'] !== undefined) this.renderer.shadowMap.needsUpdate = true; mesh.userData['isFar'] = nowFar; }
         mesh.visible = show && !gone && !(twin && far);
         if (twin) twin.visible = show && far && !gone && !(chunk.farHouses && mesh.userData['farAt'] === HOUSE_FAR);
       }
