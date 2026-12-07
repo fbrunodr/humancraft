@@ -89,7 +89,6 @@ interface CityLayout {
   pavings: Paving[];
   sinks: SinkSheet[];
   reserved: PlacedBuilding[]; // a wonder drawn in pieces: the whole of it, not drawn (no wild flora there)
-  approaches: THREE.Vector3[][]; // the roads' ways in to the town (approach), from its tile's edge
   flora?: (d: THREE.Vector3) => boolean; // where wild flora may stay (made when first asked)
 }
 
@@ -242,8 +241,6 @@ export class CityProps {
   private readonly box = new Map<PlacedKind, readonly [number, number]>();
   private readonly floraTall = new Map<CatalogKind, number>();
   private roads: THREE.Vector3[][] = [];
-  // Where the roads reach each city's tile (roads.ts RoadLine ends): the middles of its edges.
-  private roadEnds = new Map<number, THREE.Vector3[]>();
   private roadsKey = '';
   private version = 0;
 
@@ -692,39 +689,12 @@ export class CityProps {
       for (const b of pt.buildings) if (b.kind === 'wonder') pavings.push({ points: [at(b.x0, b.y0), at(b.x1, b.y0), at(b.x1, b.y1), at(b.x0, b.y1)], paved: era > 0, rgb: dressed.roadRgb, exact: true });
     }
 
-    // The roads into town: from where each reaches the tile's edge on to
-    // the nearest of its streets it can reach in a straight line between
-    // the buildings (or, with none, up to the buildings toward the middle).
+    // (The painting's grid, for what follows: the crossings between the town's parts, the walls' gates.)
     const P = dressed.painting;
     const gridOf = (p: Pt2): Pt2 => { const x = p.x - P.origin.x, y = p.y - P.origin.y; return { x: (x * P.u.x + y * P.u.y) / P.unit, y: (x * P.v.x + y * P.v.y) / P.unit }; };
-    const tileOf = (x: number, y: number): Pt2 => ({ x: P.origin.x + (x * P.u.x + y * P.v.x) * P.unit, y: P.origin.y + (x * P.u.y + y * P.v.y) * P.unit });
     const inBuilding = (p: Pt2) => { const q = gridOf(p); return P.buildings.some((b) => q.x > b.x0 - 0.5 && q.x < b.x1 + 0.5 && q.y > b.y0 - 0.5 && q.y < b.y1 + 0.5); };
     const STEP = 0.25 * P.unit;
-    const clearWay = (a: Pt2, b: Pt2) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / STEP); for (let i = 0; i <= n; i++) if (inBuilding({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })) return false; return true; };
-    const cells: Pt2[] = P.roads.flatMap((r) => {
-      const a = gridOf(r[0]!), b = gridOf(r[2]!), out: Pt2[] = [];
-      for (let x = Math.round(Math.min(a.x, b.x)); x < Math.round(Math.max(a.x, b.x)); x++) for (let y = Math.round(Math.min(a.y, b.y)); y < Math.round(Math.max(a.y, b.y)); y++) out.push(tileOf(x + 0.5, y + 0.5));
-      return out;
-    });
-    const approaches: THREE.Vector3[][] = [], ways: [Pt2, Pt2][] = [];
-    for (const tile of town) for (const edge of this.roadsInto(tile)) {
-      // (Toward the middle of the tile it reaches.)
-      const e = toPt(edge), m = tile === city.tile ? { x: 0, y: 0 } : toPt(g.tiles[tile]!.center);
-      let to: Pt2 | null = null;
-      // (The nearest first: the first it can reach in a straight line is the one.)
-      const near = cells.map((c) => ({ c, d: Math.hypot(c.x - e.x, c.y - e.y) })).filter((x) => x.d < 0.6).sort((p, q) => p.d - q.d);
-      for (const x of near) if (clearWay(e, x.c)) { to = x.c; break; }
-      if (!to) {
-        // (Straight toward the middle, as far as the buildings.)
-        const l = Math.hypot(e.x - m.x, e.y - m.y), n = Math.max(1, Math.ceil(l / STEP)), on = (k: number): Pt2 => ({ x: e.x + ((m.x - e.x) * k) / n, y: e.y + ((m.y - e.y) * k) / n });
-        let i = 0;
-        while (i < n && !inBuilding(on(i + 1))) i++;
-        to = on(i);
-      }
-      const n = Math.max(1, Math.ceil(Math.hypot(to.x - e.x, to.y - e.y) / (2 * STEP)));
-      approaches.push([edge.clone(), ...Array.from({ length: n }, (_, i) => toDir({ x: e.x + ((to.x - e.x) * (i + 1)) / n, y: e.y + ((to.y - e.y) * (i + 1)) / n }))]);
-      ways.push([e, to]);
-    }
+    const ways: [Pt2, Pt2][] = [];
     // (The roads through the town, to its points: a gate where one runs through the walls.)
     {
       const mine = new Set(town);
@@ -1036,7 +1006,7 @@ export class CityProps {
       if (plan.house) placeLot(HOMESTEAD_LOT, plan.house.floors, plan.house.p, mulberry32(mix(t, 0x5a)));
       if (plan.barn) placeLot('b32', 1, plan.barn, mulberry32(mix(t, 0x5b)));
     }
-    return { sig, byTile, streets, pavings, sinks, reserved, approaches };
+    return { sig, byTile, streets, pavings, sinks, reserved };
   }
 
   // A wonder's grounds (wonderModels.ts WonderGrounds) where its model
@@ -1396,8 +1366,7 @@ export class CityProps {
       const box: Box = { inv: b.matrix.clone().invert(), hx: hx * G, hz: hz * G, gx: gap / sc.x, gz: gap / sc.z, at: pos, reach: Math.hypot(hx * G * sc.x, hz * G * sc.z) + gap };
       if (box.reach > cell) big.push(box); else { const k = key(pos); const c = cells.get(k); if (c) c.push(box); else cells.set(k, [box]); }
     }
-    // (And the roads' ways in.)
-    const streets = new StreetIndex([...l.streets, ...l.approaches.map((pts) => ({ points: pts, halfWidth: pts.map(() => ROAD_HALF_WIDTH * D), paved: false }))], D);
+    const streets = new StreetIndex(l.streets, D);
     // Squares: polygons on the tangent plane at their middle.
     const squares = l.pavings.map((p) => {
       const c = p.points.reduce((a, v) => a.add(v), new THREE.Vector3()).normalize();
@@ -1450,7 +1419,6 @@ export class CityProps {
       this.roadsKey = key;
       this.roadLinesNow = roadLines(g, (t) => this.roadPoint(t));
       this.roads = this.roadLinesNow.map((r) => r.points);
-      this.roadEnds = new Map();
     }
     return this.roads;
   }
@@ -1477,15 +1445,6 @@ export class CityProps {
       this.roadIdx = { key: this.roadsKey, idx: new StreetIndex(roads.map(of), D), outside: new StreetIndex(out.map(of), D) };
     }
     return outside ? this.roadIdx.outside : this.roadIdx.idx;
-  }
-  // The middles of the edges where roads reach city tile t.
-  private roadsInto(t: number): readonly THREE.Vector3[] { this.roadLines(); return this.roadEnds.get(t) ?? []; }
-  // A road's way on from where it reaches city tile t (`edge`, the middle
-  // of an edge: roads.ts) to its town's streets, if the town has one.
-  approach(t: number, edge: THREE.Vector3): readonly THREE.Vector3[] | null {
-    const city = this.game.cityById.get(this.game.tileCity[t]);
-    if (!city || !isTown(this.game.use[t])) return null;
-    return this.layout(city).approaches.find((a) => a[0]!.distanceTo(edge) < 1e-7) ?? null;
   }
   // Whether flora may grow at d: clear of every road between cities by a
   // tree's reach (FLORA_GAP, as in a town).

@@ -200,7 +200,7 @@ function route(g: Game, from: number, to: number, cost: (t: number) => number | 
 // (cityProps.ts). `on`: the tile each point of a line belongs to (the nearer of the two its stretch joins).
 // `level`: render.ts lays a line a hair over or under those it crosses or meets (a crossing line over the main
 // one, one ending on it under).
-export interface RoadLine { a: number; b: number; points: THREE.Vector3[]; on: number[]; ends: [number | null, number | null]; level: number }
+export interface RoadLine { a: number; b: number; points: THREE.Vector3[]; on: number[]; level: number }
 
 // A tile's piece: its main lines (pairs of sides), its branches (a side, the main line it joins and which
 // end of it it heads for) and its spur (a lone side). Sides: indices into the tile's neighbours.
@@ -305,13 +305,13 @@ export function roadLines(g: Game, at: (t: number) => THREE.Vector3 = (t) => g.t
         on.push(k * 2 <= SAMPLES ? st.tiles[i]! : st.tiles[i + 1]!);
       }
     }
-    if (points.length > 1) out.push({ a: -1, b: -1, points, on, ends: [null, null], level: st.level });
+    if (points.length > 1) out.push({ a: -1, b: -1, points, on, level: st.level });
   }
   // (A road on its own tile, joined to nothing: a short length of it across its point.)
   for (const [t, sides] of sidesOf) {
     if (sides.length) continue;
     const c = at(t), d = g.tiles[t]!.center.clone().lerp(g.tiles[g.tiles[t]!.neighbors[0]!]!.center, 0.15).sub(g.tiles[t]!.center);
-    out.push({ a: -1, b: -1, points: [c.clone().sub(d).normalize(), c.clone(), c.clone().add(d).normalize()], on: [t, t, t], ends: [null, null], level: 0 });
+    out.push({ a: -1, b: -1, points: [c.clone().sub(d).normalize(), c.clone(), c.clone().add(d).normalize()], on: [t, t, t], level: 0 });
   }
   return out;
 }

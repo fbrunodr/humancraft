@@ -2223,11 +2223,7 @@ export class GlobeRenderer {
     for (const road of this.cityProps.lines()) {
       // Stone bridges once either end has left the Ancient era.
       const stone = [road.a, road.b].some((id) => { const c = g.cityById.get(id); return c !== undefined && g.players[c.owner]!.era > 0; });
-      // (On into the towns at its ends, through their gates: cityProps.ts approach.)
-      const first = road.ends[0] === null ? null : this.cityProps.approach(road.ends[0], road.points[0]!);
-      const last = road.ends[1] === null ? null : this.cityProps.approach(road.ends[1], road.points[road.points.length - 1]!);
-      const head = first ? [...first].reverse().slice(0, -1) : [], tail = last ? last.slice(1) : [];
-      const pts = [...head, ...road.points, ...tail];
+      const pts = road.points;
       // Each point as laid by the owner of its ground (no one's: the city nearer it).
       // (A stretch the workers laid has no cities of its own: on no one's ground, a plain track.)
       const ca = g.cityById.get(road.a), cb = g.cityById.get(road.b);
