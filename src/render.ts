@@ -1663,6 +1663,19 @@ export class GlobeRenderer {
     IMPOSTOR_ROWS.value = rows;
   }
 
+  // How high the tallest thing on a tile stands over its middle's ground (world units): its trees, its town's
+  // buildings, a wonder. A city's banner and a resource's medallion float clear of it.
+  private topOver(t: number): number {
+    const base = this.terrain.centerRadius[t]!, at = new THREE.Vector3(), up = new THREE.Vector3();
+    let top = 0;
+    for (const p of [...this.placeProps(t), ...this.cityProps.place(t)]) {
+      const geo = this.geometryOf(p.kind);
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      top = Math.max(top, at.setFromMatrixPosition(p.matrix).length() + geo.boundingBox!.max.y * up.setFromMatrixColumn(p.matrix, 1).length() - base);
+    }
+    return top;
+  }
+
   // Height of a prop model as drawn (before per-instance scaling).
   private propHeight(kind: CatalogKind): number {
     const g = this.propGeo.get(kind)!;
@@ -2822,7 +2835,7 @@ export class GlobeRenderer {
       // (Off the center, toward a corner: units and cities stand in the middle.)
       const tile = g.tiles[t];
       const dir = tile.center.clone().lerp(g.globe.triCenters[tile.corners[2 % tile.corners.length]!]!, 0.45).normalize();
-      badge.position.copy(dir).multiplyScalar(this.terrain.centerRadius[t] + 0.012 * this.scale);
+      badge.position.copy(dir).multiplyScalar(this.terrain.centerRadius[t] + Math.max(0.012 * this.scale, this.topOver(t) + 0.004 * this.scale));
       this.resourceBoards.push(badge);
     }
   }
@@ -2884,7 +2897,8 @@ export class GlobeRenderer {
       const stock = inside.some(spent) ? 'bomb' as const : inside.some((u) => domainOf(unitDef(u.type)) === 'sea') ? 'ship' as const : null;
       const key = `c|${this.fontEpoch}|${color}|${city.pop}|${city.name}|${hp}|${capital}|${growth}|${production}|${glyph}|${garrison}|${air}|${stock}`;
       const board = this.cityLabels.add(key, (ctx) => drawCityBanner(ctx, { name: city.name, pop: city.pop, color, capital, hp, growth, production, glyph, garrison, air, stock }));
-      board.position.copy(tile.center).multiplyScalar(this.terrain.centerRadius[city.tile] + 0.03 * s);
+      // (Over its tallest building: a tower never stands across its name.)
+      board.position.copy(tile.center).multiplyScalar(this.terrain.centerRadius[city.tile] + Math.max(0.03 * s, this.topOver(city.tile) + 0.006 * s));
       this.cityBoards.push(board);
     }
   }

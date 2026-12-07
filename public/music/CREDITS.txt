@@ -33,6 +33,14 @@ Editions under a Creative Commons Attribution licence:
     Creative Commons Attribution 4.0: creativecommons.org/licenses/by/4.0
     The violins' parts are played here by string sections.
 
+  Tchaikovsky, Swan Lake, suite Op. 20a: Scène (tchaikovsky-swan)
+    From the edition of the suite typeset by Eugene Gajewski, 2024 (IMSLP; public domain, CC0): its notes and
+    its dynamics, played by this game's instruments.
+
+  Richard Strauss, Also sprach Zarathustra, Op. 30: the introduction (strauss-zarathustra)
+    Set for this game from the first edition's full score (Munich: Jos. Aibl, 1896; public domain), reduced
+    to the instruments at hand.
+
   Bach, Goldberg Variations, BWV 988: Aria (bach-goldberg-aria)
     From the Open Goldberg Variations, the open score edition edited by Werner Schweer (public domain, CC0)
     for the Open Goldberg Variations project (opengoldbergvariations.org).

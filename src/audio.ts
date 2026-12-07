@@ -2,7 +2,8 @@
 // an era: pieces most people know, each a public-domain score rendered to a
 // file (public/music; who set each score and what instruments play it:
 // public/music/CREDITS.txt). They play in a shuffled order, every piece once
-// before any comes again, a few seconds of quiet between two. A browser
+// before any comes again, a few seconds of quiet between two, the game's
+// theme (THEME) always the first. A browser
 // plays nothing until the player has clicked or pressed something: the
 // music waits for that.
 
@@ -23,12 +24,17 @@ export const TRACKS: readonly Track[] = [
   { file: 'schumann-traumerei', title: 'Träumerei', by: 'Robert Schumann' },
   { file: 'liszt-consolation', title: 'Consolation No. 3', by: 'Franz Liszt' },
   { file: 'gounod-ave-maria', title: 'Ave Maria', by: 'Charles Gounod' },
+  { file: 'tchaikovsky-swan', title: 'Swan Lake: Scène', by: 'Pyotr Ilyich Tchaikovsky' },
   { file: 'grieg-aase', title: 'Peer Gynt: The Death of Åse', by: 'Edvard Grieg' },
   { file: 'grieg-anitra', title: 'Peer Gynt: Anitra\'s Dance', by: 'Edvard Grieg' },
   { file: 'satie-gymnopedie', title: 'Gymnopédie No. 1', by: 'Erik Satie' },
   { file: 'debussy-clair', title: 'Clair de lune', by: 'Claude Debussy' },
   { file: 'debussy-arabesque', title: 'Arabesque No. 1', by: 'Claude Debussy' },
+  { file: 'strauss-zarathustra', title: 'Also sprach Zarathustra: Introduction', by: 'Richard Strauss' },
 ];
+
+// The game's theme: the first piece heard each time the game is opened; after it, one of the list like the rest.
+const THEME = 'strauss-zarathustra';
 
 const KEY = 'civ.sound';
 const GAP = 4000;                       // (ms of quiet between two pieces)
@@ -60,6 +66,7 @@ export function startMusic(): Music {
 
   // The order: all of them shuffled, the first never the one just heard.
   const draw = (): Track => {
+    if (!now) { const theme = TRACKS.find((t) => t.file === THEME); if (theme) return theme; }
     if (!queue.length) {
       queue = [...TRACKS];
       for (let i = queue.length - 1; i > 0; i--) {
