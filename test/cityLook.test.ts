@@ -6,8 +6,8 @@ import { triangles } from '../src/propCatalog.ts';
 import { CityProps, PADDY_DEPTH, WATER_GAP, type CitySpot } from '../src/cityProps.ts';
 import { Game } from '../src/game.ts';
 import { aiTurn } from '../src/ai.ts';
-import { USE, WONDER_KEYS, isWonderKey } from '../src/cities.ts';
-import { planRoads, roadLines, ROAD_HALF_WIDTH } from '../src/roads.ts';
+import { USE, WONDER_KEYS, isTown, isWonderKey } from '../src/cities.ts';
+import { planRoads, ROAD_HALF_WIDTH } from '../src/roads.ts';
 import { SITE_MODELS } from '../src/wonderModels.ts';
 import { locate } from '../src/terrainMesh.ts';
 
@@ -216,9 +216,16 @@ describe('L6: no building stands on a street or a road', () => {
   // (A wall's gate stands across the road it lets through: that is what it is for.)
   const FURNITURE = new Set<string>(['foundation', 'wallGate']);
   for (let t = 0; t < g.N; t++) cp.place(t);
-  const streets = [
-    ...cp.streets().map((s) => ({ pts: s.points, hw: s.halfWidth })),
-    ...roadLines(g).map((r) => ({ pts: r.points, hw: r.points.map(() => ROAD_HALF_WIDTH * g.globe.avgEdgeAngle) })),
+  const streets = cp.streets().map((s) => ({ pts: s.points, hw: s.halfWidth }));
+  const roads = [
+    // (The roads outside the towns: within a town the houses come first, and its roads lie under them.)
+    ...cp.lines().flatMap((r) => {
+      const runs: THREE.Vector3[][] = [];
+      let run: THREE.Vector3[] = [];
+      r.points.forEach((q, k) => { if (!isTown(g.use[r.on[k]!])) run.push(q); else { if (run.length > 1) runs.push(run); run = []; } });
+      if (run.length > 1) runs.push(run);
+      return runs.map((pts) => ({ pts, hw: pts.map(() => ROAD_HALF_WIDTH * g.globe.avgEdgeAngle) }));
+    }),
   ];
   // Distance (radians) from a direction to a street's middle line, and its half width there.
   const near = (d: THREE.Vector3, s: { pts: THREE.Vector3[]; hw: number[] }) => {
@@ -246,7 +253,8 @@ describe('L6: no building stands on a street or a road', () => {
         pts.push(new THREE.Vector3(x * k, 0, z * k).applyMatrix4(b.matrix).normalize());
       }
       const c = new THREE.Vector3().setFromMatrixPosition(b.matrix).normalize();
-      if (streets.some((s) => s.pts.length > 1 && c.distanceTo(s.pts[0]!) < 0.1 && pts.some((p) => near(p, s) < 0))) bad.set(b.kind, (bad.get(b.kind) ?? 0) + 1);
+      // (A town's own buildings come before its roads, wherever they stand: only its streets are kept clear of them.)
+      if ([...streets, ...(isTown(g.use[t]) ? [] : roads)].some((s) => s.pts.length > 1 && c.distanceTo(s.pts[0]!) < 0.1 && pts.some((p) => near(p, s) < 0))) bad.set(b.kind, (bad.get(b.kind) ?? 0) + 1);
     }
   }
   it('checks the buildings of a grown world', () => expect(checked).toBeGreaterThan(500));

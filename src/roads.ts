@@ -186,29 +186,21 @@ function route(g: Game, from: number, to: number, cost: (t: number) => number | 
   return { tiles: tiles.reverse(), cost: dist.get(to)! };
 }
 
-// The roads as drawn: each road tile lays its own piece, by which of its
-// sides join a road (a road tile's, a city's center). Every road crosses a
-// tile's side at its middle, square to it, so the pieces of neighbouring
-// tiles always meet; within a tile:
-//   one side     a spur to the tile's middle;
-//   two sides    one curve from the one to the other (straight across, a
-//                wide bend, a tight one);
-//   three or more  the two sides lying straightest are the main line, drawn
-//                as those two alone; two more straight across from each
-//                other make a second line, crossing it; every other side
-//                is a branch, curving round to run into a main line along
-//                it, as a railway's points do.
-// (Thirteen pieces in all on a hex, turned and mirrored.)
-// The pieces are strung into lines from tile to tile (the main lines and
-// the plain curves; a line's texture runs on along it). A junction's other
-// pieces are lines of their own, at a `level` (render.ts lays each a hair
-// under or over the main line: a branch under it, its bed showing beside
-// the main line's and its rails going in under them; a second line over
-// it). A line ends at the middle of the side where it reaches a city
-// (`ends`: that city's tile, at the start and the end, or null); the city's
-// layout carries it on to its streets, through a gate in its walls
-// (cityProps.ts approach).
-export interface RoadLine { a: number; b: number; points: THREE.Vector3[]; ends: [number | null, number | null]; level: number }
+// The roads as drawn: one graph of points joined by smooth curves.
+//   A point for every tile that carries road: a road tile's, a town tile's (its center or a borough). Where it
+//   stands is the caller's to say (`at`: a road tile's painted middle, the middle of a town tile's buildings;
+//   the tile's own center otherwise).
+//   An edge between a road tile and every road or town tile beside it. A town's tiles are not joined to each
+//   other: a road comes to each town tile it lies beside, and ends at that tile's point, among its buildings.
+//   At a point, the edges lying straightest across it are paired and run through as one line (roadPiece: the
+//   main line; on a hex, more pairs straight across cross it); every other edge ends there, on the line it
+//   meets. Strung through their pairs from point to point, the edges make the lines.
+//   A line is a centripetal Catmull-Rom curve through its points (no loop or cusp, however unevenly they lie).
+// Houses come first: a town is laid out with no regard to its roads, which lie under whatever stands on them
+// (cityProps.ts). `on`: the tile each point of a line belongs to (the nearer of the two its stretch joins).
+// `level`: render.ts lays a line a hair over or under those it crosses or meets (a crossing line over the main
+// one, one ending on it under).
+export interface RoadLine { a: number; b: number; points: THREE.Vector3[]; on: number[]; ends: [number | null, number | null]; level: number }
 
 // A tile's piece: its main lines (pairs of sides), its branches (a side, the main line it joins and which
 // end of it it heads for) and its spur (a lone side). Sides: indices into the tile's neighbours.
@@ -238,86 +230,88 @@ export function roadPiece(sides: readonly number[], around: number): RoadPiece {
   return { mains, branches, spur: !mains.length && sides.length === 1 ? sides[0]! : null };
 }
 
-export function roadLines(g: Game): RoadLine[] {
-  // (A town's tiles, its center and boroughs alike: a road ends at their sides, and the town's streets carry it on.)
-  const city = (t: number) => isTown(g.use[t]);
-  const edgeMid = (a: number, b: number) => {
-    const tl = g.tiles[a]!, i = tl.neighbors.indexOf(b), k = tl.corners.length;
-    return g.globe.triCenters[tl.corners[i]!]!.clone().add(g.globe.triCenters[tl.corners[(i + 1) % k]!]!).normalize();
+export function roadLines(g: Game, at: (t: number) => THREE.Vector3 = (t) => g.tiles[t]!.center): RoadLine[] {
+  const town = (t: number) => isTown(g.use[t]);
+  // The edges: each tile's, as the sides (indices into its neighbours) they leave it by.
+  const sidesOf = new Map<number, number[]>();
+  const join = (a: number, b: number) => {
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      const i = g.tiles[x]!.neighbors.indexOf(y), l = sidesOf.get(x);
+      if (l) { if (!l.includes(i)) l.push(i); } else sidesOf.set(x, [i]);
+    }
   };
-  // (A cubic curve on the globe, in SAMPLES steps.)
-  const SAMPLES = 10;
-  const bez = (c: readonly THREE.Vector3[], u: number) => {
-    const v = 1 - u;
-    return c[0]!.clone().multiplyScalar(v * v * v).addScaledVector(c[1]!, 3 * v * v * u).addScaledVector(c[2]!, 3 * v * u * u).addScaledVector(c[3]!, u * u * u).normalize();
-  };
-  const sample = (c: readonly THREE.Vector3[]) => Array.from({ length: SAMPLES + 1 }, (_, k) => bez(c, k / SAMPLES));
-  // Each road tile's pieces: their points, and the sides they end on (null: an end within the tile).
-  interface Laid { t: number; points: THREE.Vector3[]; sides: [number | null, number | null]; level: number; strung: boolean }
-  const laid: Laid[] = [];
   for (let t = 0; t < g.N; t++) {
-    if (!g.road[t] || city(t)) continue;
-    const tile = g.tiles[t]!, c = tile.center, around = tile.neighbors.length;
-    const sides = tile.neighbors.flatMap((n, i) => (g.hasRoad(n) ? [i] : []));
-    const mid = (i: number) => edgeMid(t, tile.neighbors[i]!);
-    // (Into the tile from a side's middle, square to the side: along the line of the two tiles' centers.)
-    const inward = (i: number) => { const m = mid(i), d = c.clone().sub(g.tiles[tile.neighbors[i]!]!.center); return d.addScaledVector(m, -d.dot(m)).normalize(); };
-    const reach = (i: number) => mid(i).angleTo(c);
-    const apart = (i: number, j: number) => Math.min((j - i + around) % around, (i - j + around) % around);
-    const curve = (i: number, j: number): THREE.Vector3[] => {
-      const gap = apart(i, j), k = (2 * gap === around ? 0.5 : gap >= 2 ? 0.62 : 0.42);
-      return [mid(i), mid(i).addScaledVector(inward(i), k * reach(i)), mid(j).addScaledVector(inward(j), k * reach(j)), mid(j)];
-    };
-    const piece = roadPiece(sides, around);
-    if (!sides.length) {
-      // (A road on its own tile, joined to nothing: a short length of it across the middle.)
-      const d = tile.neighbors[0]!, a = c.clone().lerp(edgeMid(t, d), 0.3).normalize(), b = c.clone().multiplyScalar(2).sub(a).normalize();
-      laid.push({ t, points: [a, c.clone(), b], sides: [null, null], level: 0, strung: false });
-    }
-    if (piece.spur !== null) laid.push({ t, points: [mid(piece.spur), mid(piece.spur).lerp(c, 0.5).normalize(), c.clone()], sides: [piece.spur, null], level: 0, strung: true });
-    const curves = piece.mains.map(([i, j]) => curve(i, j));
-    piece.mains.forEach(([i, j], k) => laid.push({ t, points: sample(curves[k]!), sides: [i, j], level: k, strung: k === 0 }));
-    piece.branches.forEach((br, k) => {
-      // (Into the main line a little past its middle, along it, toward the end it heads for.)
-      const mc = curves[br.main]!, u = br.toward === 1 ? 0.56 : 0.44, at = bez(mc, u);
-      const along = bez(mc, u + 0.03).sub(bez(mc, u - 0.03)).normalize().multiplyScalar(br.toward === 1 ? 1 : -1), far = 0.5 * reach(br.side);
-      laid.push({ t, points: sample([mid(br.side), mid(br.side).addScaledVector(inward(br.side), far), at.clone().addScaledVector(along, -0.9 * far), at]), sides: [br.side, null], level: -1 - 0.3 * k, strung: false });
-    });
+    // (A town's tiles are not joined to each other: only roads come to them.)
+    if (!g.road[t] || town(t)) continue;
+    if (!sidesOf.has(t)) sidesOf.set(t, []);
+    for (const n of g.tiles[t]!.neighbors) if (g.hasRoad(n)) join(t, n);
   }
-  // The pieces that run on from tile to tile, strung into lines: each end on a side meets the piece of the tile beyond it.
-  const key = (a: number, b: number) => (a < b ? a * g.N + b : b * g.N + a);
-  const meet = new Map<number, { p: Laid; end: 0 | 1 }[]>();
-  for (const p of laid) if (p.strung) for (const end of [0, 1] as const) {
-    const sd = p.sides[end];
-    if (sd === null) continue;
-    const k = key(p.t, g.tiles[p.t]!.neighbors[sd]!), l = meet.get(k);
-    if (l) l.push({ p, end }); else meet.set(k, [{ p, end }]);
+  // Each point's lines through it: which side each side runs on to (none: it ends there), and how it lies.
+  const onward = new Map<number, Map<number, number>>(), lies = new Map<number, Map<number, number>>();
+  for (const [t, sides] of sidesOf) {
+    const piece = roadPiece([...sides].sort((x, y) => x - y), g.tiles[t]!.neighbors.length), on = new Map<number, number>(), lv = new Map<number, number>();
+    piece.mains.forEach(([i, j], k) => { on.set(i, j); on.set(j, i); lv.set(i, k); lv.set(j, k); });
+    piece.branches.forEach((br, k) => lv.set(br.side, -1 - 0.3 * k));
+    onward.set(t, on); lies.set(t, lv);
   }
-  const beyond = (p: Laid, end: 0 | 1): { p: Laid; end: 0 | 1 } | null => {
-    const sd = p.sides[end];
-    if (sd === null) return null;
-    return meet.get(key(p.t, g.tiles[p.t]!.neighbors[sd]!))?.find((o) => o.p !== p) ?? null;
-  };
-  const cityAt = (p: Laid, end: 0 | 1): number | null => { const sd = p.sides[end]; if (sd === null) return null; const n = g.tiles[p.t]!.neighbors[sd]!; return city(n) ? n : null; };
-  const out: RoadLine[] = [], done = new Set<Laid>();
-  const string = (start: Laid, from: 0 | 1) => {
-    // (From `start`, entered at its end `from`, on through its other end, and the next's, to the line's end.)
-    const points: THREE.Vector3[] = [], first = cityAt(start, from);
-    let last: number | null = null;
-    for (let p: Laid | null = start, enter: 0 | 1 = from; p && !done.has(p); ) {
-      done.add(p);
-      const run = enter === 0 ? p.points : [...p.points].reverse();
-      points.push(...(points.length ? run.slice(1) : run));
-      const exit: 0 | 1 = enter === 0 ? 1 : 0, next: { p: Laid; end: 0 | 1 } | null = beyond(p, exit);
-      last = cityAt(p, exit);
-      p = next ? next.p : null;
-      if (next) enter = next.end;
+  const key = (a: number, b: number) => (a < b ? a * g.N + b : b * g.N + a), done = new Set<number>();
+  const sideTo = (a: number, b: number) => g.tiles[a]!.neighbors.indexOf(b);
+  // A line from `a` out by `b`, on through each point's pairing to where it ends (or comes round to itself).
+  const string = (a: number, b: number): { tiles: number[]; level: number } => {
+    const tiles = [a, b];
+    let level = lies.get(a)?.get(sideTo(a, b)) ?? 0;
+    done.add(key(a, b));
+    for (let prev = a, cur = b; ; ) {
+      const inBy = sideTo(cur, prev), out = onward.get(cur)?.get(inBy);
+      const lv = lies.get(cur)?.get(inBy) ?? 0;
+      // (Over the main line where it crosses one; under, where it only ends on one.)
+      if (lv > 0 || (lv < 0 && level === 0 && out === undefined)) level = lv;
+      if (out === undefined) break;
+      const next = g.tiles[cur]!.neighbors[out]!;
+      if (done.has(key(cur, next))) break;
+      done.add(key(cur, next));
+      tiles.push(next);
+      prev = cur; cur = next;
     }
-    out.push({ a: -1, b: -1, points, ends: [first, last], level: 0 });
+    return { tiles, level };
   };
-  // (From each loose end first; then whatever is left: rings.)
-  for (const p of laid) if (p.strung && !done.has(p)) for (const end of [0, 1] as const) if (!done.has(p) && !beyond(p, end)) string(p, end);
-  for (const p of laid) if (p.strung && !done.has(p)) string(p, 0);
-  for (const p of laid) if (!p.strung) out.push({ a: -1, b: -1, points: p.points, ends: [cityAt(p, 0), cityAt(p, 1)], level: p.level });
+  const strokes: { tiles: number[]; level: number }[] = [];
+  // (From each end first: a side that runs on to none; then whatever is left: rings.)
+  for (const [t, sides] of sidesOf) for (const i of sides) {
+    const n = g.tiles[t]!.neighbors[i]!;
+    if (!done.has(key(t, n)) && onward.get(t)?.get(i) === undefined) strokes.push(string(t, n));
+  }
+  for (const [t, sides] of sidesOf) for (const i of sides) {
+    const n = g.tiles[t]!.neighbors[i]!;
+    if (!done.has(key(t, n))) strokes.push(string(t, n));
+  }
+  // The curve through a line's points.
+  const SAMPLES = 10;
+  const out: RoadLine[] = [];
+  for (const st of strokes) {
+    const P = st.tiles.map((t) => at(t)), n = P.length, ring = n > 3 && st.tiles[0] === st.tiles[n - 1];
+    // (Beyond an end: the end mirrored through, so the line leaves it straight; round a ring, its own points.)
+    const pt = (i: number): THREE.Vector3 => (i >= 0 && i < n ? P[i]! : ring ? P[i < 0 ? n - 2 + (i + 1) : i - n + 1]! : i < 0 ? P[0]!.clone().multiplyScalar(2).sub(P[1]!) : P[n - 1]!.clone().multiplyScalar(2).sub(P[n - 2]!));
+    const points: THREE.Vector3[] = [], on: number[] = [];
+    for (let i = 0; i + 1 < n; i++) {
+      const p0 = pt(i - 1), p1 = pt(i), p2 = pt(i + 1), p3 = pt(i + 2);
+      const t0 = 0, t1 = t0 + Math.sqrt(p0.distanceTo(p1)) || 1e-6, t2 = t1 + Math.sqrt(p1.distanceTo(p2)), t3 = t2 + (Math.sqrt(p2.distanceTo(p3)) || 1e-6);
+      const mix = (a: THREE.Vector3, b: THREE.Vector3, ta: number, tb: number, t: number) => a.clone().multiplyScalar((tb - t) / (tb - ta)).addScaledVector(b, (t - ta) / (tb - ta));
+      for (let k = i === 0 ? 0 : 1; k <= SAMPLES; k++) {
+        const t = t1 + ((t2 - t1) * k) / SAMPLES;
+        const a1 = mix(p0, p1, t0, t1, t), a2 = mix(p1, p2, t1, t2, t), a3 = mix(p2, p3, t2, t3, t);
+        const b1 = mix(a1, a2, t0, t2, t), b2 = mix(a2, a3, t1, t3, t);
+        points.push(mix(b1, b2, t1, t2, t).normalize());
+        on.push(k * 2 <= SAMPLES ? st.tiles[i]! : st.tiles[i + 1]!);
+      }
+    }
+    if (points.length > 1) out.push({ a: -1, b: -1, points, on, ends: [null, null], level: st.level });
+  }
+  // (A road on its own tile, joined to nothing: a short length of it across its point.)
+  for (const [t, sides] of sidesOf) {
+    if (sides.length) continue;
+    const c = at(t), d = g.tiles[t]!.center.clone().lerp(g.tiles[g.tiles[t]!.neighbors[0]!]!.center, 0.15).sub(g.tiles[t]!.center);
+    out.push({ a: -1, b: -1, points: [c.clone().sub(d).normalize(), c.clone(), c.clone().add(d).normalize()], on: [t, t, t], ends: [null, null], level: 0 });
+  }
   return out;
 }

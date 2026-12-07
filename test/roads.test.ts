@@ -71,18 +71,38 @@ describe('RD3: the roads as drawn', () => {
   stressWorld(g);
   linkCities(g);
   const lines = roadLines(g);
-  it('every line runs unbroken, and ends on a city\'s side, within a junction, or at a road\'s end', () => {
+  it('every line runs unbroken', () => {
     const step = g.globe.avgEdgeAngle;
     for (const l of lines) {
       expect(l.points.length).toBeGreaterThan(1);
-      for (let k = 1; k < l.points.length; k++) expect(l.points[k]!.angleTo(l.points[k - 1]!)).toBeLessThan(0.2 * step);
+      expect(l.on.length).toBe(l.points.length);
+      for (let k = 1; k < l.points.length; k++) expect(l.points[k]!.angleTo(l.points[k - 1]!)).toBeLessThan(0.25 * step);
     }
   });
-  it('every road tile is drawn, and every city a road reaches is entered', () => {
-    const near = (t: number) => lines.some((l) => l.points.some((p) => p.angleTo(g.tiles[t]!.center) < 0.5 * g.globe.avgEdgeAngle));
-    // (But a town's own tiles: its streets are its road there, and the lines end at its sides.)
-    for (let t = 0; t < g.N; t++) if (g.road[t] && !isTown(g.use[t])) expect(near(t), `tile ${t}`).toBe(true);
-    const entered = new Set(lines.flatMap((l) => l.ends.filter((e): e is number => e !== null)));
-    for (const c of g.cities) if (g.tiles[c.tile]!.neighbors.some((n) => g.road[n] && !isTown(g.use[n]))) expect(entered.has(c.tile), c.name).toBe(true);
+  it('every road tile is drawn, through its point', () => {
+    const through = (t: number) => lines.some((l) => l.points.some((p) => p.angleTo(g.tiles[t]!.center) < 1e-6));
+    for (let t = 0; t < g.N; t++) if (g.road[t] && !isTown(g.use[t])) expect(through(t), `tile ${t}`).toBe(true);
+  });
+  it('a road comes to the point of every town tile it lies beside, and no line joins two town tiles', () => {
+    const through = (t: number) => lines.some((l) => l.points.some((p) => p.angleTo(g.tiles[t]!.center) < 1e-6));
+    let reached = 0;
+    for (let t = 0; t < g.N; t++) {
+      if (!isTown(g.use[t]) || !g.tiles[t]!.neighbors.some((n) => g.road[n] && !isTown(g.use[n]))) continue;
+      reached++;
+      expect(through(t), `tile ${t}`).toBe(true);
+    }
+    expect(reached).toBeGreaterThan(3);
+    for (const l of lines) for (let k = 1; k < l.on.length; k++) if (l.on[k] !== l.on[k - 1]) expect(isTown(g.use[l.on[k]!]) && isTown(g.use[l.on[k - 1]!])).toBe(false);
+  });
+  it('no two lines share a stretch: every pair of joined tiles is drawn once', () => {
+    const seen = new Set<string>();
+    for (const l of lines) {
+      const tiles = l.on.filter((t, k) => k === 0 || t !== l.on[k - 1]);
+      for (let k = 1; k < tiles.length; k++) {
+        const key = [tiles[k - 1]!, tiles[k]!].sort((x, y) => x - y).join('|');
+        expect(seen.has(key), key).toBe(false);
+        seen.add(key);
+      }
+    }
   });
 });

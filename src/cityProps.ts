@@ -21,7 +21,7 @@ import { CATALOG, type CatalogKind } from './propCatalog.ts';
 import { WORKS_VARIANT, houseKind, isHouseKind, isEarthenKind } from './houses.ts';
 import { styleOf } from './architecture.ts';
 import { LOT_SIZE, rhoOf, type Floors, type Footprint } from './town/geometry.ts';
-import { roadLines, ROAD_HALF_WIDTH } from './roads.ts';
+import { roadLines, ROAD_HALF_WIDTH, type RoadLine } from './roads.ts';
 import { farmAxis, WORK_OF, type RuralDensity } from './farmPainter.ts';
 import { SCATTER_GAP, areaLook, cropRegion, scatterIn, type RGB } from './rural/look.ts';
 import { ruralModelKind, footingOf, isFloraRural, type RuralModel, standBeast, tallOf } from './rural/models.ts';
@@ -393,7 +393,7 @@ export class CityProps {
     const g = this.game;
     const wonders = g.cityWonders(city).map((w) => `${w}@${g.wondersBuilt.get(w)}`).join(',');
     const farms = this.farmland(city).map((t) => `${t}:${g.builtAt(t)}:${g.stageAt(t, city.owner)}:${g.pillaged[t]}`).join(';');
-    const sig = `${city.id}|${city.pop}|${g.boroughs(city).join(',')}|${g.players[city.owner]!.era}|${city.buildings.has('walls') && !g.wallsObsolete(city.owner) ? 'w' : ''}|${city.wonderTile ?? ''}|${city.building && isWonderKey(city.building) ? city.building : ''}|${this.version}|${wonders}|${farms}|${[city.tile, ...g.boroughs(city)].flatMap((t) => this.roadsInto(t)).map((p) => p.x.toFixed(5)).join(',')}`;
+    const sig = `${city.id}|${city.pop}|${g.boroughs(city).join(',')}|${g.players[city.owner]!.era}|${city.buildings.has('walls') && !g.wallsObsolete(city.owner) ? 'w' : ''}|${city.wonderTile ?? ''}|${city.building && isWonderKey(city.building) ? city.building : ''}|${this.version}|${wonders}|${farms}|${g.roadVersion}`;
     memo?.set(city.id, sig);
     return sig;
   }
@@ -522,56 +522,23 @@ export class CityProps {
     return this.layout(city).byTile.get(t) ?? [];
   }
 
-  private layout(city: City): CityLayout {
-    const sig = this.citySig(city);
-    const c = this.layouts.get(city.id);
-    if (c && c.sig === sig) { this.pending.delete(city.id); return c; }
-    if (c && this.waits(city, sig)) { this.pending.add(city.id); return c; }
-    this.pending.delete(city.id);
-    const l = this.buildLayout(city, sig);
-    this.layouts.set(city.id, l);
-    return l;
+  // A town as painted and dressed (cityPainter.ts, cityDress.ts): its buildings, laid with no regard to its roads
+  // (which come after, to where the buildings are: roadPoint). Kept while nothing it is made from changes.
+  private readonly dressings = new Map<number, { key: string; d: ReturnType<CityProps['dressNow']> }>();
+  private dressOf(city: City): ReturnType<CityProps['dressNow']> {
+    const g = this.game;
+    const key = `${city.pop}|${g.boroughs(city).join(',')}|${g.players[city.owner]!.era}|${city.buildings.has('walls') && !g.wallsObsolete(city.owner)}|${city.wonderTile ?? ''}|${[city.tile, ...g.boroughs(city)].map((t) => g.wondersAt(t).join('+')).join(',')}|${this.version}`;
+    const had = this.dressings.get(city.id);
+    if (had && had.key === key) return had.d;
+    const d = this.dressNow(city);
+    this.dressings.set(city.id, { key, d });
+    return d;
   }
-
-  // ---------- the town ----------
-
-  private buildLayout(city: City, sig: string): CityLayout {
-    const g = this.game, D = g.globe.avgEdgeAngle;
-    const byTile = new Map<number, PlacedBuilding[]>();
-    const put = (t: number, ...bs: PlacedBuilding[]) => { const l = byTile.get(t); if (l) l.push(...bs); else byTile.set(t, bs); };
+  private dressNow(city: City) {
+    const g = this.game;
     const era = g.players[city.owner]!.era;
     const walled = city.buildings.has('walls') && !g.wallsObsolete(city.owner);
     const wet = (s: CitySpot) => s.water - s.ground > DRY;
-    // How much a drawing is stretched or squeezed here (tiles vary in size).
-    const local = (a: THREE.Vector3, b: THREE.Vector3) => Math.min(1.25, Math.max(0.7, a.angleTo(b) / (0.01 * D)));
-
-    // No streets in a city (its diorama suggests them) or a farm.
-    const streets: Street[] = [];
-    const pavings: Paving[] = [];
-    const sinks: SinkSheet[] = [];
-    const reserved: PlacedBuilding[] = [];
-    // Nothing may stand on the roads between cities: every building's
-    // footprint is checked (shrunk a little if it touches one, left out if
-    // it still does). Roads run up to the city's diorama.
-    const clear = this.roadIndex();
-    // Nor at the water: a land building's footprint, and a margin round it,
-    // stays dry (no house touching a river or the sea). Walls may follow a bank.
-    const dryAround = (b: PlacedBuilding) => {
-      if (waterRule(b.kind) !== undefined) return true;
-      const c = new THREE.Vector3().setFromMatrixPosition(b.matrix).normalize();
-      return this.footprint(b).every((p) => {
-        const out = p.clone().sub(c);
-        const l = out.length();
-        return !wet(this.sampleDir(l > 1e-12 ? p.clone().addScaledVector(out, (WATER_GAP * D) / l).normalize() : p));
-      });
-    };
-    // (`roads`: kept off the roads; the walls are not: a gate lets them through.)
-    const fits = (b: PlacedBuilding, dry: boolean, roads: boolean) => (!roads || clear.free(this.footprint(b))) && (!dry || dryAround(b));
-    const settle = (make: (shrink: number) => PlacedBuilding[], dry = true, roads = true): PlacedBuilding[] => {
-      for (const shrink of [1, 0.85]) { const bs = make(shrink); if (fits(bs[0]!, dry, roads)) return bs; }
-      return [];
-    };
-
     // The city: painted on its center tile (cityPainter.ts), dressed in
     // its civ's style for its size and era (cityDress.ts). Laid on the tile
     // evenly (onTile: no tile is a perfect hex, and the fans' mapping would
@@ -591,7 +558,6 @@ export class CityProps {
       if (wet(s) || (s.coast ?? 9) < beach) return -1;
       return s.owner === undefined ? (rhoOf(6, p) <= 1 ? 0 : -1) : placeOf.get(s.owner) ?? -1;
     };
-    const ahead = (p: Pt2, yaw: number) => toDir({ x: p.x + 0.01 * Math.cos(yaw), y: p.y + 0.01 * Math.sin(yaw) });
     // Each tile's wonder, or the one going up there, as scaffolding.
     const wonders: (SiteModel | null)[] = town.map((t) => g.wondersAt(t).flatMap((w) => (w === 'machuPicchu' ? [] : [w]))[0] ?? (city.wonderTile === t ? 'scaffold' : null));
     const dressed = dressCity({
@@ -601,6 +567,105 @@ export class CityProps {
       // (A center too small for a town builds down its beach as well, a strand left at the water: TOWN_STRAND.)
       spare: landOf(TOWN_STRAND),
     });
+    return { toDir, unit, frame, toPt, town, placeOf, fill, dressed };
+  }
+
+  // Where a tile's road point stands (roads.ts): a town tile's, the middle of the buildings standing on it;
+  // any other's, or a town tile's with none, the middle of its painted ground (not of its hexagon).
+  private readonly paintMid = new Map<number, THREE.Vector3>();
+  private readonly townMid = new Map<number, { key: unknown; at: THREE.Vector3 | null }>();
+  roadPoint(t: number): THREE.Vector3 {
+    const g = this.game;
+    if (isTown(g.use[t])) {
+      const city = g.cityById.get(g.tileCity[t]);
+      if (city) {
+        const d = this.dressOf(city), had = this.townMid.get(t);
+        if (had && had.key === d) { if (had.at) return had.at; }
+        else {
+          const sum = new THREE.Vector3();
+          let n = 0;
+          for (const b of d.dressed.buildings) {
+            const sp = this.sampleDir(d.toDir(b.at));
+            if (sp.water - sp.ground > DRY) continue;
+            if ((sp.owner !== undefined && d.placeOf.has(sp.owner) ? sp.owner : d.town[b.stage]!) !== t) continue;
+            sum.add(sp.dir); n++;
+          }
+          const at = n ? sum.normalize() : null;
+          this.townMid.set(t, { key: d, at });
+          if (at) return at;
+        }
+      }
+    }
+    let mid = this.paintMid.get(t);
+    if (!mid) {
+      const tile = g.tiles[t]!, c = tile.center, N = 7;
+      const reach = 1.25 * Math.max(...tile.corners.map((k) => g.globe.triCenters[k]!.angleTo(c)));
+      const e1 = new THREE.Vector3(0, 1, 0).cross(c).lengthSq() > 1e-6 ? new THREE.Vector3(0, 1, 0).cross(c).normalize() : new THREE.Vector3(1, 0, 0).cross(c).normalize(), e2 = c.clone().cross(e1);
+      const sum = new THREE.Vector3();
+      let n = 0;
+      for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
+        const d = c.clone().addScaledVector(e1, (i / N) * reach).addScaledVector(e2, (j / N) * reach).normalize(), sp = this.sampleDir(d);
+        // (Its own dry ground.)
+        if (sp.owner !== t || sp.water > sp.ground) continue;
+        sum.add(d); n++;
+      }
+      mid = n ? sum.normalize() : c.clone();
+      this.paintMid.set(t, mid);
+    }
+    return mid;
+  }
+
+  private layout(city: City): CityLayout {
+    const sig = this.citySig(city);
+    const c = this.layouts.get(city.id);
+    if (c && c.sig === sig) { this.pending.delete(city.id); return c; }
+    if (c && this.waits(city, sig)) { this.pending.add(city.id); return c; }
+    this.pending.delete(city.id);
+    const l = this.buildLayout(city, sig);
+    this.layouts.set(city.id, l);
+    return l;
+  }
+
+  // ---------- the town ----------
+
+  private buildLayout(city: City, sig: string): CityLayout {
+    const g = this.game, D = g.globe.avgEdgeAngle;
+    const byTile = new Map<number, PlacedBuilding[]>();
+    const put = (t: number, ...bs: PlacedBuilding[]) => { const l = byTile.get(t); if (l) l.push(...bs); else byTile.set(t, bs); };
+    const era = g.players[city.owner]!.era;
+    const wet = (s: CitySpot) => s.water - s.ground > DRY;
+    // How much a drawing is stretched or squeezed here (tiles vary in size).
+    const local = (a: THREE.Vector3, b: THREE.Vector3) => Math.min(1.25, Math.max(0.7, a.angleTo(b) / (0.01 * D)));
+
+    // No streets in a city (its diorama suggests them) or a farm.
+    const streets: Street[] = [];
+    const pavings: Paving[] = [];
+    const sinks: SinkSheet[] = [];
+    const reserved: PlacedBuilding[] = [];
+    // Nothing may stand on the roads between cities: every building's
+    // footprint is checked (shrunk a little if it touches one, left out if
+    // it still does). Roads run up to the city's diorama.
+    const clear = this.roadIndex(true);
+    // Nor at the water: a land building's footprint, and a margin round it,
+    // stays dry (no house touching a river or the sea). Walls may follow a bank.
+    const dryAround = (b: PlacedBuilding) => {
+      if (waterRule(b.kind) !== undefined) return true;
+      const c = new THREE.Vector3().setFromMatrixPosition(b.matrix).normalize();
+      return this.footprint(b).every((p) => {
+        const out = p.clone().sub(c);
+        const l = out.length();
+        return !wet(this.sampleDir(l > 1e-12 ? p.clone().addScaledVector(out, (WATER_GAP * D) / l).normalize() : p));
+      });
+    };
+    // (`roads`: kept off the roads; the walls are not: a gate lets them through.)
+    const fits = (b: PlacedBuilding, dry: boolean, roads: boolean) => (!roads || clear.free(this.footprint(b))) && (!dry || dryAround(b));
+    const settle = (make: (shrink: number) => PlacedBuilding[], dry = true, roads = true): PlacedBuilding[] => {
+      for (const shrink of [1, 0.85]) { const bs = make(shrink); if (fits(bs[0]!, dry, roads)) return bs; }
+      return [];
+    };
+
+    const { toDir, unit, frame, toPt, town, placeOf, dressed } = this.dressOf(city);
+    const ahead = (p: Pt2, yaw: number) => toDir({ x: p.x + 0.01 * Math.cos(yaw), y: p.y + 0.01 * Math.sin(yaw) });
     // (The tile each stands on: the one painted under it, or its stage's.)
     const tileUnder = (s: CitySpot, stage: number) => (s.owner !== undefined && placeOf.has(s.owner) ? s.owner : town[stage]!);
     // (The painter keeps them apart and off the water: each stands where painted.)
@@ -659,6 +724,12 @@ export class CityProps {
       const n = Math.max(1, Math.ceil(Math.hypot(to.x - e.x, to.y - e.y) / (2 * STEP)));
       approaches.push([edge.clone(), ...Array.from({ length: n }, (_, i) => toDir({ x: e.x + ((to.x - e.x) * (i + 1)) / n, y: e.y + ((to.y - e.y) * (i + 1)) / n }))]);
       ways.push([e, to]);
+    }
+    // (The roads through the town, to its points: a gate where one runs through the walls.)
+    {
+      const mine = new Set(town);
+      // (All of a line that comes to the town: its walls may stand a little beyond its own tiles.)
+      for (const r of this.lines()) if (r.on.some((t) => mine.has(t))) for (let k = 0; k + 1 < r.points.length; k++) if (r.points[k]!.angleTo(g.tiles[city.tile]!.center) < 3 * D) ways.push([toPt(r.points[k]!), toPt(r.points[k + 1]!)]);
     }
     // Where the town starts again across a river, a road or its walls: a
     // street between the two (a bridge where it crosses water: render.ts
@@ -1374,26 +1445,38 @@ export class CityProps {
 
   // Whether a model standing at dir would touch a road between cities.
   private roadLines(): THREE.Vector3[][] {
-    const g = this.game, key = `${g.useVersion}|${g.cities.length}|${g.roadVersion}`;
+    const g = this.game, key = `${g.useVersion}|${g.cities.length}|${g.roadVersion}|${g.cities.map((c) => c.pop).join(',')}`;
     if (this.roadsKey !== key) {
       this.roadsKey = key;
-      const lines = roadLines(g);
-      this.roads = lines.map((r) => r.points);
+      this.roadLinesNow = roadLines(g, (t) => this.roadPoint(t));
+      this.roads = this.roadLinesNow.map((r) => r.points);
       this.roadEnds = new Map();
-      const end = (t: number | null, p: THREE.Vector3) => { if (t === null) return; const l = this.roadEnds.get(t); if (l) l.push(p); else this.roadEnds.set(t, [p]); };
-      for (const r of lines) { end(r.ends[0], r.points[0]!); end(r.ends[1], r.points[r.points.length - 1]!); }
     }
     return this.roads;
   }
-  // The roads between cities, indexed (shared by every city's layout).
-  private roadIdx: { key: string; idx: StreetIndex } | null = null;
-  private roadIndex(): StreetIndex {
+  private roadLinesNow: RoadLine[] = [];
+  // The roads as drawn (roads.ts), through this world's road points.
+  lines(): readonly RoadLine[] { this.roadLines(); return this.roadLinesNow; }
+  // The roads between cities, indexed (shared by every city's layout): `all` of them, and those stretches that
+  // lie outside the towns. A town's own buildings keep off the second only: within a town the houses come first.
+  private roadIdx: { key: string; idx: StreetIndex; outside: StreetIndex } | null = null;
+  private roadIndex(outside = false): StreetIndex {
     const roads = this.roadLines();
     if (this.roadIdx?.key !== this.roadsKey) {
-      const D = this.game.globe.avgEdgeAngle;
-      this.roadIdx = { key: this.roadsKey, idx: new StreetIndex(roads.map((pts) => ({ points: pts, halfWidth: pts.map(() => ROAD_HALF_WIDTH * D), paved: false })), D) };
+      const g = this.game, D = g.globe.avgEdgeAngle, of = (pts: THREE.Vector3[]) => ({ points: pts, halfWidth: pts.map(() => ROAD_HALF_WIDTH * D), paved: false });
+      const out: THREE.Vector3[][] = [];
+      for (const r of this.roadLinesNow) {
+        let run: THREE.Vector3[] = [];
+        r.points.forEach((q, k) => {
+          if (!isTown(g.use[r.on[k]!])) { run.push(q); return; }
+          if (run.length > 1) out.push(run);
+          run = [];
+        });
+        if (run.length > 1) out.push(run);
+      }
+      this.roadIdx = { key: this.roadsKey, idx: new StreetIndex(roads.map(of), D), outside: new StreetIndex(out.map(of), D) };
     }
-    return this.roadIdx.idx;
+    return outside ? this.roadIdx.outside : this.roadIdx.idx;
   }
   // The middles of the edges where roads reach city tile t.
   private roadsInto(t: number): readonly THREE.Vector3[] { this.roadLines(); return this.roadEnds.get(t) ?? []; }

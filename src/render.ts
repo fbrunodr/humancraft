@@ -34,7 +34,7 @@ import { RESOURCE_IMPROVEMENT } from './resources.ts';
 import { plotStage } from './rural/stages.ts';
 import { farmAxis } from './farmPainter.ts';
 import { cropRegion } from './rural/look.ts';
-import { roadLines, ROAD_HALF_WIDTH } from './roads.ts';
+import { ROAD_HALF_WIDTH } from './roads.ts';
 import { Vegetation, type SpotEnv } from './vegetation.ts';
 import { mulberry32, makePerlin } from './rng.ts';
 import { USE, isTown, WONDERS, type EraIndex } from './cities.ts';
@@ -2188,7 +2188,7 @@ export class GlobeRenderer {
   private updateRoads(force: boolean): void {
     const g = this.game;
     // (And what each civ lays: lays below.)
-    const key = `${g.roadVersion}|` + g.cities.map((c) => `${c.id}:${c.owner}`).join(',') + '|' + g.players.map((p) => `${p.techs.has('railroad') ? 'r' : ''}${p.techs.has('combustion') ? 'a' : ''}`).join(',');
+    const key = `${g.roadVersion}|` + g.cities.map((c) => `${c.id}:${c.owner}:${c.pop}`).join(',') + '|' + g.players.map((p) => `${p.techs.has('railroad') ? 'r' : ''}${p.techs.has('combustion') ? 'a' : ''}`).join(',');
     if (key === this.roadsKey && !force) return;
     this.roadsKey = key;
     const halfW = ROAD_HALF_WIDTH * g.globe.avgEdgeAngle, lift = ROAD_LIFT * this.scale;
@@ -2220,7 +2220,7 @@ export class GlobeRenderer {
     // What a civ lays (as in Civ V): tracks, asphalt from Combustion; a
     // railway once it knows the Railroad, in the road's place.
     const lays = (owner: number) => { const p = g.players[owner]; return { rail: p?.techs.has('railroad') ?? false, asphalt: p?.techs.has('combustion') ?? false }; };
-    for (const road of roadLines(g)) {
+    for (const road of this.cityProps.lines()) {
       // Stone bridges once either end has left the Ancient era.
       const stone = [road.a, road.b].some((id) => { const c = g.cityById.get(id); return c !== undefined && g.players[c.owner]!.era > 0; });
       // (On into the towns at its ends, through their gates: cityProps.ts approach.)
