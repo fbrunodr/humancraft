@@ -42,12 +42,10 @@ export const PAINTABLE_BIOMES = [
   'iceSheet', 'tundra', 'taiga', 'coldDesert', 'steppe', 'prairie', 'temperateForest',
   'mediterranean', 'hotDesert', 'savanna', 'jungle',
 ] as const satisfies readonly BiomeKey[];
-// '-' = the climate's, then a letter to each of PAINTABLE_BIOMES in order. (Two letters of older paintings are still
-// read, as the biomes theirs joined: R, a mossy rainforest, as a forest; M, a monsoon forest, as a jungle.)
+// '-' = the climate's, then a letter to each of PAINTABLE_BIOMES in order.
 export const BIOME_CH = '-ItTcspFmdvJ';
-const BIOME_WAS: Record<string, string> = { R: 'F', M: 'J' };
 /** A biome letter's place in BIOME_CH (0: the climate's, or no letter of ours). */
-export const biomeCode = (c: string): number => Math.max(0, BIOME_CH.indexOf(BIOME_WAS[c] ?? c));
+export const biomeCode = (c: string): number => Math.max(0, BIOME_CH.indexOf(c));
 const LOOK_CH = '-abcdefgh'; // '-' = its continent's, then a kind's looks in order
 
 export function encodeRuns(chars: string): string {

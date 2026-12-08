@@ -464,6 +464,13 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
     if (feature[t] === 'swamp' && zoneAt('forest', biomeTemp(t)) === 'hot') feature[t] = touchesSea(t) ? 'mangrove' : 'marsh';
     const f = feature[t];
     if (!isWetland(f) || kindOf(biome[t]) === WETLAND_KIND[f]) continue;
+    // (Painted land stays as painted: its wetland is the one of its kind of land, a mangrove only by the sea; on
+    // land that has none, plains or a desert, there is no wetland.)
+    if (paint?.biome[t]) {
+      const own = (Object.keys(WETLAND_KIND) as (keyof typeof WETLAND_KIND)[]).find((w) => WETLAND_KIND[w] === kindOf(biome[t]));
+      feature[t] = own && (own !== 'mangrove' || touchesSea(t)) ? own : null;
+      continue;
+    }
     const kind = WETLAND_KIND[f], ord = lookOrder![zoneAt(kind, biomeTemp(t))][kind], pick = ord[Math.max(0, continent[t]) % ord.length] ?? 0;
     look[t] = pick;
     biome[t] = KIND_LOOKS[kind][pick].biome;

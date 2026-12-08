@@ -357,7 +357,7 @@ const CHECKS: readonly (readonly [boolean, string, LL, string, LL])[] = [
 // hills, '^' mountains, 'o' lake, ' ' as the coastlines gave it. A tile
 // takes what most of the characters under it say.
 // (Its biomes in a second picture of the same size, scripts/earth/<name>.biomes.txt, in mapPaint.ts's letters:
-// t tundra, T taiga, F temperate forest (R, once a mossy rainforest, reads as F; M, once a monsoon forest, as J), p prairie, s steppe, m mediterranean, d hot desert...)
+// t tundra, T taiga, F temperate forest, J jungle, p prairie, s steppe, m mediterranean, d hot desert...)
 //   to    where the picture's middle is set on the game's globe
 //   cell  degrees of the game's globe to a character
 // TRACED: whether what is not drawn is filled from the real coastlines (the pieces above). While the
