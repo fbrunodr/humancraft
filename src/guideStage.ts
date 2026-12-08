@@ -24,6 +24,8 @@ export class GuideStage {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(32, 1, 0.05, 400);
   private readonly globeCamera = new THREE.PerspectiveCamera();
+  // (The sun: over the viewer's left shoulder wherever the camera has turned to, so the model's near side is always lit.)
+  private readonly sun = new THREE.DirectionalLight(0xffedd3, 1.9);
   private subject = new THREE.Group();
   private view: UnitView | null = null;
   private shown = '';
@@ -35,9 +37,7 @@ export class GuideStage {
 
   constructor() {
     this.scene.add(new THREE.HemisphereLight(0xd9e9fc, 0x6a5a40, 1.15));
-    const sun = new THREE.DirectionalLight(0xffedd3, 1.9);
-    sun.position.set(-20, 40, 25);
-    this.scene.add(sun, this.subject);
+    this.scene.add(this.sun, this.sun.target, this.subject);
   }
 
   /** Show `spec` in `host` (the same as is shown already: only moved there). */
@@ -119,6 +119,8 @@ export class GuideStage {
     c.position.set(this.radius * Math.sin(a) * Math.cos(e), this.aim + this.radius * Math.sin(e), this.radius * Math.cos(a) * Math.cos(e));
     c.lookAt(0, this.aim, 0);
     c.updateMatrixWorld();
+    this.sun.position.set(this.radius * Math.sin(a - 0.7), this.aim + this.radius * 1.1, this.radius * Math.cos(a - 0.7));
+    this.sun.target.position.set(0, this.aim, 0);
     if (this.view) {
       // (The camera as the unit view sees it, on its own patch of globe: what is in sight is judged there.)
       const v = this.view, gc = this.globeCamera;
