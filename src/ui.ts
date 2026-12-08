@@ -631,7 +631,8 @@ export class UI {
       else { this.tileShown = -1; this.tileTimer = window.setTimeout(() => { this.tileShown = t; this.placeTile(); }, 380); }
     }
     const y = g.tileYield(t);
-    const name = terrainName(g.terrainAt(t));
+    // (A mountain by what it is, a volcano or a glacier by its name: the land it rises from is nothing to the player.)
+    const land = g.terrainAt(t), name = land.relief === 'mountains' ? (land.feature ? featureDef(land.feature).name : 'Mountains') : terrainName(land);
     const owner = g.ownerOf(t);
     const lines = [`<div class="tname"><span>${name}</span><span>${g.biome[t] === 'ocean' || g.relief[t] === 'mountains' ? '' : yieldStr(y.food, y.prod, y.gold)}</span></div>`];
     const tc = g.cityById.get(g.tileCity[t]);
@@ -661,7 +662,8 @@ export class UI {
       const opts = g.growthOptions(sel.city).filter((o) => o.kind === 'rural' && o.tile === t);
       for (const o of opts) lines.push(`<span class="${o.kind === placing ? 'warn' : ''}">${o.kind === placing ? 'Click: ' : ''}${optionName(o)} ${outStr(g.optionYield(o), true)}</span>`);
     }
-    if (!g.isWater(t)) {
+    // (No one enters a mountain: it has no cost to move into nor shelter to give. Its name is all its card says, as the deep ocean's.)
+    if (!g.isWater(t) && land.relief !== 'mountains') {
       const def = g.defenseBonus(t);
       lines.push(`Move cost ${g.moveCost(t)}${def ? ` · Defence +${def}` : ''}`);
     }

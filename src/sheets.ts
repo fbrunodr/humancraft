@@ -1042,7 +1042,9 @@ export class Sheets {
     const head = `<h3>${title}</h3>`;
     if (turns < 2) return `${head}<p class="note">Nothing to draw yet: a line needs two turns.</p>`;
     this.charts.set(id, { title, series });
-    const W = 1000, H = 240, L = 54, R = series.length > 1 ? 150 : 16, T = 10, B = 26, x0 = L, x1 = W - R;
+    // (The same room at the right on every chart, for the names at the lines' ends, whether this one has names or
+    // not: charts one above the other then share their turns' scale, a turn at the same place on each.)
+    const W = 1000, H = 240, L = 54, R = 150, T = 10, B = 26, x0 = L, x1 = W - R;
     const all = series.flatMap((x) => [...x.values]), hi = Math.max(1, ...all), lo = Math.min(0, ...all);
     // (A round top to the scale, and four lines across.)
     const step = (() => { const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(Math.max(1e-9, raw))); return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw) ?? raw; })();
