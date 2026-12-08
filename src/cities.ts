@@ -92,8 +92,8 @@ export const IMPROVEMENTS = {
   mine:    { name: 'Mine',            bonus: out({ prod: 2 }) },
   camp:    { name: 'Camp',            bonus: out({ food: 1 }) },
   quarry:  { name: 'Quarry',          bonus: out({ prod: 1 }) },
-  // (Only on rice, grown in a marsh's or a swamp's water: every other wetland is drained before it is worked.)
-  wetland: { name: 'Rice paddy',      bonus: out({ food: 1 }) },
+  // (In a marsh, a swamp or a mangrove as it is: the wetland kept. Drained, the land takes its own improvements.)
+  wetland: { name: 'Wetland harvest', bonus: out({ food: 1 }) },
   boats:   { name: 'Fishing boats',   bonus: out({ food: 1 }) },
   // (Only on resources: resources.ts RESOURCE_IMPROVEMENT.)
   pasture: { name: 'Pasture',         bonus: out({ food: 1 }) },
@@ -163,8 +163,8 @@ export function townLand(t: TileTerrain): TileTerrain {
 // ground: a farm on grassland or plains (flat or hills), a floodplain or an
 // oasis; a mine in hills of plains, tundra or desert; a quarry on flat
 // tundra or desert; a camp in a forest or the taiga (never a jungle, which
-// yields nothing more until it is cut); waters fished. A wetland takes
-// nothing until it is drained, but rice, grown in its water.
+// yields nothing more until it is cut); waters fished; a marsh, a swamp or
+// a mangrove harvested as it is (a peat bog takes nothing until drained).
 // On a resource (`onResource`: its improvement, the only one its tile
 // takes): a mine or a quarry on that open ground flat or hilly, the rest
 // on the land as it is found (a plantation in the jungle, a camp for its
@@ -181,7 +181,8 @@ export function stands(k: ImprovementKey, t: TileTerrain, onResource: Improvemen
     return true;
   }
   if (water || t.feature === 'reef' || t.feature === 'kelp') return k === 'boats' && (t.biome === 'shallowSea' || t.biome === 'lake');
-  if (isWetland(t.feature)) return false; // (drained first; but for rice, grown in its water: onResource)
+  // (A marsh, a swamp, a mangrove: harvested as it is, or drained for what its land takes. A peat bog: drained first.)
+  if (isWetland(t.feature)) return k === 'wetland' && t.feature !== 'bog';
   if (t.feature === 'floodplain' || t.feature === 'oasis') return k === 'farm';
   switch (k) {
     case 'farm': return kind === 'grassland' || kind === 'plains';

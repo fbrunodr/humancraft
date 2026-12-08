@@ -7,7 +7,7 @@ import { techDef } from './techs.ts';
 import { politicsDef } from './politics.ts';
 import { RELIGIONS, RELIGION_KEYS, type ReligionKey } from './religion.ts';
 import { resourceDef, empireBonus } from './resources.ts';
-import { OUTPUT_KEYS, isTown, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION, LAND_STEPS, IMPROVEMENT_KEYS, clearingOf, type ImprovementKey, type LandStep } from './cities.ts';
+import { OUTPUT_KEYS, isTown, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION, LAND_STEPS, IMPROVEMENT_KEYS, clearingOf, stands, type ImprovementKey, type LandStep } from './cities.ts';
 import { BIOMES as LANDS, featureDef, type BiomeKey as LandKey } from './terrain.ts';
 const LAND_KEYS = Object.keys(LANDS) as LandKey[];
 const kindName = (b: LandKey): string => LANDS[b].name;
@@ -15,7 +15,7 @@ import { icon, unitIcon, resourceIcon, YIELD_ICON, type IconKey } from './icons.
 import { inkOn } from './mapIcons.ts';
 import { cityUpkeep, FREE_UNITS, UNIT_UPKEEP_PER } from './economy.ts';
 import { total } from './effects.ts';
-import { RESOURCE_KEYS } from './resources.ts';
+import { RESOURCE_IMPROVEMENT, RESOURCE_KEYS } from './resources.ts';
 import {
   USE, FOCUSES, IMPROVEMENTS, ERAS, SPECIALISTS, SPECIALIST_KINDS, isFocusKey, specialistYield,
   type FocusKey, type GrowthKind, type GrowthOption, type Output, type BuildingKey, type SpecialistKind, type WonderKey,
@@ -437,7 +437,10 @@ export class UI {
           const from = g.feature[u.tile] ? featureDef(g.feature[u.tile]!).name : kindName(g.biome[u.tile]!);
           const to = step === 'replant' ? LANDS[LAND_KEYS[g.cutFrom[u.tile]! - 1]!].name : step === 'irrigate' ? 'Grassland' : kindName(clearingOf(g.terrainAt(u.tile))!.land.biome);
           const turns = g.clearStep[u.tile] === Object.keys(LAND_STEPS).indexOf(step) + 1 && g.clearLeft[u.tile] ? g.clearLeft[u.tile]! : d.turns;
-          const sub = `${plural(turns, 'turn')} · ${d.gold ? `${d.gold} gold` : 'free'}. The ${from} becomes ${to}${pay ? `; your nearest city takes ${d.pay.prod ? `${d.pay.prod} production` : `${d.pay.food} food`}` : ''}`;
+          // (What stands there and could not stand on the new land is lost with it.)
+          const built = g.builtAt(u.tile), after = step === 'replant' || step === 'irrigate' ? null : clearingOf(g.terrainAt(u.tile))?.land ?? null, res = g.resourceFor(u.tile, u.owner);
+          const lost = built && after && !stands(built, after, res ? RESOURCE_IMPROVEMENT[res] : null) ? `. Its ${IMPROVEMENTS[built].name.toLowerCase()} is lost` : '';
+          const sub = `${plural(turns, 'turn')} · ${d.gold ? `${d.gold} gold` : 'free'}. The ${from} becomes ${to}${lost}${pay ? `; your nearest city takes ${d.pay.prod ? `${d.pay.prod} production` : `${d.pay.food} food`}` : ''}`;
           orders.push(order('clear', step === 'irrigate' ? 'drop' : step === 'replant' ? 'tree' : 'axe', d.name, sub, step === g.clearingAt(u.tile) ? 'X' : '', g.stepBlock(u, step)).replace('data-act="clear"', `data-act="clear" data-step="${step}"`));
         }
         orders.push(order('fort', 'fort', 'Build a fort', `${plural(FORT_TURNS, 'turn')} · one of the ${plural(u.charges, 'improvement')} it can still build. A unit in it defends with +${FORT_DEFENSE} strength, (a city's walls give more). It stands in the tile's improvement's place: the tile has one or the other`, 'O', g.fortBlock(u)));

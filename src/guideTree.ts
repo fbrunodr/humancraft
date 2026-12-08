@@ -129,7 +129,7 @@ for (const k of KIND_KEYS) {
   ]));
 }
 page('land/wetlands', 'land', 'Wetlands', 'grid', 'Marsh, swamp, mangrove and peat bog', () =>
-  h('Wet land', 'A wetland yields little and cannot be improved until a worker drains it. Draining leaves the land it sat on. The one exception is rice, which is farmed in the wetland as it is.')
+  h('Wet land', `A wetland can be used in two ways. A marsh, a swamp or a mangrove takes a ${guideLink('workers/wetland', 'wetland harvest')} as it is, which keeps the wetland. Or a worker drains it, which leaves the land it sat on, to be improved like any other land of that kind. Draining removes a harvest already built there. A peat bog takes nothing until it is drained. A wetland with rice cannot be drained.`)
   + table(['Wetland', 'Lies in', 'Yields', 'To enter', 'Drained, it is'], WET_KEYS.map((w) => [guideLink(`land/${w}`, FEATURES[w].name), guideLink(`land/${WETLAND_KIND[w]}`), yields(FEATURES[w].yields), String(FEATURES[w].move), guideLink(`land/${WETLAND_KIND[w]}`)])));
 const featurePage = (f: FeatureKey, parent: string): void => {
   const d = FEATURES[f], wet = (WET_KEYS as string[]).includes(f);
@@ -143,7 +143,7 @@ const featurePage = (f: FeatureKey, parent: string): void => {
     ['Defence', d.defense ? `+${Math.round(100 * d.defense)}%` : 'none'],
     ['Lies in', wet ? guideLink(`land/${WETLAND_KIND[f as keyof typeof WETLAND_KIND]}`) : ''],
     ['A worker can', wet ? `${LAND_STEPS.drain.name} (${LAND_STEPS.drain.turns} turns, ${tech(LAND_STEPS.drain.tech)}): becomes ${guideLink(`land/${WETLAND_KIND[f as keyof typeof WETLAND_KIND]}`)}` : ''],
-    ['Improvements', f === 'floodplain' || f === 'oasis' ? guideLink('workers/farm', 'Farm') : f === 'reef' || f === 'kelp' ? guideLink('workers/boats', 'Fishing boats') : wet ? 'none until drained' : 'none'],
+    ['Improvements', f === 'floodplain' || f === 'oasis' ? guideLink('workers/farm', 'Farm') : f === 'reef' || f === 'kelp' ? guideLink('workers/boats', 'Fishing boats') : wet ? (f === 'bog' ? 'none until drained' : `${guideLink('workers/wetland', 'Wetland harvest')}, or drain it and improve the land`) : 'none'],
     ['Resources found here', foundOn((r) => (RESOURCES[r] as { features?: readonly FeatureKey[] }).features?.includes(f) ?? false)],
   ]));
 };
@@ -209,7 +209,7 @@ const standsOn: Record<ImprovementKey, string> = {
   mine: `Hills of ${guideLink('land/plains')}, ${guideLink('land/tundra')} or ${guideLink('land/desert')}; on its resource, those lands flat as well`,
   quarry: `Flat ${guideLink('land/tundra')} or ${guideLink('land/desert')}; on its resource, plains too`,
   camp: `${guideLink('land/forest')} or ${guideLink('land/taiga')}, flat or hills; on its resource, any land`,
-  wetland: `Only on rice, in a ${guideLink('land/marsh', 'marsh')} or a ${guideLink('land/swamp', 'swamp')}`,
+  wetland: `A ${guideLink('land/marsh', 'marsh')}, a ${guideLink('land/swamp', 'swamp')} or a ${guideLink('land/mangrove', 'mangrove')}, as it is. Draining the wetland removes it`,
   boats: 'Shallow sea and lakes, reefs and kelp; built by a worker afloat',
   pasture: 'Only on its resources, on the land as it is', plantation: 'Only on its resources, on the land as it is', well: 'Only on oil, on land or under the shallow sea',
 };
