@@ -87,11 +87,9 @@ export const BIOME_SEASON: Record<BiomeKey, GroundSeason> = {
   steppe: gs(0.7, 0, 0.2, 0.8),
   prairie: gs(1, 0, 0.3, 0.9),
   temperateForest: gs(0.7, 0, 1, 0.9),
-  temperateRainforest: gs(0.15, 0, 0.25, 0.5),
   mediterranean: gs(-1, 0, 0, 0.2),
   hotDesert: STILL,
   savanna: gs(0, 1, 0, 0),
-  monsoonForest: gs(0, 0.8, 0, 0),
   jungle: STILL,
 };
 // A tile's: its biome's, but a feature's own where it has one; mountains take all the snow that falls.
@@ -113,12 +111,12 @@ const PLANT_KIND: Partial<Record<CatalogKind, number>> = {
   grassTuft: PLANT.grass, turf: PLANT.grass, tallGrass: PLANT.grass, pampasGrass: PLANT.grass, flowers: PLANT.grass, fernClump: PLANT.grass, cottonGrass: PLANT.grass, reeds: PLANT.grass, cattail: PLANT.grass,
   fir: PLANT.conifer, spruce: PLANT.conifer, pine: PLANT.conifer, stonePine: PLANT.conifer, giantCedar: PLANT.conifer, cypress: PLANT.conifer, juniper: PLANT.conifer, araucaria: PLANT.conifer, kauri: PLANT.conifer,
 };
-// (In the lands of the rains, grass and trees follow them; a monsoon forest's trees shed in its dry season.)
-const RAINY: ReadonlySet<BiomeKey> = new Set<BiomeKey>(['savanna', 'monsoonForest']);
+// (In the lands of the rains, grass and trees follow them.)
+const RAINY: ReadonlySet<BiomeKey> = new Set<BiomeKey>(['savanna']);
 export function plantSeason(kind: string, biome: BiomeKey): number {
   const k = PLANT_KIND[kind as CatalogKind] ?? PLANT.still;
   if (!RAINY.has(biome)) return k;
-  return k === PLANT.grass ? PLANT.rainGrass : k === PLANT.cold || (biome === 'monsoonForest' && kind === 'jungleTree') ? PLANT.dry : k;
+  return k === PLANT.grass ? PLANT.rainGrass : k === PLANT.cold ? PLANT.dry : k;
 }
 
 // The level of flat land, and a step of height (hills about one above it,

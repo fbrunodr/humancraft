@@ -170,7 +170,7 @@ export const CHECKS: Record<CheckId, Guarantee> = {
   },
   C3: {
     title: 'No tropics near the poles',
-    rule: (l) => `No jungle, monsoon forest, savanna, mangrove or reef poleward of ${l.tropicsMaxLat}°`,
+    rule: (l) => `No jungle, savanna, mangrove or reef poleward of ${l.tropicsMaxLat}°`,
     check: (w) => {
       const t = tilesWhere(w, (x) => latDeg(w.globe, x) > w.limits.tropicsMaxLat &&
         (TROPICAL_BIOMES.has(w.map.biome[x]) || TROPICAL_FEATURES.has(w.map.feature[x] as FeatureKey)))[0];

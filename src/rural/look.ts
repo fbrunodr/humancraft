@@ -51,11 +51,9 @@ const PEAT: AreaLook = { name: 'peat cutting', ground: rgb(0x3e3328), fill: { t:
 const CROPS: Partial<Record<BiomeKey, readonly AreaLook[]>> = {
   prairie: [WHEAT, BARLEY, MEADOW, WHEAT, MAIZE, OATS],
   temperateForest: [WHEAT, MEADOW, BARLEY, ORCHARD, POTATO, OATS],
-  temperateRainforest: [MEADOW, POTATO, OATS, ORCHARD],
   steppe: [WHEAT, SHEEP, WHEAT, BARLEY],
   mediterranean: [OLIVE, VINES, WHEAT, OLIVE, VINES],
   savanna: [MILLET, SORGHUM, CATTLE, MILLET, MAIZE],
-  monsoonForest: [RICE, CANE, RICE],
   jungle: [RICE, CANE],
   hotDesert: [DATES, IRRIGATED, WHEAT],
   coldDesert: [IRRIGATED, SHEEP, BARLEY],
@@ -81,7 +79,7 @@ export function cropRegion(imp: ImprovementKey | null, biome: BiomeKey, feature:
     case 'steppe': return 'steppe';
     case 'mediterranean': return 'mediterranean';
     case 'savanna': return 'savanna';
-    case 'monsoonForest': case 'jungle': return 'tropical';
+    case 'jungle': return 'tropical';
     case 'hotDesert': case 'coldDesert': return 'oasis';
     case 'taiga': case 'tundra': return 'cold';
     default: return 'temperate';

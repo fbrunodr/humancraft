@@ -47,8 +47,8 @@ const painting = (s: MapSizeKey): Painting => {
 
 const BIOME_COLOR: Record<(typeof PAINTABLE_BIOMES)[number], string> = {
   iceSheet: '#f4f7fa', tundra: '#9aa58f', taiga: '#2f5d43', coldDesert: '#b9ad8a', steppe: '#c2c27a', prairie: '#9cc061',
-  temperateForest: '#3f8a3a', temperateRainforest: '#22704a', mediterranean: '#a6a85a', hotDesert: '#e3cf91',
-  savanna: '#c9b45a', monsoonForest: '#5f9a2f', jungle: '#1f7a2a',
+  temperateForest: '#3f8a3a', mediterranean: '#a6a85a', hotDesert: '#e3cf91',
+  savanna: '#c9b45a', jungle: '#1f7a2a',
 };
 const SEA_COLOR = new THREE.Color('#1d3f73'), LAKE_COLOR = new THREE.Color('#5aa0d8'), LAND_COLOR = new THREE.Color('#87a86a');
 const HILL_TINT = new THREE.Color('#7a6648'), MOUNTAIN_TINT = new THREE.Color('#5d5955'), PEAK = new THREE.Color('#e9e6e1'), LAVA = new THREE.Color('#ff5a1f');

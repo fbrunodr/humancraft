@@ -209,6 +209,8 @@ body.military #notices { right: 504px; }
 .abtn.wide .ic { font-size: 19px; }
 .abtn kbd { position: absolute; right: -5px; bottom: -5px; margin: 0; min-width: 18px; text-align: center; background: #ebe8e1; color: var(--brass-hi); border-color: var(--brass-lo); border-radius: 9px; font-size: 10px; line-height: 16px; padding: 0 4px; }
 .abtn.danger { color: #b8372a; }
+/* (An improvement whose ground is still to be cleared: it can be ordered, the clearing first.) */
+.abtn.later { opacity: 0.62; border-style: dashed; }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 
 /* The city: its accounts on the left, what it builds on the right. */

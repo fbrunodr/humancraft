@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { unitDef, domainOf } from './rules.ts';
 import { GlobeCamera } from './camera.ts';
 import { HUMAN, type Game, type Unit, type City } from './game.ts';
+import type { Work } from './unitAnim.ts';
 import { GROUND_COVERS, SEA_TINT, SNOW, tileLook, climateDrift, type GroundCover, type TileLook } from './look.ts';
 import { buildTerrainMesh, locate, newSample, type TerrainMesh } from './terrainMesh.ts';
 import { makeTerrainMaterial, makeTerrainDepthMaterial, setTerrainHoles, holeFragment, MAX_HOLES, type TerrainHole, paintViewColor, makeTable, FAN_ROWS, TILE_ROWS, IMPROVEMENT_CODE, BURNT_CODE, CROP_CODE, STAGE_STEP, ROAD_DIRT, ROAD_GRAIN, type TerrainMaterial, WATER_PULL, GROUND_TUNE } from './terrainMaterial.ts';
@@ -37,7 +38,8 @@ import { cropRegion } from './rural/look.ts';
 import { ROAD_HALF_WIDTH } from './roads.ts';
 import { Vegetation, type SpotEnv } from './vegetation.ts';
 import { mulberry32, makePerlin } from './rng.ts';
-import { USE, isTown, WONDERS, type EraIndex } from './cities.ts';
+import { IMPROVEMENT_KEYS, USE, isTown, WONDERS, type EraIndex } from './cities.ts';
+import type { BiomeKey } from './terrain.ts';
 import { CROWN_TUNE, IMPOSTOR, IMPOSTOR_FILL, IMPOSTOR_ROWS, IMPOSTOR_VIEWS, farGeometry, impostorBox, impostorCards, makeFloraDepthMaterial, makeImpostorBakeMaterial, makePropMaterial, makeRoamDepthMaterial, instanceGeometry } from './propMaterial.ts';
 import { GpuTimer } from './gpuTimer.ts';
 import { SPECIES_OF, type KitModel } from './rural/kit.ts';
@@ -364,6 +366,8 @@ export class GlobeRenderer {
   private readonly globeMesh: THREE.Group;
   private readonly baseColors: THREE.Color[];
   private readonly prevDrained: Uint8Array;
+  private prevBiome: BiomeKey[] = [];
+  private landVersion = -1;
   // Fog of war as a smooth field on the surface's shared vertices
   // (updateFog), and each tile's shared vertices.
   private readonly fogField: Float32Array;
@@ -913,7 +917,8 @@ export class GlobeRenderer {
     try { this.syncWorldPass(sel); } finally { this.cityProps.endPass(); }
   }
   private syncWorldPass(sel: Selection): void {
-    const changed = [...new Set([...this.changedTiles(), ...this.drainedTiles()])];
+    const relaid = this.relaidTiles();
+    const changed = [...new Set([...this.changedTiles(), ...this.drainedTiles(), ...relaid])];
     if (changed.length) {
       this.updateColors(changed);
       this.updateBorders();
@@ -921,7 +926,9 @@ export class GlobeRenderer {
     // City tiles: the ground, the flora that yields to them, the buildings.
     const dirty = new Set<PropChunk>();
     const g = this.game;
-    let useChanged = false;
+    // (Cleared land: what grows on it and beside it is placed again.)
+    for (const t of relaid) for (const x of [t, ...g.tiles[t]!.neighbors]) { this.propCache.delete(x); dirty.add(this.tileChunk[x]!); }
+    let useChanged = relaid.length > 0;
     for (let t = 0; t < g.N; t++) {
       if (g.use[t] === this.prevUse[t] && g.improved[t] === this.prevBuilt[t]) continue;
       this.prevUse[t] = g.use[t];
@@ -1201,6 +1208,25 @@ export class GlobeRenderer {
     this.tileTex.needsUpdate = true;
   }
 
+  // Lands cleared since last looked at (game.ts: a wood cut, grass stripped): the tile is its new land's look, its
+  // plants that land's.
+  private relaidTiles(): number[] {
+    const g = this.game, out: number[] = [];
+    if (this.landVersion === g.landVersion && this.prevBiome.length) return out;
+    const first = !this.prevBiome.length;
+    this.landVersion = g.landVersion;
+    for (let t = 0; t < g.N; t++) {
+      if (g.biome[t] === this.prevBiome[t]) continue;
+      this.prevBiome[t] = g.biome[t]!;
+      if (first) continue;
+      this.looks[t] = tileLook(g.map, t);
+      this.baseColors[t] = this.looks[t]!.color;
+      this.writeTileLook(t);
+      this.vegetation.retile(t);
+      out.push(t);
+    }
+    return out;
+  }
   // Bogs drained since last looked at (game.ts): their look is their land's
   // now (their ground dries out in terraform).
   private drainedTiles(): number[] {
@@ -1208,6 +1234,7 @@ export class GlobeRenderer {
     for (let t = 0; t < g.N; t++) {
       if (g.drained[t] === this.prevDrained[t]) continue;
       this.prevDrained[t] = g.drained[t];
+      this.vegetation.retile(t);
       this.looks[t] = tileLook(g.map, t);
       this.baseColors[t] = this.looks[t]!.color;
       this.writeTileLook(t);
@@ -2810,8 +2837,18 @@ export class GlobeRenderer {
     const shown: ShownUnit[] = g.units
       .filter((u) => g.visible[u.tile] && (!inCity(u) || u === this.selUnit || this.revealed.has(u.id)))
       .sort((a, b) => Number(unitDef(a.type).civilian ?? false) - Number(unitDef(b.type).civilian ?? false))
-      .map((u) => ({ id: u.id, type: u.type, civ: g.players[u.owner].name, color: g.players[u.owner].color, tile: u.tile, hp: u.hp, suffrage: g.players[u.owner].politics.has(SUFFRAGE_CIVIC), embarked: g.isEmbarked(u), fortified: u.fortified }));
+      .map((u) => ({ id: u.id, type: u.type, civ: g.players[u.owner].name, color: g.players[u.owner].color, tile: u.tile, hp: u.hp, suffrage: g.players[u.owner].politics.has(SUFFRAGE_CIVIC), embarked: g.isEmbarked(u), fortified: u.fortified, work: u.work === u.tile ? this.workOf(u) : null }));
     this.unitView.sync(shown, performance.now() / 1000);
+  }
+  // The motion a worker's job asks of it (unitAnim.ts Work): by what it builds.
+  private workOf(u: Unit): Work | null {
+    const g = this.game;
+    if (u.job === 'clear') return u.step === 'cut' ? 'chop' : u.step === 'drain' || u.step === 'irrigate' ? 'dig' : 'hoe';
+    if (u.job === 'road' || u.job === 'fort') return 'dig';
+    if (u.job === 'repair') return 'hammer';
+    if (u.job !== 'improve') return null;
+    const k = IMPROVEMENT_KEYS[g.underway[u.tile]!] ?? null;
+    return k === 'farm' || k === 'plantation' ? 'hoe' : k === 'mine' || k === 'quarry' || k === 'well' ? 'pick' : k === 'wetland' ? 'dig' : k ? 'hammer' : null;
   }
 
   // A unit's flag: its icon and health in its owner's colour, a fixed size

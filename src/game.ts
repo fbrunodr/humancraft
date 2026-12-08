@@ -17,6 +17,7 @@ import {
   type BiomeKey, type ReliefKey, type FeatureKey, type TileTerrain, type Yields,
   BIOMES,
 } from './terrain.ts';
+import { KIND_LOOKS, kindOf, lookFlora, zoneAt } from './terrain.ts';
 import { LEVELS, DEFAULT_LEVEL, type AiPolicy } from './aiPolicy.ts';
 import { aiTurn, aiPickTech, aiPickPolitics, aiGovern, aiAcceptsPeace, aiPickTraits, aiFaith } from './ai.ts';
 import { DEAL_TURNS, DEAL_MIN, isLasting, isMutual, sameItem, givenBy, partyTo, between, type Item, type LastingItem, type Offer, type Treaty } from './deals.ts';
@@ -24,11 +25,11 @@ import { MEMOS, MEMO_KEYS, aiAnswers, aiVote, noteDeal, regard, itemText, FRIEND
 export { DEAL_TURNS };
 import {
   USE, isTown, FOOD_PER_CITIZEN, ZERO, CITY_REACH, POP_MAX, boroughsFor, UNEMPLOYED_COHESION, START_REACH, GROWTH_TURNS, SPECIALIST_KINDS, AQUEDUCT_KEEP, BUILDINGS as CITY_BUILDINGS,
-  addOut, scaleOut, centerYield, ruralYield, improvementFor, governorScore, specialistsWanted,
+  addOut, scaleOut, centerYield, ruralYield, governorScore, specialistsWanted,
   buildingsYield, withPercents, TEMPLE_KEYS, CATHEDRAL_KEYS, wonderBeside, MAX_CITY_WONDERS, specialistYield, specialistSlots, buildingAllowed, weigh, WONDERS, WONDER_KEYS, ERAS,
   type FocusKey, type GrowthOption, type TileUse, type Output, type SpecialistKind, type WonderKey, type WonderSite, type EraIndex, type ImprovementKey,
 } from './cities.ts';
-import { IMPROVEMENTS, IMPROVEMENT_KEYS, IMPROVE_TURNS, drained, out, OUTPUT_KEYS } from './cities.ts';
+import { LAND_STEPS, IMPROVEMENTS, IMPROVEMENT_KEYS, IMPROVE_TURNS, clearingOf, out, planLand, plansFor, stands, townLand, OUTPUT_KEYS, type Clearing, type LandStep, type Plan } from './cities.ts';
 import { techDef, techPath, improvementStage, STAGE_TECHS, TECHS, type TechKey, FINAL_TECH } from './techs.ts';
 import { politicsDef, politicsPath, GOVERNMENTS, governmentDef, reformOf, policyDef, fits, SLOT_KINDS, type PoliticsKey, type GovernmentKey, type PolicyKey, type PolicySlot } from './politics.ts';
 import { traitDef, traitBlock, traitCost, type TraitKey } from './identity.ts';
@@ -292,13 +293,18 @@ export interface Unit {
   aiTarget: number | null;
   work: number | null;                  // a worker's: the tile it is working on (it stays there)
   job: WorkerJob | null;                // and what it does there
+  plan: ImprovementKey | null;          // clearing the land for an improvement: the one it builds once the land is clear
+  step: LandStep | null;                // working the land itself (job 'clear'): which step (cities.ts LAND_STEPS)
   charges: number;                      // a worker's: the improvements it can still build (roads and repairs cost none)
   religion: ReligionKey | null;         // a missionary's: the religion it preaches
 }
 // What a worker does on a tile: builds its improvement (a charge, of
 // WORKER_CHARGES), repairs it when pillaged, or lays a road (both free, as
 // often as wanted).
-export type WorkerJob = 'improve' | 'repair' | 'road' | 'fort';
+const LAND_KEYS = Object.keys(LAND_STEPS) as LandStep[];
+const BIOME_KEYS = Object.keys(BIOMES) as BiomeKey[];
+const DONE: Record<LandStep, string> = { cut: 'cut a wood down', strip: 'stripped the grass', drain: 'drained a wetland', irrigate: 'irrigated the plains', replant: 'planted a wood again' };
+export type WorkerJob = 'improve' | 'repair' | 'road' | 'fort' | 'clear';
 export const WORKER_CHARGES = 3;
 // The units needing a strategic resource that one source of it arms (resourceRoom).
 export const UNITS_PER_SOURCE = 3;
@@ -429,6 +435,13 @@ export class Game {
   readonly buildLeft: Uint8Array;   // turns of work it still needs
   readonly pillaged: Uint8Array;    // turns of repair left on a pillaged rural tile (0 = fine)
   readonly ruins: Uint8Array;       // 1 where a razed city stood
+  readonly clearLeft: Uint8Array;   // turns left of a clearing begun on the tile (cities.ts CLEARINGS; 0: none)
+  readonly clearStep: Uint8Array;   // which step that is (1 + its place in LAND_KEYS)
+  readonly cutFrom: Int16Array;     // where a wood was cut: 1 + the biome it was (its place in BIOME_KEYS), to be planted again as; 0: none
+  readonly cutLook: Uint8Array;     // and the look it had
+  readonly stripPaid: Uint8Array;   // 1 where grass stripped has paid its city (once to a tile)
+  readonly clearedLand: Uint8Array; // 1 where the land was cleared: its biome is no longer the world's own
+  landVersion = 0;                  // counts the lands cleared (a tile's biome changed: its look is to be made again)
   readonly drained: Uint8Array;     // 1 where a peat bog was drained to be worked (its feature is gone; its ground stays dry)
   readonly wondersBuilt = new Map<WonderKey, number>(); // wonder -> its tile (its city's center, or a mountain top; FALLEN)
   useVersion = 0;                   // bumped whenever a tile's use changes (for the renderer)
@@ -503,6 +516,12 @@ export class Game {
     this.buildLeft = new Uint8Array(this.N);
     this.pillaged = new Uint8Array(this.N);
     this.ruins = new Uint8Array(this.N);
+    this.clearLeft = new Uint8Array(this.N);
+    this.clearedLand = new Uint8Array(this.N);
+    this.clearStep = new Uint8Array(this.N);
+    this.cutFrom = new Int16Array(this.N);
+    this.cutLook = new Uint8Array(this.N);
+    this.stripPaid = new Uint8Array(this.N);
     this.drained = new Uint8Array(this.N);
     this.fort = new Uint8Array(this.N);
     this.fortLeft = new Uint8Array(this.N);
@@ -860,7 +879,7 @@ export class Game {
     tile = this.freeTileNear(type, owner, tile) ?? tile;
     this.record('unitCreated', owner, { unit: type, tile });
     const u: Unit = { id: this.nextId++, type, owner, tile, moves: this.maxMoves(type, owner), hp: 100,
-      fortified: false, skipped: false, intercepted: false, goal: null, goalMode: null, dead: false, aiTarget: null, work: null, job: null,
+      fortified: false, skipped: false, intercepted: false, goal: null, goalMode: null, dead: false, aiTarget: null, work: null, job: null, plan: null, step: null,
       charges: unitDef(type).improves ? WORKER_CHARGES : 0, religion: null };
     this.units.push(u);
     return u;
@@ -1524,25 +1543,44 @@ export class Game {
     return this.yieldWith(t, owner, this.pillaged[t] ? null : this.builtAt(t));
   }
   // What it would yield worked once improved (its improvement built: a bog drained).
+  // (What is built there if it is one the tile takes; else its first plan's, on the land that plan clears.)
   improvedYield(t: number, owner: number): Output {
-    return this.yieldWith(t, owner, this.improvementAt(t, owner));
+    const plans = this.plansAt(t, owner), built = this.builtAt(t), plan = plans.find((p) => p.k === built) ?? plans[0];
+    return plan ? this.yieldWith(t, owner, plan.k, owner, planLand(this.terrainAt(t), plan)) : this.yieldWith(t, owner, null);
   }
+  // The land of tile t as it is worked: under a town (a city's center, a borough, a wonder's tile), drained and its
+  // wood cut while the town stands (cities.ts townLand); else as it is.
+  workLand(t: number): TileTerrain {
+    const land = this.terrainAt(t);
+    return isTown(this.use[t]) || this.wondersAt(t).length ? townLand(land) : land;
+  }
+  // What it would yield worked under plan p: its improvement built on the land the plan clears.
+  planYield(t: number, owner: number, p: Plan): Output { return this.yieldWith(t, owner, p.k, owner, planLand(this.terrainAt(t), p)); }
   // What the land of tile t gives as it stands, to the eyes of civ `viewer`: its terrain, the resource `viewer` knows
   // of there, and what is built on it, as its owner's civ has learned to work it (another civ's farm may give more
   // than the viewer's own would). Worked or not: what a citizen there would bring in.
   landYield(t: number, viewer: number): Output { return this.yieldWith(t, this.ownerOf(t), this.pillaged[t] ? null : this.builtAt(t), viewer); }
   // What its improvement adds to that (nothing built, or burnt: nothing).
   improvementYield(t: number, viewer: number): Output { return addOut(this.landYield(t, viewer), scaleOut(this.yieldWith(t, this.ownerOf(t), null, viewer), -1)); }
-  private yieldWith(t: number, owner: number, built: ImprovementKey | null, seenBy = owner): Output {
+  private yieldWith(t: number, owner: number, built: ImprovementKey | null, seenBy = owner, land: TileTerrain = this.workLand(t)): Output {
     const res = seenBy >= 0 ? this.resourceFor(t, seenBy) : null, fx = owner >= 0 ? this.effectsOf(this.players[owner]!) : [];
-    const kind = res ? resourceDef(res).kind : null, terrain = built ? drained(this.terrainAt(t)) : this.terrainAt(t);
+    const kind = res ? resourceDef(res).kind : null, terrain = land;
     return addOut(ruralYield(terrain, this.map.riverTile[t] === 1, built, (k) => tileBonus(fx, k, kind)), res ? resourceDef(res).yields : ZERO);
   }
   // The improvement tile t would get (by `owner`: the resource it knows of
   // there decides it; cities.ts improvementFor).
   improvementAt(t: number, owner: number = this.ownerOf(t)): ImprovementKey | null {
+    return this.plansAt(t, owner)[0]?.k ?? null;
+  }
+  // Every improvement tile t could take from `owner`, each with the clearings it asks for first (cities.ts plansFor).
+  plansAt(t: number, owner: number = this.ownerOf(t)): Plan[] {
     const res = this.resourceFor(t, owner);
-    return improvementFor(this.terrainAt(t), res ? RESOURCE_IMPROVEMENT[res] : null);
+    return plansFor(this.terrainAt(t), res ? RESOURCE_IMPROVEMENT[res] : null);
+  }
+  // The plan a worker of `owner` follows on tile t: for improvement k; unasked, what is built there if the tile takes it (to mend), else the first.
+  planAt(t: number, owner: number, k?: ImprovementKey): Plan | null {
+    const plans = this.plansAt(t, owner), built = this.builtAt(t);
+    return (k ? plans.find((p) => p.k === k) : plans.find((p) => p.k === built) ?? plans[0]) ?? null;
   }
   // The improvement a worker built on tile t, if any.
   builtAt(t: number): ImprovementKey | null {
@@ -1563,19 +1601,118 @@ export class Game {
   improveTiles(u: Unit): number[] { return [u.tile]; }
   // Why worker u can't improve tile t now (null: it can). `started`: it is
   // already at work there (its moves don't matter).
-  improveBlock(u: Unit, t: number, started = false): string | null {
+  // (`k`: the improvement asked for, of those the tile takes: planAt.) An improvement whose ground is still to
+  // be cleared can be ordered: the worker clears first (improve).
+  improveBlock(u: Unit, t: number, started = false, k?: ImprovementKey): string | null {
     if (!unitDef(u.type).improves) return 'Only workers improve the land.';
     if (!this.improveTiles(u).includes(t)) return 'A worker improves the tile it stands on.';
     if (!started && u.moves <= 0) return 'No moves left.';
     if (this.ownerOf(t) !== u.owner) return 'Not your land.';
     if (this.use[t] === USE.center || this.use[t] === USE.urban || this.wondersAt(t).length) return 'Nothing to build here.';
-    const k = this.improvementAt(t, u.owner);
-    if (!k) return 'Nothing to build here.';
+    const plan = this.planAt(t, u.owner, k);
+    if (!plan) return 'Nothing to build here.';
     // (Pillaged: it mends it, as often as it takes.)
-    if (this.builtAt(t) === k) return this.pillaged[t] ? null : 'Already improved.';
-    const need = this.improvementTech(u.owner, k);
+    if (this.builtAt(t) === plan.k) return this.pillaged[t] ? null : 'Already improved.';
+    const need = this.improvementTech(u.owner, plan.k);
     if (need) return `Needs ${TECHS[need].name}.`;
-    return !started && u.charges <= 0 ? 'It has built all it could: it still lays roads and repairs.' : null;
+    if (!started && u.charges <= 0) return 'It has built all it could: it still lays roads and repairs.';
+    return plan.steps.length && !started ? this.clearBlock(u) : null;
+  }
+  // The steps a worker could take on the land of tile t (cities.ts LAND_STEPS): its next clearing (a wood cut, grass
+  // stripped, a wetland drained); plains beside fresh water (a river, a lake) irrigated to grassland; a wood that
+  // was cut planted again, where the ground its cutting left still lies.
+  landSteps(t: number): LandStep[] {
+    if (this.isWater(t)) return [];
+    const land = this.terrainAt(t), out: LandStep[] = [], c = clearingOf(land), kind = kindOf(land.biome);
+    if (c) out.push(c.step);
+    if (land.feature || land.relief === 'mountains') return out;
+    if (kind === 'plains' && (this.map.riverTile[t] === 1 || this.tiles[t]!.neighbors.some((n) => this.biome[n] === 'lake'))) out.push('irrigate');
+    const was = this.cutFrom[t]! > 0 ? BIOME_KEYS[this.cutFrom[t]! - 1]! : null;
+    if (was && kindOf(clearingOf({ ...land, biome: was })!.land.biome) === kind) out.push('replant');
+    return out;
+  }
+  // Why worker u can't take that step where it stands (null: it can): on land of its own or no one's, not a
+  // town's nor a wonder's; no wood whose game it knows of (a camp's resource), no wetland whose rice it knows of
+  // (grown in its water); its tech known, its price in hand.
+  stepBlock(u: Unit, step: LandStep, started = false): string | null {
+    const t = u.tile, def = LAND_STEPS[step];
+    if (!unitDef(u.type).improves) return 'Only workers work the land.';
+    if (!this.landSteps(t).includes(step) || this.use[t] === USE.center || this.use[t] === USE.urban || this.wondersAt(t).length) return 'Nothing to do here.';
+    const o = this.ownerOf(t);
+    if (o >= 0 && o !== u.owner) return 'Not your land.';
+    const res = this.resourceFor(t, u.owner);
+    if (res && step === 'cut' && RESOURCE_IMPROVEMENT[res] === 'camp') return `Its ${resourceDef(res).name.toLowerCase()} live in this wood.`;
+    if (res && step === 'drain' && RESOURCE_IMPROVEMENT[res] === 'wetland') return `${resourceDef(res).name} grows in this water: it is planted as it is.`;
+    if (def.tech && !this.players[u.owner]!.techs.has(def.tech)) return `Needs ${TECHS[def.tech].name}.`;
+    if (started) return null;
+    if (def.gold > this.players[u.owner]!.gold && this.clearStep[t] !== LAND_KEYS.indexOf(step) + 1) return `Costs ${def.gold} gold.`;
+    return u.moves <= 0 ? 'No moves left.' : null;
+  }
+  // (Its next clearing: what an improvement's plan asks for.)
+  clearBlock(u: Unit, started = false): string | null {
+    const step = this.clearingAt(u.tile);
+    return step ? this.stepBlock(u, step, started) : 'Nothing to clear here.';
+  }
+  // The clearing a tile takes next, or null.
+  clearingAt(t: number): Clearing | null { return this.isWater(t) ? null : clearingOf(this.terrainAt(t))?.step ?? null; }
+  // Sets worker u to a step on its tile's land (unasked: its next clearing; `plan`: and then to building that
+  // improvement there). A step that costs gold is paid for as it is begun.
+  clear(u: Unit, plan: ImprovementKey | null = null, step: LandStep | null = this.clearingAt(u.tile)): boolean {
+    if (!step || this.stepBlock(u, step) !== null) return false;
+    const t = u.tile, i = LAND_KEYS.indexOf(step) + 1;
+    if (this.clearStep[t] !== i || !this.clearLeft[t]) { this.players[u.owner]!.gold -= LAND_STEPS[step].gold; this.clearStep[t] = i; this.clearLeft[t] = LAND_STEPS[step].turns; }
+    u.work = t; u.job = 'clear'; u.plan = plan; u.step = step;
+    u.moves = 0; u.goal = null; u.fortified = false;
+    return true;
+  }
+  // The look of a cleared tile: its new kind's, as its continent shows that kind (mapgen.ts: the same pick), which
+  // says which biome and which of its floras it is. (Made again on loading: the world is made from its seed, as it
+  // was before anything was cleared.)
+  private relook(t: number): void {
+    const kind = kindOf(this.biome[t]!);
+    if (!kind) return;
+    const ord = this.map.lookOrder[zoneAt(kind, this.map.temperature[t]!)][kind], pick = ord[Math.max(0, this.map.continent[t]!) % ord.length] ?? 0;
+    this.map.look[t] = pick;
+    this.biome[t] = KIND_LOOKS[kind][pick]!.biome;
+    this.flora.variant[t] = lookFlora(kind, pick);
+  }
+  /** After a saved game's state is put back (save.ts): the cleared lands take their looks. */
+  afterLoad(): void { for (let t = 0; t < this.N; t++) if (this.clearedLand[t]) this.relook(t); }
+
+  // A step done on tile t's land: it is its new land from now on; what was built there and cannot stand on it is
+  // gone; the nearest city of civ `owner` takes what was cleared (LAND_STEPS pay; grass once to a tile).
+  private landStepDone(t: number, owner: number, step: LandStep): void {
+    this.clearLeft[t] = 0; this.clearStep[t] = 0;
+    const land = this.terrainAt(t), c = clearingOf(land);
+    if (step === 'replant') {
+      const was = this.cutFrom[t]!;
+      if (!was) return;
+      this.biome[t] = BIOME_KEYS[was - 1]!;
+      this.map.look[t] = this.cutLook[t]!;
+      this.flora.variant[t] = lookFlora(kindOf(this.biome[t]!)!, this.cutLook[t]!);
+      this.cutFrom[t] = 0; this.clearedLand[t] = 0;
+    } else if (step === 'irrigate') {
+      this.biome[t] = 'prairie'; this.clearedLand[t] = 1; this.relook(t);
+    } else {
+      if (!c || c.step !== step) return;
+      if (step === 'drain') { this.feature[t] = null; this.drained[t] = 1; }
+      else {
+        if (step === 'cut') { this.cutFrom[t] = BIOME_KEYS.indexOf(land.biome) + 1; this.cutLook[t] = this.map.look[t]!; }
+        this.biome[t] = c.land.biome; this.clearedLand[t] = 1; this.relook(t);
+      }
+    }
+    const res = this.resourceFor(t, this.ownerOf(t) >= 0 ? this.ownerOf(t) : owner), on = res ? RESOURCE_IMPROVEMENT[res] : null;
+    const built = this.builtAt(t), begun = this.underway[t]! >= 0 ? IMPROVEMENT_KEYS[this.underway[t]!]! : null;
+    if (built && !stands(built, this.terrainAt(t), on)) { this.improved[t] = -1; this.pillaged[t] = 0; }
+    if (begun && !stands(begun, this.terrainAt(t), on)) { this.underway[t] = -1; this.buildLeft[t] = 0; }
+    let near: City | null = null, d = Infinity;
+    for (const city of this.cities) { if (city.owner !== owner) continue; const x = this.approxDist(city.tile, t); if (x < d) { d = x; near = city; } }
+    const pay = step === 'strip' && this.stripPaid[t] ? out() : LAND_STEPS[step].pay, paid = pay.prod + pay.food > 0 && near !== null;
+    if (step === 'strip') this.stripPaid[t] = 1;
+    if (near) { near.prod += pay.prod; near.food += pay.food; }
+    this.landVersion++;
+    this.useVersion++;
+    if (owner === HUMAN) this.log(`A worker ${DONE[step]}${paid ? `: ${near!.name} takes ${pay.prod ? `${pay.prod} production` : `${pay.food} food`}` : ''}.`);
   }
   // Why worker u can't lay a road where it stands (null: it can): on land
   // of its own or no one's, short of the mountains.
@@ -1654,8 +1791,9 @@ export class Game {
     let n = 0;
     for (let t = 0; t < this.N; t++) {
       if (this.ownerOf(t) !== owner || (this.isWater(t) && !this.canEnter({ type: 'worker', owner }, t)) || this.use[t] === USE.center || !keep(t)) continue;
-      const k = this.improvementAt(t, owner);
-      if (k && this.builtAt(t) !== k && !this.wondersAt(t).length && !this.improvementTech(owner, k)) n++;
+      // (Nothing built, or what stands there is not what the tile takes: a resource found under a farm.)
+      const plans = this.plansAt(t, owner), k = plans[0]?.k, built = this.builtAt(t);
+      if (k && !plans.some((p) => p.k === built) && !this.wondersAt(t).length && !this.improvementTech(owner, k)) n++;
     }
     return n;
   }
@@ -1664,17 +1802,22 @@ export class Game {
     return this.improveTiles(u).find((t) => this.improveBlock(u, t) === null) ?? null;
   }
   // Turns the work on tile t still needs (from scratch, or what is left of work begun).
-  improveTurns(t: number, owner: number = this.ownerOf(t)): number {
-    const k = this.improvementAt(t, owner);
-    if (!k) return 0;
+  // (`k`: of that improvement, its clearings counted in.)
+  improveTurns(t: number, owner: number = this.ownerOf(t), k0?: ImprovementKey): number {
+    const plan = this.planAt(t, owner, k0 ?? (this.underway[t]! >= 0 ? IMPROVEMENT_KEYS[this.underway[t]!] : undefined)), k = plan?.k;
+    if (!plan || !k) return 0;
+    if (plan.steps.length) return plan.steps.reduce((n, step, i) => n + (i === 0 && this.clearLeft[t] && this.clearStep[t] === LAND_KEYS.indexOf(step) + 1 ? this.clearLeft[t]! : LAND_STEPS[step].turns), 0) + IMPROVE_TURNS[k];
     if (this.builtAt(t) === k && this.pillaged[t]) return Math.min(this.pillaged[t]!, REPAIR_TURNS);
     return this.underway[t] === IMPROVEMENT_KEYS.indexOf(k) ? this.buildLeft[t]! : IMPROVE_TURNS[k];
   }
   // Sets worker u to improving tile t: it stays there until it is done
   // (each turn's end takes a turn off: advanceWork).
-  improve(u: Unit, t: number = this.improveTarget(u) ?? -1): boolean {
-    if (t < 0 || this.improveBlock(u, t) !== null) return false;
-    const k = this.improvementAt(t, u.owner)!, i = IMPROVEMENT_KEYS.indexOf(k);
+  // (`k0`: the improvement asked for, of those the tile takes. Where its ground is still to be cleared, the worker
+  // clears it first, a step after the other, and then builds: advanceWork.)
+  improve(u: Unit, t: number = this.improveTarget(u) ?? -1, k0?: ImprovementKey): boolean {
+    if (t < 0 || this.improveBlock(u, t, false, k0) !== null) return false;
+    const plan = this.planAt(t, u.owner, k0)!, k = plan.k, i = IMPROVEMENT_KEYS.indexOf(k);
+    if (plan.steps.length) return this.clear(u, k, plan.steps[0]!);
     const repair = this.builtAt(t) === k;
     if (!repair && this.underway[t] !== i) { this.underway[t] = i; this.buildLeft[t] = IMPROVE_TURNS[k]; }
     u.job = repair ? 'repair' : 'improve';
@@ -1710,6 +1853,28 @@ export class Game {
         if (u.owner === HUMAN) this.log('A worker built a fort.');
         continue;
       }
+      if (u.job === 'clear') {
+        const step = u.step ?? this.clearingAt(t);
+        if (!step || this.clearStep[t] !== LAND_KEYS.indexOf(step) + 1 || this.stepBlock(u, step, true) !== null) { u.work = null; u.job = null; u.step = null; continue; }
+        if (this.clearLeft[t]! > 1) { this.clearLeft[t]!--; continue; }
+        this.landStepDone(t, u.owner, step);
+        const want = u.plan;
+        for (const v of this.units) if (v.work === t && v.job === 'clear') { v.work = null; v.job = null; v.step = null; }
+        // (Cleared for an improvement: on to the next clearing it asks for, or to building it.)
+        const plan = want ? this.planAt(t, u.owner, want) : null;
+        if (!plan || this.improveBlock(u, t, true, plan.k) !== null || u.charges <= 0) continue;
+        if (plan.steps.length) {
+          const next = plan.steps[0]!;
+          if (this.stepBlock(u, next, true) !== null) continue;
+          this.clearStep[t] = LAND_KEYS.indexOf(next) + 1; this.clearLeft[t] = LAND_STEPS[next].turns;
+          u.work = t; u.job = 'clear'; u.plan = plan.k; u.step = next;
+          continue;
+        }
+        const i = IMPROVEMENT_KEYS.indexOf(plan.k);
+        if (this.underway[t] !== i) { this.underway[t] = i; this.buildLeft[t] = IMPROVE_TURNS[plan.k]; }
+        u.work = t; u.job = 'improve'; u.plan = null;
+        continue;
+      }
       if (u.job === 'road') {
         if (this.roadBlock(u, true) !== null) { u.work = null; u.job = null; continue; }
         if (this.roadLeft[t]! > 1) { this.roadLeft[t]!--; continue; }
@@ -1719,8 +1884,10 @@ export class Game {
         done();
         continue;
       }
-      const k = this.improvementAt(t, u.owner);
-      if (this.improveBlock(u, t, true) !== null || !k) { u.work = null; u.job = null; continue; }
+      // (What it builds: the improvement begun on the tile; mending, the one that stands there.)
+      const k = u.job === 'repair' ? this.builtAt(t) : this.underway[t]! >= 0 ? IMPROVEMENT_KEYS[this.underway[t]!]! : null;
+      const plan = k ? this.planAt(t, u.owner, k) : null;
+      if (!k || !plan || plan.steps.length || this.improveBlock(u, t, true, k) !== null) { u.work = null; u.job = null; continue; }
       if (u.job === 'repair') {
         const left = Math.min(this.pillaged[t]!, REPAIR_TURNS) - 1;
         this.pillaged[t] = Math.max(0, left);
@@ -1730,7 +1897,6 @@ export class Game {
         if (u.owner === HUMAN) this.log(`A worker repaired a ${IMPROVEMENTS[k].name.toLowerCase()}.`);
         continue;
       }
-      if (this.underway[t] !== IMPROVEMENT_KEYS.indexOf(k)) { u.work = null; u.job = null; continue; }
       if (this.buildLeft[t]! > 1) { this.buildLeft[t]!--; continue; }
       this.build(t, k);
       u.charges--;
@@ -1758,7 +1924,7 @@ export class Game {
 
   // What a developed tile adds to its city (wild tiles add nothing).
   tileOutput(t: number): Output {
-    const terrain = this.terrainAt(t), river = this.map.riverTile[t] === 1;
+    const terrain = this.workLand(t), river = this.map.riverTile[t] === 1;
     const u = this.use[t], owner = this.ownerOf(t);
     const wonders = this.wondersAt(t).reduce((o, w) => addOut(o, WONDERS[w].yields), ZERO);
     if (u === USE.rural) return addOut(this.workedYield(t, owner), wonders);

@@ -44,7 +44,8 @@
 // Pure rules only: the state lives in Game, the look in render.ts.
 
 import { RELIGION_KEYS, RELIGIONS, type ReligionKey } from './religion.ts';
-import { BIOMES, FEATURES, RIVER_GOLD, terrainYield, type TileTerrain, type Yields } from './terrain.ts';
+import type { TechKey } from './techs.ts';
+import { BIOMES, RIVER_GOLD, isWetland, kindOf, terrainYield, type BiomeKey, type TileTerrain, type Yields } from './terrain.ts';
 
 // ---------- boroughs ----------
 
@@ -91,7 +92,8 @@ export const IMPROVEMENTS = {
   mine:    { name: 'Mine',            bonus: out({ prod: 2 }) },
   camp:    { name: 'Camp',            bonus: out({ food: 1 }) },
   quarry:  { name: 'Quarry',          bonus: out({ prod: 1 }) },
-  wetland: { name: 'Wetland harvest', bonus: out({ food: 1 }) },
+  // (Only on rice, grown in a marsh's or a swamp's water: every other wetland is drained before it is worked.)
+  wetland: { name: 'Rice paddy',      bonus: out({ food: 1 }) },
   boats:   { name: 'Fishing boats',   bonus: out({ food: 1 }) },
   // (Only on resources: resources.ts RESOURCE_IMPROVEMENT.)
   pasture: { name: 'Pasture',         bonus: out({ food: 1 }) },
@@ -103,45 +105,129 @@ export const IMPROVEMENT_KEYS = Object.keys(IMPROVEMENTS) as ImprovementKey[];
 // Turns a worker spends building each.
 export const IMPROVE_TURNS: Record<ImprovementKey, number> = { farm: 5, pasture: 5, camp: 5, plantation: 6, quarry: 6, mine: 6, wetland: 6, boats: 4, well: 8 };
 
-// A peat bog is not farmed as it is: worked, it is drained (game.ts), and
-// is then its land (tundra, taiga, forest, prairie) with that land's
-// improvement and yields. A worked bog is planned for as drained.
-export const drained = (t: TileTerrain): TileTerrain => (t.feature === 'bog' ? { ...t, feature: null } : t);
 
-// The improvement a tile gets when it is developed, or null where the tile
-// stays wild (mountains, ice, deep ocean). A total function of the terrain
-// and of the resource on it its owner knows of (`onResource`: that
-// resource's improvement, resources.ts RESOURCE_IMPROVEMENT): the player
-// picks the tile, never the improvement. Cattle are pastured, never farmed.
-export function improvementFor(t: TileTerrain, onResource: ImprovementKey | null = null): ImprovementKey | null {
-  if (onResource) return onResource;
-  if (t.feature === 'bog') return improvementFor(drained(t));
-  if (BIOMES[t.biome].water) {
-    if (t.biome === 'shallowSea' || t.biome === 'lake') return 'boats';
-    return null; // deep ocean, sea ice
-  }
-  if (t.feature) return FEATURE_IMPROVEMENT[t.feature];
+// ---------- working the land itself ----------
+
+// A worker changes the land a step at a time. Land lies on one scale of how
+// much grows on it: plains, grassland, a wood (forest, jungle, taiga over
+// tundra), and a wetland is the wet form of one kind (terrain.ts
+// WETLAND_KIND). Clearing moves it down, at once useful and paid for once by
+// what is cleared: a wood cut to the ground it stood on, grass stripped to
+// plains, a wetland drained to its land. Building up moves it back, later
+// (a tech each) and at a price: plains by fresh water irrigated to
+// grassland, a wood that was cut planted again as what it was. None spends
+// a worker's improvements (as a road spends none). Never in the mountains.
+export type Clearing = 'cut' | 'strip' | 'drain';
+export type LandStep = Clearing | 'irrigate' | 'replant';
+export interface LandStepDef { readonly name: string; readonly doing: string; readonly turns: number; readonly pay: Output; readonly gold: number; readonly tech: TechKey | null }
+export const LAND_STEPS: Record<LandStep, LandStepDef> = {
+  cut:      { name: 'Cut the wood',     doing: 'Cutting the wood',     turns: 3, pay: out({ prod: 20 }), gold: 0, tech: null },
+  // (The grass pays once to a tile: stripped, irrigated and stripped again, it pays nothing more.)
+  strip:    { name: 'Strip the grass',  doing: 'Stripping the grass',  turns: 1, pay: out({ food: 10 }), gold: 0, tech: null },
+  drain:    { name: 'Drain the wetland', doing: 'Draining the wetland', turns: 3, pay: ZERO, gold: 0, tech: null },
+  irrigate: { name: 'Irrigate',         doing: 'Irrigating',           turns: 4, pay: ZERO, gold: 0, tech: 'irrigation' },
+  // (Paid for in gold: a wood planted to be cut again is gold turned into timber, slowly.)
+  replant:  { name: 'Plant the wood again', doing: 'Planting the wood', turns: 6, pay: ZERO, gold: 40, tech: 'biology' },
+};
+export const CLEARINGS = LAND_STEPS; // (by a clearing's key)
+// The clearing terrain t takes next, and the land it leaves (a cleared
+// tile's look is its new kind's as its continent shows it: game.ts), or null.
+export function clearingOf(t: TileTerrain): { readonly step: Clearing; readonly land: TileTerrain } | null {
   if (t.relief === 'mountains') return null;
-  if (t.relief === 'hills') return t.biome === 'iceSheet' ? null : 'mine';
-  return BIOME_IMPROVEMENT[t.biome];
+  if (isWetland(t.feature)) return { step: 'drain', land: { ...t, feature: null } };
+  if (t.feature) return null;
+  const kind = kindOf(t.biome), to = (biome: BiomeKey): TileTerrain => ({ ...t, biome });
+  if (kind === 'forest' || kind === 'jungle') return { step: 'cut', land: to('prairie') };
+  if (kind === 'taiga') return { step: 'cut', land: to('tundra') };
+  if (kind === 'grassland') return { step: 'strip', land: to('steppe') };
+  return null;
+}
+// (The land after its next n clearings; null if it has not that many.)
+const clearedBy = (t: TileTerrain, n: number): TileTerrain | null => {
+  let at = t;
+  for (let i = 0; i < n; i++) { const c = clearingOf(at); if (!c) return null; at = c.land; }
+  return at;
+};
+// The land under a town (a city's center, a borough, a wonder's tile) as it is worked: drained and its wood cut,
+// while the town stands. (The tile itself is not changed: a city's ruins lie in the land as it was.)
+export function townLand(t: TileTerrain): TileTerrain {
+  let at = t;
+  for (let c = clearingOf(at); c && c.step !== 'strip'; c = clearingOf(at)) at = c.land;
+  return at;
 }
 
-// Features decide first (they replace the land's yields too).
-const FEATURE_IMPROVEMENT: Record<keyof typeof FEATURES, ImprovementKey | null> = {
-  marsh: 'wetland', swamp: 'wetland', mangrove: 'wetland', bog: null, // (bogs: drained first, improvementFor)
-  floodplain: 'farm', oasis: 'farm',
-  volcano: null, glacier: null,
-  reef: 'boats', kelp: 'boats',
-};
+// ---------- what an improvement stands on ----------
 
-// Flat land. Water biomes are handled before this table is read.
-const BIOME_IMPROVEMENT: Record<keyof typeof BIOMES, ImprovementKey | null> = {
-  ocean: null, shallowSea: 'boats', lake: 'boats', seaIce: null,
-  iceSheet: null,
-  tundra: 'quarry', coldDesert: 'quarry', hotDesert: 'quarry',
-  taiga: 'camp', temperateForest: 'camp', temperateRainforest: 'camp', monsoonForest: 'camp', jungle: 'camp',
-  steppe: 'farm', prairie: 'farm', mediterranean: 'farm', savanna: 'farm',
-};
+// Whether improvement k can stand on terrain t as it is. Each has its
+// ground: a farm on grassland or plains (flat or hills), a floodplain or an
+// oasis; a mine in hills of plains, tundra or desert; a quarry on flat
+// tundra or desert; a camp in a forest or the taiga (never a jungle, which
+// yields nothing more until it is cut); waters fished. A wetland takes
+// nothing until it is drained, but rice, grown in its water.
+// On a resource (`onResource`: its improvement, the only one its tile
+// takes): a mine or a quarry on that open ground flat or hilly, the rest
+// on the land as it is found (a plantation in the jungle, a camp for its
+// ivory).
+export function stands(k: ImprovementKey, t: TileTerrain, onResource: ImprovementKey | null = null): boolean {
+  if (t.relief === 'mountains' || t.feature === 'volcano' || t.feature === 'glacier') return false;
+  const water = BIOMES[t.biome].water, kind = kindOf(t.biome), open = kind === 'plains' || kind === 'tundra' || kind === 'desert';
+  if (onResource) {
+    if (k !== onResource) return false;
+    if (k === 'boats') return water;
+    if (water) return false;
+    if (k === 'mine' || k === 'quarry') return !t.feature && open;
+    if (k === 'farm') return t.feature === 'floodplain' || t.feature === 'oasis' || (!t.feature && (kind === 'grassland' || kind === 'plains'));
+    return true;
+  }
+  if (water || t.feature === 'reef' || t.feature === 'kelp') return k === 'boats' && (t.biome === 'shallowSea' || t.biome === 'lake');
+  if (isWetland(t.feature)) return false; // (drained first; but for rice, grown in its water: onResource)
+  if (t.feature === 'floodplain' || t.feature === 'oasis') return k === 'farm';
+  switch (k) {
+    case 'farm': return kind === 'grassland' || kind === 'plains';
+    case 'mine': return t.relief === 'hills' && open;
+    case 'quarry': return t.relief === 'flat' && (kind === 'tundra' || kind === 'desert');
+    case 'camp': return kind === 'forest' || kind === 'taiga';
+    default: return false; // (a pasture, a plantation, a well: on their resources only)
+  }
+}
+
+// A way to improve a tile: the improvement, and the clearings it asks for
+// first (none: it can be built at once).
+export interface Plan { readonly k: ImprovementKey; readonly steps: readonly Clearing[] }
+// Every improvement terrain t could take, each with the fewest clearings
+// that let it stand, the one a governor would take first: on a resource,
+// its improvement alone (which stands on the land as found where no
+// clearing would ever give it its ground); else hills are mined (whatever
+// is to be cleared first: there is no other production in the land), and
+// what stands at once comes before what needs clearing. Empty: the tile stays wild (mountains, ice, deep ocean).
+export function plansFor(t: TileTerrain, onResource: ImprovementKey | null = null): Plan[] {
+  const way = (k: ImprovementKey): Plan | null => {
+    let at: TileTerrain | null = t;
+    const steps: Clearing[] = [];
+    for (; at; at = clearedBy(at, 1)) {
+      if (stands(k, at, onResource)) return { k, steps };
+      const c = clearingOf(at);
+      if (!c) return null;
+      steps.push(c.step);
+    }
+    return null;
+  };
+  if (onResource) {
+    if (onResource === 'boats' ? !BIOMES[t.biome].water : BIOMES[t.biome].water) return [];
+    if (t.relief === 'mountains') return [];
+    return [way(onResource) ?? { k: onResource, steps: [] }];
+  }
+  const plans = IMPROVEMENT_KEYS.map(way).filter((p): p is Plan => p !== null);
+  const rank = (p: Plan): number => (p.k === 'mine' ? -1 : p.steps.length);
+  return plans.sort((a, b) => rank(a) - rank(b));
+}
+// The land a plan is built on: tile terrain t after its clearings.
+export const planLand = (t: TileTerrain, p: Plan): TileTerrain => clearedBy(t, p.steps.length) ?? t;
+// The improvement a tile takes when it is developed (its first plan's), or
+// null where it stays wild.
+export function improvementFor(t: TileTerrain, onResource: ImprovementKey | null = null): ImprovementKey | null {
+  return plansFor(t, onResource)[0]?.k ?? null;
+}
 
 // ---------- territory ----------
 

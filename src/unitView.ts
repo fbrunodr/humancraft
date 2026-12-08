@@ -12,7 +12,7 @@ import { clustered } from './lod.ts';
 import { HIP, GUN_L, GUN_R, elbowAt, handAt } from './people.ts';
 import { pairUp, type P2 } from './duel.ts';
 import { orderSlots, reforms, type Order } from './formation.ts';
-import { AFTER, SINK, WRECK, armOf, deathBend, deathLegs, deathTurn, dropOf, flingOf, legsOf, machinePose, nextBlow, poseOf, poseTurn, rearShift, sunk, type Cue } from './unitAnim.ts';
+import { AFTER, SINK, WRECK, armOf, deathBend, deathLegs, deathTurn, dropOf, flingOf, legsOf, machinePose, nextBlow, poseOf, poseTurn, rearShift, sunk, type Cue, type Work } from './unitAnim.ts';
 
 // The units on the globe, as figurines (unitModels.ts): a fighting unit is a
 // formation of up to a dozen figures (FORMATION), one fewer for every 8 HP
@@ -226,6 +226,7 @@ export interface ShownUnit {
   readonly suffrage: boolean; // its civ has women's suffrage (half its figures women)
   readonly embarked?: boolean; // a land unit on the water (shown as its boat)
   readonly fortified?: boolean; // dug in: ranks closed up, crouched behind shields, weapons levelled
+  readonly work?: Work | null;  // a worker at work on its tile: what it does there (unitAnim.ts)
 }
 export interface UnitViewEnv {
   readonly center: (t: number) => THREE.Vector3;               // a tile's center (unit vector)
@@ -907,7 +908,7 @@ export class UnitView {
         // (Too small to make out: standing as it would, no breath nor fidget.)
         legs = walk; arm = strike;
       } else if (body) {
-        const p = poseOf(this.cue(s, f, now), now, f.phase, beat, walk, horse, whirls(s.unit.type), s.unit.fortified === true && !s.march, bowman(s.unit.type));
+        const p = poseOf(this.cue(s, f, now), now, f.phase, beat, walk, horse, whirls(s.unit.type), s.unit.fortified === true && !s.march, bowman(s.unit.type), s.march ? null : s.unit.work ?? null);
         turned.multiply(poseTurn(tip, p));
         // (Crouched, lower: the legs fold under it.)
         const [ry, rz] = rearShift(p);
@@ -1435,7 +1436,7 @@ export class UnitView {
         f.dust = now + (horse ? 0.07 : 0.13) * (0.7 + 0.6 * Math.random());
       }
       // (Stood at its place, turned its own way at ease: nothing to redo.)
-      const easy = !s.fight && !s.march && !s.unit.fortified && f.speed < 0.3;
+      const easy = !s.fight && !s.march && !s.unit.fortified && !s.unit.work && f.speed < 0.3;
       if (f.still && !f.turning && easy && f.eased && f.vel.x === 0 && f.vel.y === 0 && f.vel.z === 0) continue;
       f.eased = easy;
       // (Turned at its pace, on the ground where it stands.)

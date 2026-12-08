@@ -39,7 +39,7 @@ describe('prop catalog', () => {
   });
 
   // (Kept in the catalog, off the maps since each kind of land has three looks at most: the trees and grasses of the looks that went.)
-  const SHELVED = ['larch', 'joshuaTree', 'araucaria', 'kauri'];
+  const SHELVED = ['larch', 'joshuaTree', 'araucaria', 'kauri', 'giantCedar', 'southernBeech', 'eucalyptus'];
   it('every prop is used by some variant (bananas: by their resource, and turf, the carpet of grass: render.ts), but the shelved', () => {
     const used = new Set<string>([...allVariants.flatMap((v) => v.mix.map(([k]) => k)), 'banana', 'turf', ...SHELVED]);
     expect(CATALOG_KINDS.filter((k) => !used.has(k))).toEqual([]);

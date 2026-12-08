@@ -44,11 +44,9 @@ export const BIOME_GROUND: Record<BiomeKey, GroundLook> = {
   steppe:              { cover: { dry: 0.55, grass: 0.25, soil: 0.2 }, soil: 0x8a7756 },
   prairie:             { cover: { grass: 0.7, dry: 0.15, soil: 0.15 }, soil: 0x6b573b },
   temperateForest:     { cover: { grass: 0.65, litter: 0.2, soil: 0.15 }, soil: 0x5c4832 },
-  temperateRainforest: { cover: { moss: 0.45, grass: 0.3, litter: 0.25 }, soil: 0x4b3e2e },
   mediterranean:       { cover: { dry: 0.45, soil: 0.35, grass: 0.2 }, soil: 0x977853 },
   hotDesert:           { cover: { sand: 0.8, soil: 0.2 }, soil: 0xc09c70 },
   savanna:             { cover: { dry: 0.65, soil: 0.25, grass: 0.1 }, soil: 0x8f7354 },
-  monsoonForest:       { cover: { grass: 0.55, litter: 0.25, soil: 0.2 }, soil: 0x845a39 },
   jungle:              { cover: { grass: 0.45, litter: 0.35, moss: 0.2 }, soil: 0x6a472d },
 };
 // Features that change what the ground is made of.
@@ -75,11 +73,9 @@ export const BIOME_LOOK: Record<BiomeKey, BiomeLook> = {
   steppe:              { color: 0xb5a566, rock: 0x9f8f76, detail: d(0.8, 0, 0, 0, 0.5), wet: 0 },
   prairie:             { color: 0x6c9442, rock: 0x958b7a, detail: d(0.7, 0, 0, 0, 0.5), wet: 0 },
   temperateForest:     { color: 0x55723c, rock: 0x8b8170, detail: d(0.7, 0, 0, 0, 0.6), wet: 0 },
-  temperateRainforest: { color: 0x41603a, rock: 0x75746a, detail: d(0.7, 0, 0, 0, 0.6), wet: 0 },
   mediterranean:       { color: 0xaa9a5e, rock: 0xb59a72, detail: d(0.9, 0, 0, 0, 0.6), wet: 0 },
   hotDesert:           { color: 0xd9c5a0, rock: 0xc68d5c, detail: d(0.5, 0, 0, 1, 0.7), wet: 0 },
   savanna:             { color: 0xbaa35c, rock: 0xb3845a, detail: d(0.85, 0, 0, 0, 0.5), wet: 0 },
-  monsoonForest:       { color: 0x5f7a3a, rock: 0x9b7f62, detail: d(0.7, 0, 0, 0, 0.6), wet: 0 },
   jungle:              { color: 0x3f6e30, rock: 0x87735e, detail: d(0.6, 0, 0, 0, 0.6), wet: 0 },
 };
 
@@ -197,7 +193,7 @@ export interface TileLook {
 
 // Biomes whose coasts get sandy beaches; cold, forested-to-the-water and
 // wetland coasts stay as they are.
-const SANDY: ReadonlySet<BiomeKey> = new Set(['prairie', 'steppe', 'savanna', 'mediterranean', 'hotDesert', 'coldDesert', 'monsoonForest', 'jungle', 'temperateForest']);
+const SANDY: ReadonlySet<BiomeKey> = new Set(['prairie', 'steppe', 'savanna', 'mediterranean', 'hotDesert', 'coldDesert', 'jungle', 'temperateForest']);
 
 const isOpenWater = (b: BiomeKey): b is 'ocean' | 'shallowSea' | 'lake' => b === 'ocean' || b === 'shallowSea' || b === 'lake';
 

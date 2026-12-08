@@ -31,7 +31,8 @@ export function buildFlora(globe: Globe, map: MapData): Flora {
     const kind = kindOf(map.biome[t]);
     variant[t] = kind ? lookFlora(kind, map.look[t]) : firstMatch(BIOME_FLORA[map.biome[t]].variants, t);
     const f = map.feature[t];
-    if (f) featureVariant[t] = firstMatch(FEATURE_FLORA[f].variants, t);
+    // (A bog's is its taiga's look's: one to each.)
+    if (f) featureVariant[t] = f === 'bog' ? Math.min(variant[t]!, FEATURE_FLORA.bog.variants.length - 1) : firstMatch(FEATURE_FLORA[f].variants, t);
   }
   return { landmass, variant, featureVariant };
 }

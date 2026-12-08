@@ -68,8 +68,8 @@ const FURROW_REPEAT = 0.045;
 const PAINT_BIOME: Record<BiomeKey, number> = {
   ocean: 0x1f4e8c, shallowSea: 0x4f9fd1, lake: 0x3c86c0, seaIce: 0xd6eef5,
   iceSheet: 0xf2f6f8, tundra: 0xa9b8a0, taiga: 0x2f5d4a,
-  coldDesert: 0xc2b48a, steppe: 0xc8c27a, prairie: 0x9cc65a, temperateForest: 0x3f8a3a, temperateRainforest: 0x2d6e4e, mediterranean: 0xa7a35a,
-  hotDesert: 0xe8cf86, savanna: 0xd4b157, monsoonForest: 0x5e9a2e, jungle: 0x1f7a2b,
+  coldDesert: 0xc2b48a, steppe: 0xc8c27a, prairie: 0x9cc65a, temperateForest: 0x3f8a3a, mediterranean: 0xa7a35a,
+  hotDesert: 0xe8cf86, savanna: 0xd4b157, jungle: 0x1f7a2b,
 };
 const PAINT_FEATURE: Record<FeatureKey, number> = {
   marsh: 0x6f9c7c, swamp: 0x4f6f45, mangrove: 0x3c7f6a, bog: 0x7a6a4e, floodplain: 0x8fcf6a,

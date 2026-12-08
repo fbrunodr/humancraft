@@ -27,7 +27,7 @@ import { cornerGraph } from '../src/rivers.ts';
 import { latLon, nearestTile } from '../src/geo.ts';
 import type { Globe } from '../src/goldberg.ts';
 import type { MapSizeKey } from '../src/rules.ts';
-import { FLAT, HILLS, LAKE, LAND, MOUNTAINS, PAINTABLE_BIOMES, PAINTED, SEA, blank, load, store, type PaintFile, type Painting } from '../src/mapPaint.ts';
+import { BIOME_CH, biomeCode, FLAT, HILLS, LAKE, LAND, MOUNTAINS, PAINTABLE_BIOMES, PAINTED, SEA, blank, load, store, type PaintFile, type Painting } from '../src/mapPaint.ts';
 import { generateMap } from '../src/mapgen.ts';
 import type { BiomeKey } from '../src/terrain.ts';
 
@@ -212,7 +212,7 @@ const RANGES: readonly (readonly [string, typeof MOUNTAINS | typeof HILLS, ...LL
 // Biomes set by name, where the game's climate (dry at the horse latitudes) is wrong of the real place.
 const BIOMES: readonly (readonly [string, BiomeKey, ...LL[]])[] = [
   ['the American South', 'temperateForest', [30.5, -84.0], [28.0, -81.6], [26.2, -81.0], [31.0, -88.5], [30.5, -91.5], [32.5, -86.0], [33.5, -81.5], [30.2, -94.5], [32.0, -92.0]],
-  ['southern China', 'monsoonForest', [24.0, 113.0], [26.0, 117.5], [23.5, 108.5], [27.5, 111.5]],
+  ['southern China', 'jungle', [24.0, 113.0], [26.0, 117.5], [23.5, 108.5], [27.5, 111.5]],
 ];
 
 // Sea where the count of points would close it (real places; the tile each falls in).
@@ -357,7 +357,7 @@ const CHECKS: readonly (readonly [boolean, string, LL, string, LL])[] = [
 // hills, '^' mountains, 'o' lake, ' ' as the coastlines gave it. A tile
 // takes what most of the characters under it say.
 // (Its biomes in a second picture of the same size, scripts/earth/<name>.biomes.txt, in mapPaint.ts's letters:
-// t tundra, T taiga, F temperate forest, R temperate rainforest, p prairie, s steppe, m mediterranean, d hot desert...)
+// t tundra, T taiga, F temperate forest (R, once a mossy rainforest, reads as F; M, once a monsoon forest, as J), p prairie, s steppe, m mediterranean, d hot desert...)
 //   to    where the picture's middle is set on the game's globe
 //   cell  degrees of the game's globe to a character
 // TRACED: whether what is not drawn is filled from the real coastlines (the pieces above). While the
@@ -721,7 +721,7 @@ function paintSize(size: MapSizeKey): { paint: Painting; globe: Globe; notes: st
       paint.terrain[t.id] = wet ? LAKE : land * 2 >= total ? LAND : SEA;
       drawn[t.id] = land * 2 >= total && !wet ? ((count.get('^') ?? 0) * 3 >= total ? 3 : ((count.get('h') ?? 0) + (count.get('^') ?? 0)) * 3 >= total ? 2 : 1) : 4;
       void best;
-      const kind = [...kinds].sort((x, y) => y[1] - x[1])[0]?.[0], k = kind ? '-ItTcspFRmdvMJ'.indexOf(kind) : 0;
+      const kind = [...kinds].sort((x, y) => y[1] - x[1])[0]?.[0], k = kind ? biomeCode(kind) : 0;
       if (k > 0) biomeAt.set(t.id, PAINTABLE_BIOMES[k - 1]!);
     }
     for (const [t, b] of biomeAt) if (paint.terrain[t] === LAND) paint.biome[t] = b;
@@ -904,8 +904,8 @@ function picture(globe: Globe, paint: Painting, c: THREE.Vector3, reach: number,
     if (paint.terrain[t] === SEA) return '#27456e';
     if (paint.terrain[t] === LAKE) return '#4f86c6';
     const b = paint.biome[t], r = paint.relief[t];
-    const base = b === 'hotDesert' ? '#d8c38a' : b === 'coldDesert' ? '#b9ad8c' : b === 'jungle' ? '#2f7a3a' : b === 'monsoonForest' ? '#4a8c44' : b === 'savanna' ? '#b5b060' : b === 'tundra' ? '#a9b3a0' : b === 'iceSheet' ? '#eef2f5'
-      : b === 'taiga' ? '#4d7560' : b === 'steppe' ? '#b6b47a' : b === 'mediterranean' ? '#9aa05c' : b === 'prairie' ? '#9cb86a' : b === 'temperateRainforest' ? '#3f7d55' : '#6f9e55';
+    const base = b === 'hotDesert' ? '#d8c38a' : b === 'coldDesert' ? '#b9ad8c' : b === 'jungle' ? '#2f7a3a' : b === 'savanna' ? '#b5b060' : b === 'tundra' ? '#a9b3a0' : b === 'iceSheet' ? '#eef2f5'
+      : b === 'taiga' ? '#4d7560' : b === 'steppe' ? '#b6b47a' : b === 'mediterranean' ? '#9aa05c' : b === 'prairie' ? '#9cb86a' : '#6f9e55';
     return r === MOUNTAINS ? '#6b5d55' : r === HILLS ? new THREE.Color(base).lerp(new THREE.Color('#7a6248'), 0.35).getStyle() : base;
   };
   let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${-px / 2} ${-px / 2} ${px} ${px}"><rect x="${-px / 2}" y="${-px / 2}" width="${px}" height="${px}" fill="#0b1220"/>`;
@@ -974,7 +974,7 @@ if (arg('draft', '')) {
       if (trueScale.paint.terrain[t] !== LAND) t = trueScale.globe.tiles[t]!.neighbors.find((n) => trueScale.paint.terrain[n] === LAND) ?? t;
       const relief = trueScale.paint.terrain[t] === LAND ? trueScale.paint.relief[t] : FLAT, biome = trueScale.paint.terrain[t] === LAND ? trueScale.paint.biome[t] : null;
       grid[r]![q] = relief === MOUNTAINS ? '^' : relief === HILLS ? 'h' : '#';
-      kind[r]![q] = '-ItTcspFRmdvMJ'[biome ? PAINTABLE_BIOMES.indexOf(biome as typeof PAINTABLE_BIOMES[number]) + 1 : 7]!;
+      kind[r]![q] = BIOME_CH[biome ? PAINTABLE_BIOMES.indexOf(biome as typeof PAINTABLE_BIOMES[number]) + 1 : 7]!;
     }
     for (let r = 0; r < rows; r++) { land.push(grid[r]!.join('')); kinds.push(kind[r]!.join('')); }
   } else for (let r = 0; r < rows; r++) {
@@ -989,7 +989,7 @@ if (arg('draft', '')) {
       const others = !kept && (!reg.eased || REGIONS.some((o) => o !== reg && o.keep(real)));
       // (A lake is a lake: left as sea, an inland sea is joined to the ocean by the game.)
       a += others ? ' ' : lake ? 'o' : !on ? '.' : relief === MOUNTAINS ? '^' : relief === HILLS ? 'h' : '#';
-      b += others ? ' ' : !on ? '.' : '-ItTcspFRmdvMJ'[biome ? PAINTABLE_BIOMES.indexOf(biome as typeof PAINTABLE_BIOMES[number]) + 1 : 7]!;
+      b += others ? ' ' : !on ? '.' : BIOME_CH[biome ? PAINTABLE_BIOMES.indexOf(biome as typeof PAINTABLE_BIOMES[number]) + 1 : 7]!;
     }
     land.push(a); kinds.push(b);
   }
@@ -1085,7 +1085,7 @@ if (process.argv.includes('--absorb')) {
       if (!changed.has(t) || (owner.get(t) !== patch.name && !(edited.terrain[t] === SEA && patch.rows[r]?.[q] !== undefined && patch.rows[r]![q] !== ' ' && patch.rows[r]![q] !== '.'))) continue;
       hand[r]![q] = edited.terrain[t] === SEA ? '.' : edited.terrain[t] === LAKE ? 'o' : edited.relief[t] === MOUNTAINS ? '^' : edited.relief[t] === HILLS ? 'h' : '#';
       const b = edited.biome[t];
-      kinds[r]![q] = edited.terrain[t] !== LAND ? '.' : b ? '-ItTcspFRmdvMJ'[PAINTABLE_BIOMES.indexOf(b as typeof PAINTABLE_BIOMES[number]) + 1]! : '-'; // ('-': left to the climate)
+      kinds[r]![q] = edited.terrain[t] !== LAND ? '.' : b ? BIOME_CH[PAINTABLE_BIOMES.indexOf(b as typeof PAINTABLE_BIOMES[number]) + 1]! : '-'; // ('-': left to the climate)
       n++;
     }
     if (!n) continue;

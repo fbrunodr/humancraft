@@ -102,45 +102,48 @@ export class Vegetation {
   private readonly noise: Noise3;
   private readonly kindIndex = new Map(CATALOG_KINDS.map((k, i) => [k, i]));
 
-  constructor(private readonly globe: Globe, private readonly map: MapData, flora: Flora,
-    looks: readonly TileLook[], private readonly base: Float32Array, private readonly peak: Float32Array,
+  constructor(private readonly globe: Globe, private readonly map: MapData, private readonly flora: Flora,
+    private readonly looks: readonly TileLook[], private readonly base: Float32Array, private readonly peak: Float32Array,
     private readonly r0: number, seed: number) {
     const N = globe.tiles.length;
     this.noise = makePerlin(mulberry32(seed ^ 0x6e0e5));
     this.plain = []; this.slopes = [];
     this.forest = new Uint8Array(N); this.closed = new Uint8Array(N); this.nearSea = new Uint8Array(N); this.nearLake = new Uint8Array(N);
     this.treeTop = new Float32Array(N); this.hillSpan = new Float32Array(N);
-    for (let t = 0; t < N; t++) {
-      const bv = biomeVariant(map, flora, t), fv = featureVariant(map, flora, t);
-      const mountain = map.relief[t] === 'mountains';
-      let mix: Mix;
-      if (mountain) {
-        mix = { density: bv.density * 0.5, entries: bv.mix.map(([k, s, l, z]) => [k, CONIFERS.has(k) ? s * 2 : s, l, z] as const) };
-        this.slopes.push(fv ? { density: fv.density, entries: [...fv.mix] } : { density: MOUNTAIN_SLOPES.density, entries: [...MOUNTAIN_SLOPES.mix] });
-      } else {
-        mix = fv
-          ? { density: fv.density, entries: bv.mix.length ? [...scaled(fv.mix, FEATURE_SHARE), ...scaled(bv.mix, 1 - FEATURE_SHARE)] : [...fv.mix] }
-          : { density: bv.density, entries: [...bv.mix] };
-        this.slopes.push(null);
-      }
-      if (map.relief[t] === 'hills') {
-        const temperate = map.biome[t] === 'temperateForest' || map.biome[t] === 'temperateRainforest';
-        mix = {
-          density: mix.density * HILL_DENSITY,
-          entries: [...mix.entries.map(([k, s, l, z]) => [k, temperate && CONIFERS.has(k) ? s * 1.5 : s, l, z] as const), ...HILL_ROCKS],
-        };
-        this.hillSpan[t] = Math.max(1e-4, looks[t].height - base[t]);
-      }
-      mix = wooded(mix, (fv ?? bv).trees ?? TREE_DENSITY);
-      this.plain.push(mix);
-      this.closed[t] = !fv && bv.closed ? 1 : 0;
-      this.forest[t] = !mountain && mix.density >= 80 && canopyShare(mix.entries) >= 0.35 ? 1 : 0;
-      const nbs = [t, ...globe.tiles[t].neighbors];
-      this.nearSea[t] = nbs.some((n) => isWorldOcean(map.biome[n])) ? 1 : 0;
-      this.nearLake[t] = nbs.some((n) => map.biome[n] === 'lake') ? 1 : 0;
-      const lat = Math.abs(Math.asin(Math.max(-1, Math.min(1, globe.tiles[t].center.y)))) * 180 / Math.PI;
-      this.treeTop[t] = 0.08 + 0.32 * (1 - smoothstep(25, 65, lat));
+    for (let t = 0; t < N; t++) this.retile(t);
+  }
+  // What grows on tile t, from the land it is now (made again when its land is cleared: a wood cut, grass stripped).
+  retile(t: number): void {
+    const { map, flora, globe } = this;
+    const bv = biomeVariant(map, flora, t), fv = featureVariant(map, flora, t);
+    const mountain = map.relief[t] === 'mountains';
+    let mix: Mix;
+    if (mountain) {
+      mix = { density: bv.density * 0.5, entries: bv.mix.map(([k, s, l, z]) => [k, CONIFERS.has(k) ? s * 2 : s, l, z] as const) };
+      this.slopes[t] = (fv ? { density: fv.density, entries: [...fv.mix] } : { density: MOUNTAIN_SLOPES.density, entries: [...MOUNTAIN_SLOPES.mix] });
+    } else {
+      mix = fv
+        ? { density: fv.density, entries: bv.mix.length ? [...scaled(fv.mix, FEATURE_SHARE), ...scaled(bv.mix, 1 - FEATURE_SHARE)] : [...fv.mix] }
+        : { density: bv.density, entries: [...bv.mix] };
+      this.slopes[t] = null;
     }
+    if (map.relief[t] === 'hills') {
+      const temperate = map.biome[t] === 'temperateForest';
+      mix = {
+        density: mix.density * HILL_DENSITY,
+        entries: [...mix.entries.map(([k, s, l, z]) => [k, temperate && CONIFERS.has(k) ? s * 1.5 : s, l, z] as const), ...HILL_ROCKS],
+      };
+      this.hillSpan[t] = Math.max(1e-4, this.looks[t]!.height - this.base[t]!);
+    }
+    mix = wooded(mix, (fv ?? bv).trees ?? TREE_DENSITY);
+    this.plain[t] = mix;
+    this.closed[t] = !fv && bv.closed ? 1 : 0;
+    this.forest[t] = !mountain && mix.density >= 80 && canopyShare(mix.entries) >= 0.35 ? 1 : 0;
+    const nbs = [t, ...globe.tiles[t].neighbors];
+    this.nearSea[t] = nbs.some((n) => isWorldOcean(map.biome[n])) ? 1 : 0;
+    this.nearLake[t] = nbs.some((n) => map.biome[n] === 'lake') ? 1 : 0;
+    const lat = Math.abs(Math.asin(Math.max(-1, Math.min(1, globe.tiles[t].center.y)))) * 180 / Math.PI;
+    this.treeTop[t] = 0.08 + 0.32 * (1 - smoothstep(25, 65, lat));
   }
 
   // Most props a spot near this tile can get, per flat tile (sizes the lattice).

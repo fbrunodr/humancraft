@@ -52,8 +52,8 @@ const sea = (d: ResourceDef, temp: readonly [number, number]): ResourceDef => ({
 const lux = (name: string, abbr: string, yields: Parameters<typeof out>[0], empire: Parameters<typeof out>[0], biomes: readonly BiomeKey[], reliefs: readonly ReliefKey[] = ['flat'], features?: readonly FeatureKey[]): ResourceDef =>
   ({ ...r(name, 'luxury', abbr, yields, biomes, reliefs, features), empire: out(empire) });
 
-const WARM_FOREST: BiomeKey[] = ['jungle', 'monsoonForest'];
-const COOL_FOREST: BiomeKey[] = ['taiga', 'temperateForest', 'temperateRainforest'];
+const WARM_FOREST: BiomeKey[] = ['jungle'];
+const COOL_FOREST: BiomeKey[] = ['taiga', 'temperateForest'];
 const OPEN: BiomeKey[] = ['prairie', 'steppe', 'savanna', 'mediterranean'];
 // The seas (mean annual °C): cool below SEA_COOL (salmon), warm above it
 // (tuna, pearls, coral); whales keep out of the warmest, above SEA_WARM.
@@ -85,20 +85,20 @@ export const RESOURCES = {
   // ---- luxury ----
   wine:    sea(lux('Wine', 'Wn', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, ['mediterranean', 'temperateForest', 'prairie'], ['hills', 'flat']), [-Infinity, TROPIC]),
   incense: lux('Incense', 'In', { gold: 1, faith: 1 }, { cohesion: 1, faith: 1 }, ['hotDesert', 'mediterranean', 'savanna'], ['flat'], ['oasis']),
-  silk:    lux('Silk', 'Si', { gold: 2 }, { cohesion: 2 }, ['temperateForest', 'monsoonForest', 'temperateRainforest'], ['flat']),
+  silk:    lux('Silk', 'Si', { gold: 2 }, { cohesion: 2 }, ['temperateForest', 'jungle'], ['flat']),
   spices:  lux('Spices', 'Sp', { food: 1, gold: 1 }, { cohesion: 2 }, WARM_FOREST, ['flat', 'hills']),
   furs:    lux('Furs', 'Fu', { prod: 1, gold: 1 }, { cohesion: 2 }, ['taiga', 'tundra'], ['flat', 'hills']),
   ivory:   lux('Ivory', 'Iv', { prod: 1, gold: 1 }, { cohesion: 1, culture: 1 }, ['savanna', 'jungle'], ['flat']),
-  dyes:    lux('Dyes', 'Dy', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, ['jungle', 'temperateRainforest', 'monsoonForest'], ['flat']),
+  dyes:    lux('Dyes', 'Dy', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, ['jungle'], ['flat']),
   gold:    lux('Gold ore', 'Au', { gold: 3 }, { cohesion: 1, gold: 2 }, ['hotDesert', 'coldDesert', 'steppe', 'tundra', 'savanna', 'temperateForest', 'taiga', 'mediterranean'], ['hills']),
-  gems:    lux('Gems', 'Ge', { gold: 2, culture: 1 }, { cohesion: 1, culture: 1 }, ['jungle', 'monsoonForest', 'savanna', 'tundra'], ['hills']),
+  gems:    lux('Gems', 'Ge', { gold: 2, culture: 1 }, { cohesion: 1, culture: 1 }, ['jungle', 'savanna', 'tundra'], ['hills']),
   pearls:  sea(lux('Pearls', 'Pe', { gold: 2 }, { cohesion: 1, culture: 1 }, ['shallowSea'], ['flat'], ['reef']), [SEA_COOL, Infinity]),
   coral:   sea(lux('Coral', 'Cr', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, [], ['flat'], ['reef']), [SEA_COOL, Infinity]),
   salt:    lux('Salt', 'Sa', { food: 1, gold: 1 }, { cohesion: 2 }, ['hotDesert', 'coldDesert', 'steppe'], ['flat']),
   cotton:  lux('Cotton', 'Ct', { gold: 2 }, { cohesion: 2 }, ['savanna', 'mediterranean', 'prairie'], ['flat'], ['floodplain']),
-  tea:     lux('Tea', 'Te', { gold: 1, science: 1 }, { cohesion: 1, science: 1 }, ['monsoonForest', 'temperateRainforest'], ['hills', 'flat']),
-  // (The tropics' hills: a plantation's bush crop, as tea is the monsoon's.)
-  coffee:  lux('Coffee', 'Cf', { gold: 1, prod: 1 }, { cohesion: 1, gold: 1 }, ['jungle', 'monsoonForest', 'savanna'], ['hills', 'flat']),
+  tea:     lux('Tea', 'Te', { gold: 1, science: 1 }, { cohesion: 1, science: 1 }, ['jungle', 'temperateForest'], ['hills', 'flat']),
+  // (The tropics' hills: a plantation's bush crop, as tea is the wet hills'.)
+  coffee:  lux('Coffee', 'Cf', { gold: 1, prod: 1 }, { cohesion: 1, gold: 1 }, ['jungle', 'savanna'], ['hills', 'flat']),
   amber:   lux('Amber', 'Am', { gold: 1, culture: 1 }, { cohesion: 1, culture: 1 }, ['taiga', 'temperateForest'], ['flat']),
   // ---- strategic ----
   horses:  r('Horses', 'strategic', 'Ho', { food: 1, prod: 1 }, OPEN, ['flat'], undefined, 'domestication'),

@@ -148,6 +148,7 @@ export function loadGame(text: string): Game {
   const g = new Game(f.options);
   const state = unpack(f.state) as Record<string, unknown>, own = g as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(state)) restore(own, k, v);
+  g.afterLoad();
   g.rng.setState(f.rng);
   setMilitaryMemory(g, unpack(f.ai));
   return g;

@@ -14,7 +14,7 @@ import {
 import { RELIGION_KEYS, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, MISSIONARIES_MOST, TITHE, TEMPLE_TECH, CATHEDRAL_CIVIC, type ReligionKey } from './religion.ts';
 import { RESOURCE_KEYS, resourceDef, empireBonus, type ResourceKey } from './resources.ts';
 import { describe as describeEffect, describeAll, yieldBonus, total, type Effect } from './effects.ts';
-import { ERAS, BUILDINGS, WONDERS, IMPROVEMENTS, OUTPUT_KEYS, out, type EraIndex, type ImprovementKey, type OutputKey } from './cities.ts';
+import { ERAS, BUILDINGS, WONDERS, IMPROVEMENTS, LAND_STEPS, OUTPUT_KEYS, out, type EraIndex, type ImprovementKey, type OutputKey } from './cities.ts';
 import { UNITS, unitDef, buildDef } from './rules.ts';
 import { FREE_UNITS, UPKEEP_PER_TILE, UPKEEP_PER_CITY, UPKEEP_PER_POP, COURTHOUSE_CUT, BUILDING_UPKEEP_PER, UNIT_UPKEEP_PER, INFLATION_TURNS, buildingUpkeep } from './economy.ts';
 import { RANKS, type Rank } from './ai.ts';
@@ -489,6 +489,7 @@ export class Sheets {
       }),
       ...(k === MAP_TECH ? [lock('The whole map', 'Your satellites see the whole world: its map is known to you from then on')] : []),
       ...(k === EMBARK_TECH ? [lock('Land units embark', 'Your land units can take to the shallows and the lakes, and workers build fishing boats from the water they float on')] : []),
+      ...(kind === 'tech' ? (Object.keys(LAND_STEPS) as (keyof typeof LAND_STEPS)[]).filter((s) => LAND_STEPS[s].tech === k).map((s) => lock(LAND_STEPS[s].name, s === 'irrigate' ? 'Workers turn plains beside a river or a lake into grassland' : `Workers plant a wood again where one was cut, for ${LAND_STEPS[s].gold} gold`)) : []),
       ...(k === OCEAN_TECH ? [lock('The deep ocean', 'Your ships and embarked units can cross the deep ocean')] : []),
       ...(kind === 'tech' ? RESOURCE_KEYS.filter((r) => resourceDef(r).reveal === k).map((r) => lock(`Reveals ${resourceDef(r).name}`, 'A strategic resource, hidden until now')) : []),
       ...fx.filter((e) => !(e.k === 'improvement' && builds.includes(e.imp))).map((e) => this.effectChip(e)),

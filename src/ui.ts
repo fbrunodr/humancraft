@@ -7,7 +7,10 @@ import { techDef } from './techs.ts';
 import { politicsDef } from './politics.ts';
 import { RELIGIONS, RELIGION_KEYS, type ReligionKey } from './religion.ts';
 import { resourceDef, empireBonus } from './resources.ts';
-import { OUTPUT_KEYS, isTown, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION } from './cities.ts';
+import { OUTPUT_KEYS, isTown, BOROUGH_AT, POP_MAX, UNEMPLOYED_COHESION, LAND_STEPS, IMPROVEMENT_KEYS, clearingOf, type ImprovementKey, type LandStep } from './cities.ts';
+import { BIOMES as LANDS, featureDef, type BiomeKey as LandKey } from './terrain.ts';
+const LAND_KEYS = Object.keys(LANDS) as LandKey[];
+const kindName = (b: LandKey): string => LANDS[b].name;
 import { icon, unitIcon, resourceIcon, YIELD_ICON, type IconKey } from './icons.ts';
 import { inkOn } from './mapIcons.ts';
 import { cityUpkeep, FREE_UNITS, UNIT_UPKEEP_PER } from './economy.ts';
@@ -20,7 +23,8 @@ import {
 
 export type Action =
   | { type: 'found' }
-  | { type: 'improve' }
+  | { type: 'improve'; k?: ImprovementKey }
+  | { type: 'clear'; step?: LandStep }
   | { type: 'stop' }
   | { type: 'road' }
   | { type: 'fort' }
@@ -59,7 +63,9 @@ const isBuildKey = (s: string): s is BuildKey => (BUILDABLE as string[]).include
 function parseAction(el: HTMLElement): Action | null {
   const type = el.dataset['act'];
   switch (type) {
-    case 'found': case 'improve': case 'stop': case 'road': case 'fort': case 'fortify': case 'wake': case 'skip': case 'disband': case 'endTurn': case 'next': case 'governorPlace': case 'pillage': case 'raze': case 'preach': case 'upgrade':
+    case 'improve': { const k = el.dataset['k']; return k !== undefined && (IMPROVEMENT_KEYS as readonly string[]).includes(k) ? { type, k: k as ImprovementKey } : { type }; }
+    case 'clear': { const k = el.dataset['step']; return k !== undefined && k in LAND_STEPS ? { type, step: k as LandStep } : { type }; }
+    case 'found': case 'stop': case 'road': case 'fort': case 'fortify': case 'wake': case 'skip': case 'disband': case 'endTurn': case 'next': case 'governorPlace': case 'pillage': case 'raze': case 'preach': case 'upgrade':
       return { type };
     case 'selectUnit': case 'selectCity': {
       const id = Number(el.dataset['id']);
@@ -411,11 +417,28 @@ export class UI {
           'B', g.canFoundCity(u.tile, u.owner) ? null : 'Too close to another city, or no ground for one'));
       }
       if (T.improves) {
-        // (On its own tile: embarked, the water it floats on.)
-        const t = g.improveTarget(u) ?? u.tile, k = g.improvementAt(t, u.owner), why = g.improveBlock(u, t);
-        const mend = k !== null && g.builtAt(t) === k && g.pillaged[t]! > 0;
-        orders.push(order('improve', 'hammer', k ? `${mend ? 'Repair the' : 'Build a'} ${IMPROVEMENTS[k].name.toLowerCase()}` : 'Improve the land',
-          k ? `${plural(g.improveTurns(t, u.owner), 'turn')}${mend ? ' · free' : ` · one of the ${plural(u.charges, 'improvement')} it can still build`}` : '', 'I', why));
+        // (On its own tile: embarked, the water it floats on.) Every improvement the tile takes, each a button: built
+        // at once, or after the clearings it names (one click orders them all), or greyed for the tech it lacks.
+        const t = g.improveTarget(u) ?? u.tile, plans = g.plansAt(t, u.owner), built = g.builtAt(t);
+        const charge = `one of the ${plural(u.charges, 'improvement')} it can still build`;
+        // (Shown ready ones first; I is the one a worker takes unasked: the first plan.)
+        [...plans].sort((x, y) => x.steps.length - y.steps.length).forEach((p) => {
+          const i = plans.indexOf(p);
+          const why = g.improveBlock(u, t, false, p.k), mend = built === p.k && g.pillaged[t]! > 0, name = IMPROVEMENTS[p.k].name;
+          const first = p.steps.map((c) => LAND_STEPS[c].name.toLowerCase()).join(', then ');
+          const sub = mend ? `${plural(g.improveTurns(t, u.owner, p.k), 'turn')} · free` : `${p.steps.length ? `First ${first}. ` : ''}${plural(g.improveTurns(t, u.owner, p.k), 'turn')} in all · ${charge}. Worked, the tile gives ${outStr(g.planYield(t, u.owner, p))}`;
+          orders.push(`<button class="abtn wide ${why ? 'off' : p.steps.length ? 'later' : ''}" data-act="improve" data-k="${p.k}" ${tip(`${mend ? 'Repair the' : 'Build a'} ${name.toLowerCase()}`, why ?? sub)} ${why ? 'aria-disabled="true"' : ''}>${icon('hammer')}${name}${i === 0 ? '<kbd>I</kbd>' : ''}</button>`);
+        });
+        if (!plans.length) orders.push(order('improve', 'hammer', 'Improve the land', '', 'I', 'Nothing to build here.'));
+        // (The land itself: its next clearing, and what builds it back up, each with what it turns the tile into.)
+        for (const step of g.landSteps(u.tile)) {
+          const d = LAND_STEPS[step], pay = step === 'strip' && g.stripPaid[u.tile] ? 0 : d.pay.prod + d.pay.food;
+          const from = g.feature[u.tile] ? featureDef(g.feature[u.tile]!).name : kindName(g.biome[u.tile]!);
+          const to = step === 'replant' ? LANDS[LAND_KEYS[g.cutFrom[u.tile]! - 1]!].name : step === 'irrigate' ? 'Grassland' : kindName(clearingOf(g.terrainAt(u.tile))!.land.biome);
+          const turns = g.clearStep[u.tile] === Object.keys(LAND_STEPS).indexOf(step) + 1 && g.clearLeft[u.tile] ? g.clearLeft[u.tile]! : d.turns;
+          const sub = `${plural(turns, 'turn')} · ${d.gold ? `${d.gold} gold` : 'free'}. The ${from} becomes ${to}${pay ? `; your nearest city takes ${d.pay.prod ? `${d.pay.prod} production` : `${d.pay.food} food`}` : ''}`;
+          orders.push(order('clear', step === 'irrigate' ? 'drop' : step === 'replant' ? 'tree' : 'axe', d.name, sub, step === g.clearingAt(u.tile) ? 'X' : '', g.stepBlock(u, step)).replace('data-act="clear"', `data-act="clear" data-step="${step}"`));
+        }
         orders.push(order('fort', 'fort', 'Build a fort', `${plural(FORT_TURNS, 'turn')} · one of the ${plural(u.charges, 'improvement')} it can still build. A unit in it defends with +${FORT_DEFENSE} strength, (a city's walls give more). It stands in the tile's improvement's place: the tile has one or the other`, 'O', g.fortBlock(u)));
         orders.push(order('road', 'road', 'Lay a road', `${plural(g.roadTurns(u.tile), 'turn')} · free. Units move twice as far along roads; a city joined to the capital by road trades with it`, 'L', g.roadBlock(u)));
       }
@@ -432,8 +455,8 @@ export class UI {
       }
       orders.push(order('skip', 'skip', 'Skip this turn', 'It will ask again next turn', '␣'), order('disband', 'close', 'Disband', 'The unit is gone for good', '', null, 'danger'));
     }
-    const status = u.work !== null ? (u.job === 'road' ? `Laying a road: ${plural(g.roadTurns(u.work), 'turn')} left` : u.job === 'fort' ? `Building a fort: ${plural(g.fortLeft[u.work] || FORT_TURNS, 'turn')} left`
-      : `${u.job === 'repair' ? 'Repairing' : 'Building'} ${(() => { const k = g.improvementAt(u.work, u.owner); return k ? `a ${IMPROVEMENTS[k].name.toLowerCase()}` : ''; })()}: ${plural(g.improveTurns(u.work, u.owner), 'turn')} left`)
+    const status = u.work !== null ? (u.job === 'clear' ? `${u.step ? LAND_STEPS[u.step].doing : 'Working the land'}: ${plural(g.clearLeft[u.work] || 1, 'turn')} left${u.plan ? `, then a ${IMPROVEMENTS[u.plan].name.toLowerCase()}` : ''}` : u.job === 'road' ? `Laying a road: ${plural(g.roadTurns(u.work), 'turn')} left` : u.job === 'fort' ? `Building a fort: ${plural(g.fortLeft[u.work] || FORT_TURNS, 'turn')} left`
+      : `${u.job === 'repair' ? 'Repairing' : 'Building'} ${(() => { const k = u.job === 'repair' ? g.builtAt(u.work) : IMPROVEMENT_KEYS[g.underway[u.work]!] ?? null; return k ? `a ${IMPROVEMENTS[k].name.toLowerCase()}` : ''; })()}: ${plural(g.improveTurns(u.work, u.owner), 'turn')} left`)
       : u.fortified ? (T.civilian ? 'Asleep' : 'Fortified') : u.goal != null ? 'On its way' : '';
     const stat = (ic: IconKey, value: string, title: string, sub = '') => `<span class="chipstat" ${tip(title, sub)}>${icon(ic)}${value}</span>`;
     const stats = [
@@ -606,7 +629,7 @@ export class UI {
     const y = g.tileYield(t);
     const name = terrainName(g.terrainAt(t));
     const owner = g.ownerOf(t);
-    const lines = [`<div class="tname"><span>${name}</span><span>${yieldStr(y.food, y.prod, y.gold)}</span></div>`];
+    const lines = [`<div class="tname"><span>${name}</span><span>${g.biome[t] === 'ocean' || g.relief[t] === 'mountains' ? '' : yieldStr(y.food, y.prod, y.gold)}</span></div>`];
     const tc = g.cityById.get(g.tileCity[t]);
     if (tc) {
       const u = g.use[t];
@@ -619,7 +642,7 @@ export class UI {
     if (res) { const d = resourceDef(res); lines.push(`${icon(resourceIcon(res))} <b>${esc(d.name)}</b> <small>${d.kind}</small> ${outStr(d.yields, true)}${d.kind === 'luxury' ? `<br><small>First copy ${bonusStr(empireBonus(res, g.players[HUMAN]!.era))}</small>` : d.kind === 'strategic' ? '<br><small>Owned: needed for some units and buildings</small>' : ''}`); }
     // What is built on it: its improvement, whose it is, and what it adds (as that civ has learned to work it); one being built.
     if (tc && !isTown(g.use[t]) && !g.wondersAt(t).length) {
-      const b = g.builtAt(t), k = g.improvementAt(t);
+      const b = g.builtAt(t), k = IMPROVEMENT_KEYS[g.underway[t]!] ?? null;
       if (b) lines.push(`<b>${esc(civAdjective(g.players[tc.owner]!.name))} ${IMPROVEMENTS[b].name.toLowerCase()}</b>${g.pillaged[t] ? ' <small>pillaged</small>' : ''} ${g.pillaged[t] ? '' : outStr(g.improvementYield(t, HUMAN), true)}`);
       else if (k && g.underway[t] >= 0) lines.push(`<small>${IMPROVEMENTS[k].name} being built: ${g.improveTurns(t)} turns left</small>`);
     }

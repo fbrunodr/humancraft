@@ -46,7 +46,8 @@ const water = (name: string, yields: Yields): BiomeDef => ({ name, yields, water
 
 export const BIOMES = {
   // water
-  ocean:               water('Deep ocean', y(1, 0, 0)),
+  // (No citizen works the deep ocean: it lies beyond every town's reach. It yields nothing.)
+  ocean:               water('Deep ocean', y(0, 0, 0)),
   shallowSea:          water('Shallow sea', y(1, 0, 1)),
   lake:                water('Lake', y(2, 0, 1)),
   seaIce:              water('Sea ice', y(0, 0, 0)),
@@ -59,12 +60,10 @@ export const BIOMES = {
   steppe:              land('plains', 'Steppe'),
   prairie:             land('grassland', 'Grassland'),
   temperateForest:     land('forest', 'Forest'),
-  temperateRainforest: land('forest', 'Mossy rainforest'),
   mediterranean:       land('plains', 'Scrub'),
   // tropical
   hotDesert:           land('desert', 'Hot desert'),
   savanna:             land('plains', 'Savanna'),
-  monsoonForest:       land('jungle', 'Monsoon forest'),
   jungle:              land('jungle', 'Rainforest'),
 } satisfies Record<string, BiomeDef>;
 export type BiomeKey = keyof typeof BIOMES;
@@ -86,10 +85,10 @@ export const KIND_LOOKS: Record<KindKey, readonly LookDef[]> = {
   tundra:    [{ biome: 'tundra' }, { biome: 'tundra' }],
   taiga:     [{ biome: 'taiga' }, { biome: 'taiga' }],
   grassland: [cool('prairie'), cool('prairie'), hot('prairie'), hot('prairie')],
-  plains:    [cool('steppe'), cool('mediterranean'), hot('savanna'), hot('savanna'), hot('savanna')],
-  forest:    [{ biome: 'temperateForest' }, { biome: 'temperateForest' }, { biome: 'temperateRainforest' }],
+  plains:    [cool('steppe'), cool('mediterranean'), hot('savanna'), hot('savanna')],
+  forest:    [{ biome: 'temperateForest' }, { biome: 'temperateForest' }],
   desert:    [cool('coldDesert'), cool('coldDesert'), hot('hotDesert'), hot('hotDesert'), hot('hotDesert')],
-  jungle:    [{ biome: 'jungle' }, { biome: 'monsoonForest' }],
+  jungle:    [{ biome: 'jungle' }],
 };
 // The year's mean (°C) from which a kind of land shows its hot looks. (A
 // desert sooner than the rest: the dry belt lies outside the tropics, about
@@ -113,7 +112,8 @@ export interface ReliefDef {
 
 export const RELIEFS = {
   flat:      { name: 'Flat',      bonus: y(0, 0, 0), override: null,       move: 1, defense: 0 },
-  hills:     { name: 'Hills',     bonus: y(0, 1, 0), override: null,       move: 2, defense: 0.5 },
+  // (Hills change no yield: they slow, they shelter, and they are where mines are dug: cities.ts stands.)
+  hills:     { name: 'Hills',     bonus: y(0, 0, 0), override: null,       move: 2, defense: 0.5 },
   mountains: { name: 'Mountains', bonus: y(0, 0, 0), override: y(0, 0, 0), move: 3, defense: 1.0 },
 } satisfies Record<string, ReliefDef>;
 export type ReliefKey = keyof typeof RELIEFS;
@@ -204,12 +204,28 @@ export interface FeatureRule {
 const ALL_LAND: readonly BiomeKey[] = (Object.keys(BIOMES) as BiomeKey[]).filter((b) => !BIOMES[b].water);
 const LAND_NO_ICE = ALL_LAND.filter((b) => b !== 'iceSheet');
 
-export const FEATURE_RULES: Record<FeatureKey, FeatureRule> = {
-  marsh:      { biomes: LAND_NO_ICE.filter((b) => b !== 'hotDesert' && b !== 'coldDesert'), reliefs: ['flat'] },
-  swamp:      { biomes: ['temperateForest', 'temperateRainforest', 'monsoonForest', 'jungle'], reliefs: ['flat'] },
-  mangrove:   { biomes: ['jungle', 'monsoonForest', 'savanna'], reliefs: ['flat'], seaNeighbor: 'required' },
+// Each wetland is the wet form of one kind of land, which is what it lies on and what it is drained to (cities.ts):
+// a marsh in grassland, a swamp in a forest, a mangrove in a jungle, a peat bog in the taiga. So a wetland's look
+// says what is under it.
+export const WETLAND_KIND = { marsh: 'grassland', swamp: 'forest', mangrove: 'jungle', bog: 'taiga' } as const satisfies Partial<Record<FeatureKey, KindKey>>;
+export type WetlandKey = keyof typeof WETLAND_KIND;
+export const isWetland = (f: FeatureKey | null | undefined): f is WetlandKey => f != null && f in WETLAND_KIND;
+const ofKind = (k: KindKey): BiomeKey[] => ALL_LAND.filter((b) => BIOMES[b].kind === k);
+// Where the generator lets a wetland form (mapgen.ts), by the land the climate made there: the tile then becomes
+// its wetland's own kind of land (WETLAND_KIND).
+export const WETLAND_SITES: Record<WetlandKey, readonly BiomeKey[]> = {
+  marsh: LAND_NO_ICE.filter((b) => b !== 'hotDesert' && b !== 'coldDesert'),
+  swamp: ['temperateForest', 'jungle'],
+  mangrove: ['jungle', 'savanna'],
   // Peat builds up only where it is cool and wet enough that dead moss never rots.
-  bog:        { biomes: ['tundra', 'taiga', 'temperateForest', 'temperateRainforest', 'prairie'], reliefs: ['flat'] },
+  bog: ['tundra', 'taiga', 'temperateForest', 'prairie'],
+};
+
+export const FEATURE_RULES: Record<FeatureKey, FeatureRule> = {
+  marsh:      { biomes: ofKind('grassland'), reliefs: ['flat'] },
+  swamp:      { biomes: ofKind('forest'), reliefs: ['flat'] },
+  mangrove:   { biomes: ofKind('jungle'), reliefs: ['flat'], seaNeighbor: 'required' },
+  bog:        { biomes: ofKind('taiga'), reliefs: ['flat'] },
   floodplain: { biomes: LAND_NO_ICE, reliefs: ['flat'] },
   // (Palms by a pool: in a desert warm enough for them, never where it snows: mapgen.ts OASIS_MIN_TEMP.)
   oasis:      { biomes: ['hotDesert', 'coldDesert'], reliefs: ['flat'], waterNeighbor: 'forbidden' },
@@ -220,9 +236,10 @@ export const FEATURE_RULES: Record<FeatureKey, FeatureRule> = {
 };
 
 // Whether `feature` may sit on this terrain, given what touches the tile.
-export function featureAllowed(feature: FeatureKey, t: TileTerrain, touchesSea: boolean, touchesWater: boolean): boolean {
-  const r = FEATURE_RULES[feature];
-  if (!r.biomes.includes(t.biome) || !r.reliefs.includes(t.relief)) return false;
+// (`siting`: as the generator asks, of the land the climate made, before a wetland's tile becomes its own kind.)
+export function featureAllowed(feature: FeatureKey, t: TileTerrain, touchesSea: boolean, touchesWater: boolean, siting = false): boolean {
+  const r = FEATURE_RULES[feature], biomes = siting && isWetland(feature) ? WETLAND_SITES[feature] : r.biomes;
+  if (!biomes.includes(t.biome) || !r.reliefs.includes(t.relief)) return false;
   if (r.seaNeighbor === 'required' && !touchesSea) return false;
   if (r.seaNeighbor === 'forbidden' && touchesSea) return false;
   if (r.waterNeighbor === 'forbidden' && touchesWater) return false;

@@ -323,6 +323,77 @@ function prance(pose: Pose, sec: number, beat: number): Pose {
   return { ...pose, lean: -0.42 * rear, rise: 0, walk: 0, stride: 0.3 * Math.sin(sec * 9 + beat * 5) * (1 - rear) + 0.5 * rear };
 }
 
+// ---- a worker at its work ----
+
+// What a worker is doing on its tile, by the motion it asks of its tool:
+// hoeing (a farm, a plantation: the hoe brought down before the feet and
+// drawn back through the soil); breaking ground (a mine, a quarry, a well:
+// swung from right overhead, a heave to free it); digging (a road, a fort,
+// a marsh drained: driven in at the feet, levered, the earth thrown aside);
+// hammering (a pasture's fence, a camp, a repair: crouched, short blows in
+// threes); felling (a wood cut down: swung in from the side at a trunk,
+// the body turning into it).
+export type Work = 'hoe' | 'pick' | 'dig' | 'hammer' | 'chop';
+const toil = (c: { upper: number; fore: number; blade: number; out?: number; bend: number; twist?: number; crouch: number; stride?: number }): Pose =>
+  ({ ...cutPose({ out: 0, twist: 0, guard: 0, stride: 0.3, ...c }), guard: 0 });
+// (Each: the poses it goes through and when (shares of one stroke), and how long a stroke takes (seconds). The first
+// pose again at 1. `whip`: the stretch that is the blow, driven from the body out (chain).)
+const WORK: Record<Work, { readonly sec: number; readonly whip: number; readonly keys: readonly (readonly [number, Pose])[] }> = {
+  hoe: { sec: 1.7, whip: 1, keys: [
+    [0, toil({ upper: 0.5, fore: 0.75, blade: 0.55, bend: 0.5, crouch: 0.4 })],             // drawn back to the feet
+    [0.45, toil({ upper: 1.75, fore: 2.5, blade: 3.2, bend: 0.12, twist: -0.12, crouch: 0.2 })], // lifted
+    [0.62, toil({ upper: 0.95, fore: 1.1, blade: 1.0, bend: 0.52, twist: 0.05, crouch: 0.42 })], // into the soil, out before it
+    [0.72, toil({ upper: 0.95, fore: 1.1, blade: 1.0, bend: 0.54, twist: 0.05, crouch: 0.42 })],
+  ] },
+  pick: { sec: 2.3, whip: 1, keys: [
+    [0, toil({ upper: 0.8, fore: 1.0, blade: 0.9, bend: 0.5, crouch: 0.4, stride: 0.42 })],  // heaved free
+    [0.5, toil({ upper: 2.75, fore: 3.9, blade: 4.75, out: 0.12, bend: -0.2, twist: -0.18, crouch: 0.22, stride: 0.42 })], // right overhead
+    [0.58, toil({ upper: 2.75, fore: 3.9, blade: 4.8, out: 0.12, bend: -0.22, twist: -0.18, crouch: 0.22, stride: 0.42 })],
+    [0.72, toil({ upper: 0.85, fore: 1.0, blade: 0.85, bend: 0.66, twist: 0.1, crouch: 0.56, stride: 0.42 })], // home
+    [0.86, toil({ upper: 0.85, fore: 1.0, blade: 0.85, bend: 0.68, twist: 0.1, crouch: 0.56, stride: 0.42 })],
+  ] },
+  dig: { sec: 2.6, whip: 1, keys: [
+    [0, toil({ upper: 0.7, fore: 1.2, blade: 1.3, bend: 0.25, crouch: 0.25, stride: 0.38 })], // carried before it
+    [0.22, toil({ upper: 0.55, fore: 0.7, blade: 0.35, bend: 0.5, crouch: 0.42, stride: 0.38 })], // driven in at the feet
+    [0.4, toil({ upper: 0.35, fore: 0.75, blade: 0.75, bend: 0.58, crouch: 0.5, stride: 0.38 })], // levered back
+    [0.62, toil({ upper: 0.8, fore: 1.5, blade: 1.55, bend: 0.3, twist: 0.1, crouch: 0.3, stride: 0.38 })], // lifted, loaded
+    [0.78, toil({ upper: 1.05, fore: 1.6, blade: 2.0, out: 0.7, bend: 0.2, twist: -0.75, crouch: 0.26, stride: 0.38 })], // thrown aside
+  ] },
+  chop: { sec: 1.9, whip: 1, keys: [
+    [0, toil({ upper: 1.2, fore: 1.5, blade: 1.75, out: -0.5, bend: 0.3, twist: 0.6, crouch: 0.36, stride: 0.45 })],   // in the trunk
+    [0.12, toil({ upper: 1.2, fore: 1.5, blade: 1.8, out: -0.45, bend: 0.3, twist: 0.55, crouch: 0.36, stride: 0.45 })],
+    [0.55, toil({ upper: 2.2, fore: 3.4, blade: 4.4, out: 0.6, bend: 0.02, twist: -0.65, crouch: 0.26, stride: 0.45 })], // drawn back over the shoulder
+    [0.64, toil({ upper: 2.2, fore: 3.4, blade: 4.45, out: 0.6, bend: 0, twist: -0.68, crouch: 0.26, stride: 0.45 })],
+    [0.8, toil({ upper: 1.2, fore: 1.5, blade: 1.75, out: -0.5, bend: 0.32, twist: 0.6, crouch: 0.38, stride: 0.45 })],  // home
+  ] },
+  hammer: { sec: 2.4, whip: 0, keys: [
+    [0, toil({ upper: 0.9, fore: 2.3, blade: 2.9, bend: 0.5, crouch: 0.75, stride: 0.5 })],
+    ...[0, 1, 2].flatMap((i): [number, Pose][] => [
+      [0.1 + 0.2 * i, toil({ upper: 0.75, fore: 1.45, blade: 1.6, bend: 0.58, crouch: 0.78, stride: 0.5 })],
+      [0.22 + 0.2 * i, toil({ upper: 0.95, fore: 2.35, blade: 3.0, bend: 0.5, crouch: 0.75, stride: 0.5 })],
+    ]),
+    [0.8, toil({ upper: 0.7, fore: 1.6, blade: 2.2, bend: 0.42, twist: 0.25, crouch: 0.75, stride: 0.5 })], // a look at it
+  ] },
+};
+// How many strokes before it straightens up for a breather, and how long that lasts (seconds).
+const STINT = 7, BREATHER = 3.2;
+// A worker's pose at its work now: stroke after stroke, each figure in its own time, and a breather at ease now and
+// then (leaning on its tool, as any figure stands).
+function working(kind: Work, now: number, phase: number): Pose {
+  const w = WORK[kind], sec = w.sec * (0.92 + 0.16 * frac(phase * 4.1)), round = STINT * sec + BREATHER;
+  const t = (now + phase * 5.7) % round, rest = idle(now, phase);
+  if (t >= STINT * sec) { const r = t - STINT * sec; return mix(w.keys[0]![1], rest, Math.min(r, BREATHER - r) / 0.5); }
+  const u = (t / sec) % 1, keys = w.keys, n = keys.length;
+  let i = 0;
+  while (i + 1 < n && keys[i + 1]![0] <= u) i++;
+  const [t0, a] = keys[i]!, [t1, b] = i + 1 < n ? keys[i + 1]! : [1, keys[0]![1]] as const;
+  const k = (u - t0) / Math.max(1e-6, t1 - t0);
+  // (The blow itself: from the lifted pose down, whipped; all else eased.)
+  const blow = w.whip > 0 && a.arm > b.arm + 0.3 && b.bend > a.bend;
+  const pose = blow ? chain(a, b, k) : mix(a, b, smooth(k));
+  return t < 0.5 ? mix(rest, pose, t / 0.5) : pose;
+}
+
 // ---- a figure's part in a fight ----
 
 // What a figure is doing in a fight: seconds into it (`sec`; past `dur`, it
@@ -346,8 +417,9 @@ export interface Cue {
 // (`dug`: fortified, at rest: crouched behind its shield, its weapon levelled;
 // `bow`: a bowman, who at close quarters swings his bow like a stave, the
 // bow arm (a short lever as rigged) driven through a wider arc.)
-export function poseOf(c: Cue | null, now: number, phase: number, beat: number, walk: number, rides: boolean, whirl = false, dug = false, bow = false): Pose {
-  const fought = c ? inFight(c, now, phase, beat, whirl) : walk > 0 ? march(now, phase, walk) : dug ? dugIn(now, phase) : idle(now, phase);
+// (`work`: a worker at work on its tile.)
+export function poseOf(c: Cue | null, now: number, phase: number, beat: number, walk: number, rides: boolean, whirl = false, dug = false, bow = false, work: Work | null = null): Pose {
+  const fought = c ? inFight(c, now, phase, beat, whirl) : walk > 0 ? march(now, phase, walk) : dug ? dugIn(now, phase) : work ? working(work, now, phase) : idle(now, phase);
   const acted = bow && c?.attack.close === true && c.engaged ? { ...fought, arm: fought.arm * 2.6 } : fought;
   // (On its feet: whatever lean or turn an act asks of the whole figure is the body's above the hips.)
   const body = { ...acted, lean: 0, yaw: 0, bend: acted.bend + acted.lean * 1.5, twist: acted.twist + acted.yaw };

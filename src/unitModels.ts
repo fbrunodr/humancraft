@@ -258,7 +258,7 @@ function figure(gear0: Gear, hold: Hold, shield: boolean, opts: { armor?: Armor;
   // (A sling hangs from the lowered hand until it is whirled; a two-handed sword's grip in both hands.)
   const armR: ArmPose = hold === 'none' || bow || hold === 'sling' ? HANG : hold === 'longsword' ? GRIP2 : longGun ? GUN_R : HOLD;
   const armL: ArmPose = shield ? SHIELD : bow ? RAISE : hold === 'longsword' ? GRIP2 : longGun ? GUN_L : twoHands ? HOLD : HANG;
-  const strike = hold === 'sling' ? HIT(SHOULDER, 1.4) : hold === 'spear' || hold === 'pike' || hold === 'club' || hold === 'sword' || hold === 'longsword' ? HIT(SHOULDER, REACH)
+  const strike = hold === 'sling' ? HIT(SHOULDER, 1.4) : hold === 'spear' || hold === 'pike' || hold === 'club' || hold === 'sword' || hold === 'longsword' || hold === 'hoe' ? HIT(SHOULDER, REACH)
     : twoHands ? HIT(SHOULDER, GUN_REACH) : null;
   const bowUp = HIT(SHOULDER, BOW_REACH); // (an archer raises his bow to loose: from where he holds it forward)
   const freeL = !shield && !bow && !twoHands;
@@ -296,8 +296,8 @@ function figure(gear0: Gear, hold: Hold, shield: boolean, opts: { armor?: Armor;
   if (hold === 'pilgrim') out.push(rod(up(-0.42), up(0.82), 0.014, 0.011, 5, WOOD, { limb: STILL_ARM }), ball(0.024, WOOD, { x: hR.x, y: hR.y + 0.84, z: hR.z }, { limb: STILL_ARM }),
     rod(up(0.76), up(0.69).add(V(0, 0, 0.035)), 0.003, 0.003, 3, 0xb8a888, { limb: STILL_ARM }), ball(0.026, 0xb08a3c, { x: hR.x, y: hR.y + 0.665, z: hR.z + 0.037 }, { limb: STILL_ARM }),
     ball(0.034, 0xa8894e, { x: hR.x, y: hR.y + 0.44, z: hR.z + 0.03 }, { limb: STILL_ARM }));
-  // (A worker's hoe: its shaft upright in the hand, the iron blade at its top, bent forward.)
-  if (hold === 'hoe') out.push(rod(up(-0.42), up(0.62), 0.013, 0.011, 5, WOOD, { limb: STILL_ARM }), box(0.07, 0.016, 0.1, IRON, { x: hR.x, y: hR.y + 0.6, z: hR.z + 0.05 }, { limb: STILL_ARM }));
+  // (A worker's hoe: its shaft upright in the hand, the iron blade at its top, bent forward. Swung at its work: unitAnim.ts working.)
+  if (hold === 'hoe') out.push(rod(up(-0.42), up(0.62), 0.013, 0.011, 5, WOOD, w), box(0.07, 0.016, 0.1, IRON, { x: hR.x, y: hR.y + 0.6, z: hR.z + 0.05 }, w));
   // (A gun or a crossbow, carried muzzle up and across the body, through both hands: the right at its grip, the left
   // further up it. Straight, so it points true however it is aimed. Far off (the plain figure), a stock and a barrel.)
   if (isGun(hold) || hold === 'crossbow') {

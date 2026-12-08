@@ -44,7 +44,7 @@ export const BIOME_CLASS: Record<BiomeKey, GroundClass> = {
   seaIce: 'ice', iceSheet: 'ice',
   hotDesert: 'arid', coldDesert: 'arid', savanna: 'arid', steppe: 'arid',
   tundra: 'grass', prairie: 'grass', mediterranean: 'grass',
-  taiga: 'forest', temperateForest: 'forest', temperateRainforest: 'forest', monsoonForest: 'forest', jungle: 'forest',
+  taiga: 'forest', temperateForest: 'forest', jungle: 'forest',
 };
 
 // null = the biome's class decides.

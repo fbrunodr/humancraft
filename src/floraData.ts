@@ -28,10 +28,9 @@ export interface Variant {
 }
 export interface FloraSet { variants: readonly Variant[] }
 
-const MOSS = 0x6a9a3a;
 // A rainforest canopy is deep wet greens, with a tree in eight in fresh yellow-green leaf.
 const RAINFOREST = [0x3a6e2c, 0x447a30, 0x4f8a36, 0x356428, 0x5a9a3c, 0x447a30, 0x3a6e2c, 0xa6c84e] as const;
-// The monsoon's forest: the same trees in a drier leaf.
+// The same trees in a drier leaf: the few that stand in a hot grassland.
 const MONSOON = [0x6f8f3a, 0x86983e, 0x5f8236, 0x9a9a40] as const;
 const LAUREL = 0x3f6a35;
 const AUTUMN = [0xd2602a, 0xe0a030, 0xb8382a, 0xc8b040] as const;
@@ -80,9 +79,6 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
     v('Oak-beech', 140, [['oak', 30], ['beechMaple', 28], ['birch', 5], ['shrub', 10], ['berryBush', 2], ['fernClump', 12], ['flowers', 5], ['fallenLog', 5], ['boulder', 3]], { trees: 2 }),
     v('Maple-birch', 140, [['beechMaple', 35, AUTUMN], ['birch', 18], ['pine', 10], ['spruce', 5], ['shrub', 8], ['berryBush', 3], ['fernClump', 10], ['fallenLog', 6], ['boulder', 5]], { trees: 2 }),
   ] },
-  temperateRainforest: { variants: [
-    v('Mossy rainforest', 190, [['giantCedar', 10], ['southernBeech', 10], ['beechMaple', 22, MOSS], ['treeFern', 14], ['bamboo', 8], ['fernClump', 20], ['moss', 8], ['fallenLog', 5], ['snag', 1], ['boulder', 2]], { trees: 1.8 }),
-  ] },
   mediterranean: { variants: [
     v('Scrub', 105, [['olive', 20], ['cypress', 8], ['stonePine', 8], ['shrub', 26, LAUREL], ['flowers', 10], ['grassTuft', 17], ['boulder', 9], ['tor', 2]], { trees: 0.3 }),
   ] },
@@ -94,10 +90,6 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
   savanna: { variants: [
     v('Savanna', 95, [['acacia', 22], ['baobab', 2], ['shrub', 9], ['tallGrass', 61, GOLDEN], ['termiteMound', 2], ['boulder', 3], ['tor', 1]], { trees: 0.4 }),
     v('Cerrado', 95, [['beechMaple', 12, DRY], ['fanPalm', 8], ['shrub', 30, TWISTED], ['tallGrass', 45, GOLDEN], ['termiteMound', 3], ['boulder', 2]], { trees: 0.45 }),
-    v('Outback', 85, [['eucalyptus', 15], ['shrub', 15], ['tallGrass', 61, SPINIFEX], ['termiteMound', 4], ['boulder', 3], ['tor', 2]], { trees: 0.7 }),
-  ] },
-  monsoonForest: { variants: [
-    v('Monsoon forest', 150, [['jungleTree', 40, MONSOON], ['beechMaple', 5, DRY], ['bamboo', 14], ['palm', 10], ['shrub', 13], ['tallGrass', 12], ['termiteMound', 1], ['fallenLog', 5]], { trees: 1.1 }),
   ] },
   jungle: { variants: [
     // (Three tiers: a dark skirt of ferns, shrubs and tree ferns; the canopy; an emergent here and there.)
@@ -107,22 +99,21 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
 
 // Feature variants: the first one whose biomes match is used.
 export const FEATURE_FLORA: Record<FeatureKey, FloraSet> = {
+  // (Each wetland lies in one kind of land, terrain.ts WETLAND_KIND, whose own flora grows through it: vegetation.ts.)
+  // (A marsh, in grassland: by its climate, the cool one first.)
   marsh: { variants: [
-    v('Tropical marsh', 105, [['papyrus', 45], ['reeds', 25], ['lilyPads', 15], ['tallGrass', 15, GREEN_GRASS]], { biomes: ['jungle', 'monsoonForest', 'savanna'] }),
-    v('Temperate marsh', 105, [['reeds', 40], ['cattail', 25], ['grassTuft', 20], ['lilyPads', 10], ['willow', 5]]),
+    v('Temperate marsh', 105, [['reeds', 40], ['cattail', 25], ['grassTuft', 20], ['lilyPads', 10], ['willow', 5]], { maxTemp: 21 }),
+    v('Tropical marsh', 105, [['papyrus', 45], ['reeds', 25], ['lilyPads', 15], ['tallGrass', 15, GREEN_GRASS]]),
   ] },
+  // (A swamp, in a forest.)
   swamp: { variants: [
-    v('Swamp forest', 130, [['jungleTree', 30, RAINFOREST], ['fanPalm', 20], ['reeds', 15], ['lilyPads', 15], ['fernClump', 15], ['fallenLog', 5]], { biomes: ['jungle'], trees: 0.8 }),
     v('Cypress swamp', 120, [['baldCypress', 40], ['reeds', 15], ['lilyPads', 15], ['fernClump', 10], ['stump', 10], ['snag', 5], ['fallenLog', 5]], { trees: 1.2 }),
   ] },
   mangrove: { variants: [v('Mangrove', 120, [['mangrove', 75], ['reeds', 10], ['coconutPalm', 8], ['stump', 7]])] },
-  // (A bog shows the land it lies in, as it would be once drained, cities.ts:
-  // wooded in the taiga and the forests, open on the prairie. The maps put
-  // bogs on these three only.)
+  // (A peat bog, in the taiga: one for each of the taiga's looks, in their order: flora.ts.)
   bog: { variants: [
-    v('Spruce bog', 95, [['spruce', 28, undefined, STUNTED], ['pine', 10, undefined, STUNTED], ['birch', 8], ['moss', 25], ['cottonGrass', 17], ['snag', 7], ['fallenLog', 5]], { biomes: ['taiga'] }),
-    v('Wooded fen', 100, [['willow', 22], ['birch', 16], ['beechMaple', 6], ['moss', 18], ['reeds', 14], ['cottonGrass', 12], ['heather', 7], ['snag', 5]], { biomes: ['temperateForest'] }),
-    v('Fen meadow', 90, [['cottonGrass', 25], ['grassTuft', 25], ['reeds', 20], ['flowers', 15], ['willow', 8], ['moss', 7]]),
+    v('Spruce bog', 95, [['spruce', 28, undefined, STUNTED], ['pine', 10, undefined, STUNTED], ['birch', 8], ['moss', 25], ['cottonGrass', 17], ['snag', 7], ['fallenLog', 5]]),
+    v('Birch bog', 100, [['willow', 22], ['birch', 16], ['beechMaple', 6], ['moss', 18], ['reeds', 14], ['cottonGrass', 12], ['heather', 7], ['snag', 5]]),
   ] },
   floodplain: { variants: [
     v('Gallery floodplain', 70, [['tallGrass', 35, GOLDEN], ['reeds', 25], ['palm', 20], ['shrub', 15], ['poplar', 5]],
@@ -147,8 +138,8 @@ export type BankClimate = 'temperate' | 'dry' | 'tropical' | 'cold';
 export const BANK_CLIMATE: Record<BiomeKey, BankClimate> = {
   ocean: 'temperate', shallowSea: 'temperate', lake: 'temperate', seaIce: 'cold', iceSheet: 'cold',
   tundra: 'cold', taiga: 'cold', coldDesert: 'dry', steppe: 'dry', prairie: 'temperate',
-  temperateForest: 'temperate', temperateRainforest: 'temperate', mediterranean: 'dry',
-  hotDesert: 'dry', savanna: 'dry', monsoonForest: 'tropical', jungle: 'tropical',
+  temperateForest: 'temperate', mediterranean: 'dry',
+  hotDesert: 'dry', savanna: 'dry', jungle: 'tropical',
 };
 export const RIVER_BANKS: Record<BankClimate, readonly Entry[]> = {
   temperate: [['willow', 40], ['poplar', 20], ['reeds', 25], ['cattail', 15]],

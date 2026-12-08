@@ -127,17 +127,16 @@ export const isNavigable = (b: BiomeKey): boolean => b === 'ocean' || b === 'sha
 export const isWorldOcean = (b: BiomeKey): boolean => isNavigable(b) || b === 'seaIce';
 export const isWaterKey = (b: BiomeKey): boolean => isWorldOcean(b) || b === 'lake';
 
-export const FOREST_BIOMES: ReadonlySet<BiomeKey> = new Set(['taiga', 'temperateForest', 'temperateRainforest', 'monsoonForest', 'jungle']);
+export const FOREST_BIOMES: ReadonlySet<BiomeKey> = new Set(['taiga', 'temperateForest', 'jungle']);
 export const DESERT_BIOMES: ReadonlySet<BiomeKey> = new Set(['hotDesert', 'coldDesert']);
-export const TROPICAL_BIOMES: ReadonlySet<BiomeKey> = new Set(['jungle', 'monsoonForest', 'savanna']);
+export const TROPICAL_BIOMES: ReadonlySet<BiomeKey> = new Set(['jungle', 'savanna']);
 export const TROPICAL_FEATURES: ReadonlySet<FeatureKey> = new Set(['mangrove', 'reef']);
-export const GOOD_START_BIOMES: ReadonlySet<BiomeKey> = new Set(['prairie', 'steppe', 'savanna', 'mediterranean', 'temperateForest', 'monsoonForest']);
+export const GOOD_START_BIOMES: ReadonlySet<BiomeKey> = new Set(['prairie', 'steppe', 'savanna', 'mediterranean', 'temperateForest']);
 
 // Pairs of biomes that must never touch (C5): [warm, cold].
 // (A kind's look is its continent's: a desert by the tundra is a desert of that continent's look, hot-named or not.)
 export const FORBIDDEN_NEIGHBORS: readonly (readonly [BiomeKey, readonly BiomeKey[]])[] = [
   ['jungle', ['tundra', 'taiga', 'iceSheet', 'seaIce']],
-  ['monsoonForest', ['tundra', 'taiga', 'iceSheet', 'seaIce']],
 ];
 
 // ---------- graph helpers ----------

@@ -680,7 +680,10 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
         }
         break;
       case 'improve':
-        if (unit && game.improve(unit)) afterUnitAction(unit);
+        if (unit && game.improve(unit, undefined, a.k)) afterUnitAction(unit);
+        break;
+      case 'clear':
+        if (unit && game.clear(unit, null, a.step ?? game.clearingAt(unit.tile))) afterUnitAction(unit);
         break;
       case 'road':
         if (unit && game.buildRoad(unit)) afterUnitAction(unit);
@@ -848,7 +851,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
     if (e.target instanceof HTMLInputElement) return;
     const keyActions: Record<string, Action> = {
       ' ': { type: 'skip' }, f: { type: 'fortify' }, b: { type: 'found' }, i: { type: 'improve' }, p: { type: 'pillage' },
-      l: { type: 'road' }, o: { type: 'fort' }, v: { type: 'preach' },
+      l: { type: 'road' }, o: { type: 'fort' }, v: { type: 'preach' }, x: { type: 'clear' },
     };
     if (e.key === 'Enter') { e.preventDefault(); if (!menuBox.classList.contains('hidden')) openMenu(false); else act({ type: e.shiftKey ? 'endTurn' : 'next' }); return; }
     if (!menuBox.classList.contains('hidden')) { if (e.key === 'Escape') openMenu(false); return; }

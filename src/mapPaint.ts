@@ -39,10 +39,15 @@ export type PaintFile = Partial<Record<MapSizeKey, StoredPainting>>;
 const TERRAIN_CH = '.#o';
 const RELIEF_CH = 'fhm';
 export const PAINTABLE_BIOMES = [
-  'iceSheet', 'tundra', 'taiga', 'coldDesert', 'steppe', 'prairie', 'temperateForest', 'temperateRainforest',
-  'mediterranean', 'hotDesert', 'savanna', 'monsoonForest', 'jungle',
+  'iceSheet', 'tundra', 'taiga', 'coldDesert', 'steppe', 'prairie', 'temperateForest',
+  'mediterranean', 'hotDesert', 'savanna', 'jungle',
 ] as const satisfies readonly BiomeKey[];
-const BIOME_CH = '-ItTcspFRmdvMJ'; // '-' = the climate's, then PAINTABLE_BIOMES in order
+// '-' = the climate's, then a letter to each of PAINTABLE_BIOMES in order. (Two letters of older paintings are still
+// read, as the biomes theirs joined: R, a mossy rainforest, as a forest; M, a monsoon forest, as a jungle.)
+export const BIOME_CH = '-ItTcspFmdvJ';
+const BIOME_WAS: Record<string, string> = { R: 'F', M: 'J' };
+/** A biome letter's place in BIOME_CH (0: the climate's, or no letter of ours). */
+export const biomeCode = (c: string): number => Math.max(0, BIOME_CH.indexOf(BIOME_WAS[c] ?? c));
 const LOOK_CH = '-abcdefgh'; // '-' = its continent's, then a kind's looks in order
 
 export function encodeRuns(chars: string): string {
@@ -75,7 +80,7 @@ export function store(p: Painting): StoredPainting {
 }
 export function load(s: StoredPainting, n: number): Painting {
   const code = (str: string, chars: string) => Uint8Array.from(decodeRuns(str, n), (c) => Math.max(0, chars.indexOf(c)));
-  const b = code(s.biome, BIOME_CH);
+  const b = Uint8Array.from(decodeRuns(s.biome, n), biomeCode);
   return {
     terrain: code(s.terrain, TERRAIN_CH),
     relief: code(s.relief, RELIEF_CH),

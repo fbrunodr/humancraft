@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32, makePerlin, type Noise3, type Rng } from './rng.ts';
 import type { Globe } from './goldberg.ts';
 import type { MapScriptKey, MapSizeKey } from './rules.ts';
-import { KIND_KEYS, KIND_LOOKS, featureAllowed, kindOf, zoneAt, zoneLooks, type BiomeKey, type KindKey, type ReliefKey, type FeatureKey, type Zone } from './terrain.ts';
+import { KIND_KEYS, KIND_LOOKS, WETLAND_KIND, featureAllowed, isWetland, kindOf, zoneAt, zoneLooks, type BiomeKey, type KindKey, type ReliefKey, type FeatureKey, type Zone } from './terrain.ts';
 import { HILLS, LAND, LAKE, MOUNTAINS, PAINTED, paintingFor } from './mapPaint.ts';
 import { RIVER_DEFAULTS, borderBetween, generateRivers, type River } from './rivers.ts';
 import {
@@ -414,7 +414,7 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
   const touchesSea = (t: number) => tiles[t].neighbors.some((nb) => isNavigable(biome[nb]));
   const touchesWater = (t: number) => tiles[t].neighbors.some((nb) => isWaterKey(biome[nb]));
   const allowed = (f: FeatureKey, t: number) =>
-    feature[t] === null && featureAllowed(f, { biome: biome[t], relief: relief[t], feature: null }, touchesSea(t), touchesWater(t));
+    feature[t] === null && featureAllowed(f, { biome: biome[t], relief: relief[t], feature: null }, touchesSea(t), touchesWater(t), true);
 
   // Glaciers: the coldest peaks below the threshold, at most half of all mountains (F5).
   const mountains = tiles.map((t) => t.id).filter((t) => relief[t] === 'mountains');
@@ -433,7 +433,7 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
 
   // Floodplains and riverside wetlands follow the bigger rivers; coastal
   // marshes and swamps form in wet lowlands by the water.
-  const FORESTED: ReadonlySet<BiomeKey> = new Set(['temperateForest', 'temperateRainforest', 'monsoonForest', 'jungle']);
+  const FORESTED: ReadonlySet<BiomeKey> = new Set(['temperateForest', 'jungle']);
   for (let t = 0; t < N; t++) {
     if (!isLandBiome(biome[t]) || relief[t] !== 'flat' || feature[t]) continue;
     const r = rand();
@@ -453,6 +453,20 @@ export function generateMap(globe: Globe, seed: number, size: MapSizeKey, script
       // Plain, the Hudson Bay Lowlands, Ireland's raised bogs).
       feature[t] = 'bog';
     }
+  }
+
+  // A wetland's tile is its wetland's own kind of land (terrain.ts WETLAND_KIND: a marsh in grassland, a swamp in a
+  // forest, a mangrove in a jungle, a bog in the taiga), in the look its continent shows that kind in: what a
+  // wetland is drained to is told by what it is.
+  // (A forest is a cool land's wood: in the hot climates a wooded wetland is a mangrove on the coast, and inland a
+  // marsh, never a swamp, whose forest of maples and oaks would stand among the palms.)
+  for (let t = 0; t < N; t++) {
+    if (feature[t] === 'swamp' && zoneAt('forest', biomeTemp(t)) === 'hot') feature[t] = touchesSea(t) ? 'mangrove' : 'marsh';
+    const f = feature[t];
+    if (!isWetland(f) || kindOf(biome[t]) === WETLAND_KIND[f]) continue;
+    const kind = WETLAND_KIND[f], ord = lookOrder![zoneAt(kind, biomeTemp(t))][kind], pick = ord[Math.max(0, continent[t]) % ord.length] ?? 0;
+    look[t] = pick;
+    biome[t] = KIND_LOOKS[kind][pick].biome;
   }
 
   // Oases: an exact count in deserts, spread out (F4).
