@@ -111,20 +111,21 @@ export const IMPROVE_TURNS: Record<ImprovementKey, number> = { farm: 5, pasture:
 // A worker changes the land a step at a time. Land lies on one scale of how
 // much grows on it: plains, grassland, a wood (forest, jungle, taiga over
 // tundra), and a wetland is the wet form of one kind (terrain.ts
-// WETLAND_KIND). Clearing moves it down, at once useful and paid for once by
-// what is cleared: a wood cut to the ground it stood on, grass stripped to
-// plains, a wetland drained to its land. Building up moves it back, later
+// WETLAND_KIND). Clearing moves it down: a wood cut to the ground it stood
+// on (its timber the nearest city's), grass stripped to plains, a wetland
+// drained to its land. Building up moves it back, later
 // (a tech each) and at a price: plains by fresh water irrigated to
-// grassland, a wood that was cut planted again as what it was. None spends
-// a worker's improvements (as a road spends none). Never in the mountains.
+// grassland, a wood that was cut planted again as what it was. Each step
+// has its tech (LAND_STEPS). None spends a worker's improvements (as a road
+// spends none). Never in the mountains.
 export type Clearing = 'cut' | 'strip' | 'drain';
 export type LandStep = Clearing | 'irrigate' | 'replant';
 export interface LandStepDef { readonly name: string; readonly doing: string; readonly turns: number; readonly pay: Output; readonly gold: number; readonly tech: TechKey | null }
 export const LAND_STEPS: Record<LandStep, LandStepDef> = {
-  cut:      { name: 'Cut the wood',     doing: 'Cutting the wood',     turns: 3, pay: out({ prod: 20 }), gold: 0, tech: null },
-  // (The grass pays once to a tile: stripped, irrigated and stripped again, it pays nothing more.)
-  strip:    { name: 'Strip the grass',  doing: 'Stripping the grass',  turns: 1, pay: out({ food: 10 }), gold: 0, tech: null },
-  drain:    { name: 'Drain the wetland', doing: 'Draining the wetland', turns: 3, pay: ZERO, gold: 0, tech: null },
+  cut:      { name: 'Cut the wood',     doing: 'Cutting the wood',     turns: 3, pay: out({ prod: 20 }), gold: 0, tech: 'mining' },
+  // (It pays nothing: grass stripped and irrigated back, over and over, would else be food from nowhere.)
+  strip:    { name: 'Strip the grass',  doing: 'Stripping the grass',  turns: 1, pay: ZERO, gold: 0, tech: 'agriculture' },
+  drain:    { name: 'Drain the wetland', doing: 'Draining the wetland', turns: 3, pay: ZERO, gold: 0, tech: 'drainage' },
   irrigate: { name: 'Irrigate',         doing: 'Irrigating',           turns: 4, pay: ZERO, gold: 0, tech: 'irrigation' },
   // (Paid for in gold: a wood planted to be cut again is gold turned into timber, slowly.)
   replant:  { name: 'Plant the wood again', doing: 'Planting the wood', turns: 6, pay: ZERO, gold: 40, tech: 'biology' },

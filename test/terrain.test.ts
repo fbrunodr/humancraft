@@ -52,10 +52,10 @@ describe('terrain rules', () => {
       for (const b of bs) expect(line(b), `${b} of ${KINDS[k].name}`).toEqual(line(bs[0]!));
     }
   });
-  it('marsh, swamp and mangrove are one Wetland; a volcano yields nothing', () => {
-    expect(FEATURES.marsh).toEqual(FEATURES.swamp);
-    expect(FEATURES.swamp).toEqual(FEATURES.mangrove);
-    expect(FEATURES.marsh.name).toBe('Wetland');
+  it('marsh, swamp and mangrove yield alike under their own names; a volcano yields nothing', () => {
+    expect({ ...FEATURES.marsh, name: '' }).toEqual({ ...FEATURES.swamp, name: '' });
+    expect({ ...FEATURES.swamp, name: '' }).toEqual({ ...FEATURES.mangrove, name: '' });
+    expect([FEATURES.marsh.name, FEATURES.swamp.name, FEATURES.mangrove.name]).toEqual(['Marsh', 'Swamp', 'Mangrove']);
     expect(terrainYield({ biome: 'tundra', relief: 'mountains', feature: 'volcano' })).toEqual({ food: 0, prod: 0, gold: 0 });
     expect(improvementFor({ biome: 'tundra', relief: 'mountains', feature: 'volcano' })).toBeNull();
   });

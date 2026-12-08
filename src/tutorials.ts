@@ -78,7 +78,7 @@ export const TUTORIALS: readonly Tutorial[] = [
       { say: 'Your city has made its yields, and the others have moved. Hover any tile to read what it gives, or press Y to see every tile\'s yields at once. That is the whole rhythm of the game; the Guide (the book, top right) explains each system.' },
     ] };
   } },
-  { key: 'land', name: 'Citizens, boroughs and workers', what: 'Place a citizen, spread the town, improve the land', guide: 'land', build() {
+  { key: 'land', name: 'Citizens, boroughs and workers', what: 'Place a citizen, spread the town, improve the land', guide: 'cities', build() {
     const { g, home } = world({ era: 0 });
     const c = home!;
     grow(g, c, BOROUGH_AT[0]! - 2);

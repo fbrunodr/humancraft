@@ -727,17 +727,63 @@ table.grid.ecities .ic { color: var(--brass); }
 .pcard .aim.military { color: #8c2a1f; } .pcard .aim.science { color: #1c4f96; } .pcard .aim.economy { color: #7a5a0c; } .pcard .aim.growth { color: #2f6b1f; } .pcard .aim.culture { color: #6a3a9c; }
 .pcard.current { border-color: var(--brass-hi); box-shadow: 0 0 0 1px var(--brass-hi); }
 
-/* The guide: its topics down the side, the open one's text beside them. */
+/* The guide: its tree down the side with a box to find a page, the open page beside them. */
 #sheets button.iconly { padding: 6px 8px; }
-.guide { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 34px; align-items: start; }
-.guide nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; }
-.guide nav button { display: flex; align-items: center; gap: 9px; padding: 7px 10px; text-align: left; font-size: 13px; color: var(--muted); background: none; border-color: transparent; }
+.guide { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 34px; align-items: start; }
+.guide nav { display: flex; flex-direction: column; gap: 1px; position: sticky; top: 12px; max-height: calc(100vh / var(--ui, 1) - 150px); overflow-y: auto; padding-right: 4px; }
+.guide nav button { display: flex; align-items: center; gap: 9px; padding: 6px 10px; text-align: left; font-size: 13px; color: var(--muted); background: none; border-color: transparent; }
 .guide nav button .ic { font-size: 15px; color: var(--brass); }
 .guide nav button:hover { color: var(--text); background: rgb(var(--lift) / 0.06); }
 .guide nav button.active { color: var(--brass-hi); border-color: var(--brass-lo); background: rgba(201, 165, 92, 0.22); }
-.guide article { max-width: 720px; }
+.guide nav button.d1 { padding: 4px 10px 4px 34px; font-size: 12.5px; }
+.guide nav button.d2 { padding: 3px 10px 3px 48px; font-size: 12px; }
+.guide .gfind { display: flex; align-items: center; gap: 7px; padding: 5px 9px; margin-bottom: 6px; border: 1px solid var(--brass-lo); border-radius: 6px; background: rgb(var(--lift) / 0.04); color: var(--muted); }
+.guide .gfind input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 12.5px; color: var(--text); }
+.guide .gfound { display: flex; flex-direction: column; gap: 1px; }
+.guide .gfound:not(:empty) { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid rgb(var(--lift) / 0.14); }
+.guide .gfound button small { margin-left: auto; font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.guide .gfound .none { margin: 0; padding: 4px 10px; font-size: 12px; color: var(--faint); }
+.guide article { max-width: 860px; }
 .guide article h4 { margin: 18px 0 4px; font-size: 13px; }
+.guide article h4 small { font-weight: 400; color: var(--faint); }
 .guide article p { margin: 0; line-height: 1.6; color: var(--text); }
+.guide article p.lore { margin: 4px 0 16px; font-size: 14px; line-height: 1.7; max-width: 640px; }
+.guide article a { color: var(--brass-hi); text-decoration: underline; text-decoration-color: var(--brass-lo); text-underline-offset: 2px; cursor: pointer; }
+.guide article a:hover { text-decoration-color: var(--brass-hi); }
+.guide .crumbs { font-size: 11.5px; color: var(--faint); margin-bottom: 2px; }
+.guide .crumbs a { color: var(--muted); }
+.guide .gt { border-collapse: collapse; width: 100%; margin: 10px 0 4px; font-size: 12.5px; }
+.guide .gt th { text-align: left; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); font-weight: 700; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--brass-lo); }
+.guide .gt td { padding: 5px 12px 5px 0; border-bottom: 1px solid rgb(var(--lift) / 0.1); vertical-align: top; line-height: 1.5; }
+.guide .gt td:first-child { font-weight: 600; white-space: nowrap; }
+.guide .gf { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 22px; margin: 10px 0 0; font-size: 13px; }
+.guide .gf dt { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; padding-top: 2px; }
+.guide .gf dd { margin: 0; line-height: 1.55; }
+.guide .gkids { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 22px; }
+.guide .gkids button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; text-align: left; }
+.guide .gkids button b { font-family: var(--display); font-size: 13px; color: var(--brass-hi); letter-spacing: 0.04em; }
+.guide .gkids button span { font-size: 11.5px; color: var(--muted); }
+/* (A wonder or a unit, turning: the model as the game draws it.) */
+.guide .gstage { width: 100%; max-width: 640px; height: 320px; margin: 0 0 6px; }
+.guide .gres { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.guide .gres .ic { font-size: 14px; color: var(--c-res); }
+.guide article h3 .ic { margin-right: 8px; color: var(--brass); }
+/* (The land's chart: what a worker turns each land into.) */
+.gchart { margin: 12px 0 6px; padding: 8px 10px; border: 1px solid rgb(var(--lift) / 0.14); border-radius: 8px; background: rgb(var(--lift) / 0.03); overflow-x: auto; }
+.gchart svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.gchart rect { stroke: rgb(var(--lift) / 0.35); }
+.gchart rect.bare { fill: #e2d6b3; } .gchart rect.open { fill: #cfdc9f; } .gchart rect.wood { fill: #a5c79f; } .gchart rect.wet { fill: #abcfd0; }
+.gchart text { font-family: inherit; }
+.gchart text.n { font-family: var(--display); font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+.gchart text.row { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; fill: var(--faint); }
+.gchart text.l { font-size: 11.5px; text-anchor: middle; paint-order: stroke; stroke: #ebe8e1; stroke-width: 4px; stroke-linejoin: round; }
+.gchart .e { fill: none; stroke-width: 2; }
+.gchart .e.c { stroke: #8a4b22; } .gchart .e.r { stroke: #2f6b45; stroke-dasharray: 6 4; }
+.gchart text.c, .gchart .gnote .c { fill: #8a4b22; color: #8a4b22; } .gchart text.r, .gchart .gnote .r { fill: #2f6b45; color: #2f6b45; }
+.gchart .mc { fill: #8a4b22; } .gchart .mr { fill: #2f6b45; }
+.gchart a { cursor: pointer; text-decoration: none; }
+.gchart .gnote { margin: 6px 2px 2px; font-size: 11.5px; color: var(--muted); }
+.gchart .gnote span { font-weight: 600; }
 
 /* A tutorial's panel: the step in hand, top middle, clear of the trackers and the notices. */
 #tutor { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 24; width: min(520px, calc(100vw - 600px)); min-width: 360px; padding: 12px 14px 10px;

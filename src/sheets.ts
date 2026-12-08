@@ -19,7 +19,11 @@ import { UNITS, unitDef, buildDef } from './rules.ts';
 import { FREE_UNITS, UPKEEP_PER_TILE, UPKEEP_PER_CITY, UPKEEP_PER_POP, COURTHOUSE_CUT, BUILDING_UPKEEP_PER, UNIT_UPKEEP_PER, INFLATION_TURNS, buildingUpkeep } from './economy.ts';
 import { RANKS, type Rank } from './ai.ts';
 import { bonusStr, tip } from './ui.ts';
-import { GUIDE, guideTopic } from './guide.ts';
+import { GUIDE_ROOTS, guideFind, guidePage, guidePath } from './guideTree.ts';
+import { GuideStage } from './guideStage.ts';
+import type { SiteModel } from './wonderModels.ts';
+import type { ArchCiv } from './architecture.ts';
+import type { UnitKey } from './rules.ts';
 import { ADVICE, advice, advicePolitics, startable, startablePolitics, type AdviceKey } from './techAdvice.ts';
 import { icon, unitIcon, resourceIcon, YIELD_ICON } from './icons.ts';
 
@@ -193,6 +197,13 @@ export class Sheets {
         if (on !== p.classList.contains('lit')) { p.classList.toggle('lit', on); if (on) p.parentNode?.appendChild(p); }
       });
     });
+    // The guide's box: the pages whose name holds what is typed (the list alone is drawn again: the box keeps its caret).
+    this.el.addEventListener('input', (e) => {
+      if (!(e.target instanceof HTMLInputElement) || !e.target.matches('[data-gfind]')) return;
+      this.guideQ = e.target.value;
+      const box = this.el.querySelector<HTMLElement>('.gfound');
+      if (box) box.innerHTML = this.guideFound();
+    });
     // A tree's box: what is typed dims every item that does not give it.
     this.el.addEventListener('input', (e) => {
       if (!(e.target instanceof HTMLInputElement) || !e.target.matches('[data-find]')) return;
@@ -296,7 +307,7 @@ export class Sheets {
     document.querySelectorAll<HTMLElement>('#trackers [data-sheet]').forEach((b) => b.classList.toggle('active', b.dataset['sheet'] === this.open));
     // (The yields that open a sheet: lit by game.css from this.)
     document.body.dataset['open'] = this.open ?? '';
-    if (!this.open) { this.el.classList.add('hidden'); this.el.innerHTML = ''; this.shown = null; return; }
+    if (!this.open) { this.stage?.hide(); this.el.classList.add('hidden'); this.el.innerHTML = ''; this.shown = null; return; }
     this.el.classList.remove('hidden');
     const tabbed = YIELD_TAB[this.open], from = tabbed && this.sources.has(this.open) ? tabbed[0] : null;
     const key = `${this.open}${from ? ':from' : ''}`, fresh = this.shown !== key;
@@ -324,6 +335,7 @@ export class Sheets {
     const start = Number(this.el.querySelector<HTMLElement>('.tree')?.dataset['start'] ?? 0);
     this.el.scrollLeft = fresh ? start : left;
     this.el.scrollTop = fresh ? 0 : top;
+    this.stageGuide();
   }
 
   // The empty policy slots the civ could fill.
@@ -347,7 +359,7 @@ export class Sheets {
         break;
       }
       case 'tab': if (this.open) { if (d['tab'] === 'from') this.sources.add(this.open); else this.sources.delete(this.open); } break;
-      case 'guide': this.guideKey = d['key'] ?? 'turn'; break;
+      case 'guide': this.guideKey = d['key'] ?? 'turn'; this.guideQ = ''; queueMicrotask(() => { this.el.scrollTop = 0; }); break;
       case 'tech': g.setResearch(p, d['key'] as TechKey); break;
       case 'politics': g.setPolitics(p, d['key'] as PoliticsKey); break;
       case 'trait': { const k = d['key'] ?? ''; if (isTraitKey(k) && !g.adoptTrait(p, k)) this.notice = 'Not enough identity points yet.'; break; }
@@ -444,18 +456,41 @@ export class Sheets {
       case 'government': return ['Internal Affairs', governmentDef(p.government).name, this.governmentHtml()];
       case 'religion': return ['Religion', `${this.game.religions.size} of ${RELIGION_KEYS.length} founded`, this.religionHtml()];
       case 'diplomacy': return ['External Affairs', 'Relations with the civilizations you have met', this.diplomacyHtml()];
-      case 'guide': return ['Guide', guideTopic(this.guideKey).name, this.guideHtml()];
+      case 'guide': return ['Guide', guidePage(this.guideKey).name, this.guideHtml()];
     }
   }
 
-  // The guide: its topics down the side, the one open beside them (guide.ts).
+  // The guide: its tree down the side (the folders, and under the open page's own line its children), a box to
+  // find a page by name, and the open page beside them: where it is, its text, what it holds (guideTree.ts).
   private guideKey = 'turn';
-  // (Opened on a topic: the tutorials' way in.)
-  showGuide(key: string): void { this.guideKey = key; this.open = 'guide'; this.notice = ''; this.render(); }
+  private guideQ = '';
+  // (A wonder's or a unit's page: the model itself, turning, in the place the page leaves for it: guideStage.ts.)
+  private stage: GuideStage | null = null;
+  private stageGuide(): void {
+    const host = this.open === 'guide' ? this.el.querySelector<HTMLElement>('.gstage[data-stage]') : null;
+    if (!host) { this.stage?.hide(); return; }
+    const key = host.dataset['key']!;
+    (this.stage ??= new GuideStage()).show(host, host.dataset['stage'] === 'unit' ? { kind: 'unit', key: key as UnitKey, civ: this.me.name as ArchCiv, color: this.me.color } : { kind: 'wonder', key: key as SiteModel });
+  }
+  // (Opened on a page: the tutorials' way in.)
+  showGuide(key: string): void { this.guideKey = key; this.guideQ = ''; this.open = 'guide'; this.notice = ''; this.render(); }
+  private guideFound(): string {
+    return guideFind(this.guideQ).map((p) => `<button data-do="guide" data-key="${p.key}">${icon(p.icon)}<span>${esc(p.name)}</span><small>${esc(guidePath(p.key).slice(0, -1).map((x) => x.name).join(' › '))}</small></button>`).join('')
+      || (this.guideQ.trim() ? '<p class="none">No page of that name</p>' : '');
+  }
   private guideHtml(): string {
-    const t = guideTopic(this.guideKey);
-    return `<div class="guide"><nav>${GUIDE.map((x) => `<button class="${x.key === t.key ? 'active' : ''}" data-do="guide" data-key="${x.key}">${icon(x.icon)}<span>${esc(x.name)}</span></button>`).join('')}</nav>
-      <article><h3 class="top">${esc(t.name)}</h3>${t.parts.map(([h, body]) => `<section><h4>${esc(h)}</h4><p>${esc(body)}</p></section>`).join('')}</article></div>`;
+    const at = guidePage(this.guideKey), path = guidePath(at.key), open = new Set(path.map((p) => p.key));
+    const branch = (key: string, depth: number): string => {
+      const p = guidePage(key);
+      return `<button class="${p.key === at.key ? 'active' : ''} d${depth}" data-do="guide" data-key="${p.key}">${depth === 0 ? icon(p.icon) : ''}<span>${esc(p.name)}</span></button>`
+        // (A folder's sub-folders under it; under a sub-folder, only the page that is open: the sub-folder's own page lists them all.)
+        + (open.has(p.key) && depth < 2 ? p.kids.filter((k) => depth === 0 || open.has(k)).map((k) => branch(k, depth + 1)).join('') : '');
+    };
+    const crumbs = path.length > 1 ? `<div class="crumbs">${path.slice(0, -1).map((p) => `<a data-do="guide" data-key="${p.key}">${esc(p.name)}</a>`).join(' › ')}</div>` : '';
+    const kids = at.kids.length ? `<div class="gkids">${at.kids.map((k) => { const c = guidePage(k); return `<button data-do="guide" data-key="${c.key}"><b>${esc(c.name)}</b><span>${esc(c.what)}</span></button>`; }).join('')}</div>` : '';
+    return `<div class="guide"><nav><label class="gfind">${icon('search')}<input data-gfind type="text" spellcheck="false" placeholder="Find a page…" value="${esc(this.guideQ)}"></label>
+      <div class="gfound">${this.guideFound()}</div>${GUIDE_ROOTS.map((k) => branch(k, 0)).join('')}</nav>
+      <article>${crumbs}<h3 class="top">${at.parent ? icon(at.icon) : ''}${esc(at.name)}</h3>${at.body()}${kids}</article></div>`;
   }
 
   private trackSub(k: 'tech' | 'politics'): string {
@@ -489,7 +524,7 @@ export class Sheets {
       }),
       ...(k === MAP_TECH ? [lock('The whole map', 'Your satellites see the whole world: its map is known to you from then on')] : []),
       ...(k === EMBARK_TECH ? [lock('Land units embark', 'Your land units can take to the shallows and the lakes, and workers build fishing boats from the water they float on')] : []),
-      ...(kind === 'tech' ? (Object.keys(LAND_STEPS) as (keyof typeof LAND_STEPS)[]).filter((s) => LAND_STEPS[s].tech === k).map((s) => lock(LAND_STEPS[s].name, s === 'irrigate' ? 'Workers turn plains beside a river or a lake into grassland' : `Workers plant a wood again where one was cut, for ${LAND_STEPS[s].gold} gold`)) : []),
+      ...(kind === 'tech' ? (Object.keys(LAND_STEPS) as (keyof typeof LAND_STEPS)[]).filter((s) => LAND_STEPS[s].tech === k).map((s) => lock(LAND_STEPS[s].name, ({ cut: 'Workers cut a wood down to the ground it stood on', strip: 'Workers strip grassland to plains', drain: 'Workers drain a wetland to the land it lies in', irrigate: 'Workers turn plains beside a river or a lake into grassland', replant: `Workers plant a wood again where one was cut, for ${LAND_STEPS[s].gold} gold` })[s])) : []),
       ...(k === OCEAN_TECH ? [lock('The deep ocean', 'Your ships and embarked units can cross the deep ocean')] : []),
       ...(kind === 'tech' ? RESOURCE_KEYS.filter((r) => resourceDef(r).reveal === k).map((r) => lock(`Reveals ${resourceDef(r).name}`, 'A strategic resource, hidden until now')) : []),
       ...fx.filter((e) => !(e.k === 'improvement' && builds.includes(e.imp))).map((e) => this.effectChip(e)),

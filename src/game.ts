@@ -439,7 +439,6 @@ export class Game {
   readonly clearStep: Uint8Array;   // which step that is (1 + its place in LAND_KEYS)
   readonly cutFrom: Int16Array;     // where a wood was cut: 1 + the biome it was (its place in BIOME_KEYS), to be planted again as; 0: none
   readonly cutLook: Uint8Array;     // and the look it had
-  readonly stripPaid: Uint8Array;   // 1 where grass stripped has paid its city (once to a tile)
   readonly clearedLand: Uint8Array; // 1 where the land was cleared: its biome is no longer the world's own
   landVersion = 0;                  // counts the lands cleared (a tile's biome changed: its look is to be made again)
   readonly drained: Uint8Array;     // 1 where a peat bog was drained to be worked (its feature is gone; its ground stays dry)
@@ -521,7 +520,6 @@ export class Game {
     this.clearStep = new Uint8Array(this.N);
     this.cutFrom = new Int16Array(this.N);
     this.cutLook = new Uint8Array(this.N);
-    this.stripPaid = new Uint8Array(this.N);
     this.drained = new Uint8Array(this.N);
     this.fort = new Uint8Array(this.N);
     this.fortLeft = new Uint8Array(this.N);
@@ -1609,14 +1607,26 @@ export class Game {
     if (!started && u.moves <= 0) return 'No moves left.';
     if (this.ownerOf(t) !== u.owner) return 'Not your land.';
     if (this.use[t] === USE.center || this.use[t] === USE.urban || this.wondersAt(t).length) return 'Nothing to build here.';
-    const plan = this.planAt(t, u.owner, k);
-    if (!plan) return 'Nothing to build here.';
+    // (Asked for, or what stands there to be mended: that one. Unasked: the first of the tile's that it can do now.)
+    const plans = this.plansAt(t, u.owner), built = this.builtAt(t);
+    if (k || plans.some((p) => p.k === built)) { const plan = this.planAt(t, u.owner, k); return plan ? this.planBlock(u, t, started, plan) : 'Nothing to build here.'; }
+    let why: string | null = 'Nothing to build here.';
+    for (const [i, p] of plans.entries()) { const w = this.planBlock(u, t, started, p); if (w === null) return null; if (i === 0) why = w; }
+    return why;
+  }
+  private planBlock(u: Unit, t: number, started: boolean, plan: Plan): string | null {
     // (Pillaged: it mends it, as often as it takes.)
     if (this.builtAt(t) === plan.k) return this.pillaged[t] ? null : 'Already improved.';
     const need = this.improvementTech(u.owner, plan.k);
     if (need) return `Needs ${TECHS[need].name}.`;
+    for (const step of plan.steps) { const tech = LAND_STEPS[step].tech; if (tech && !this.players[u.owner]!.techs.has(tech)) return `Needs ${TECHS[tech].name} to ${LAND_STEPS[step].name.toLowerCase()}.`; }
     if (!started && u.charges <= 0) return 'It has built all it could: it still lays roads and repairs.';
     return plan.steps.length && !started ? this.clearBlock(u) : null;
+  }
+  // The plan worker u follows on tile t unasked: what stands there to be mended, else the first it can do now.
+  private planFor(u: Unit, t: number): Plan | null {
+    const plans = this.plansAt(t, u.owner), built = this.builtAt(t);
+    return plans.find((p) => p.k === built) ?? plans.find((p) => this.planBlock(u, t, false, p) === null) ?? plans[0] ?? null;
   }
   // The steps a worker could take on the land of tile t (cities.ts LAND_STEPS): its next clearing (a wood cut, grass
   // stripped, a wetland drained); plains beside fresh water (a river, a lake) irrigated to grassland; a wood that
@@ -1707,8 +1717,7 @@ export class Game {
     if (begun && !stands(begun, this.terrainAt(t), on)) { this.underway[t] = -1; this.buildLeft[t] = 0; }
     let near: City | null = null, d = Infinity;
     for (const city of this.cities) { if (city.owner !== owner) continue; const x = this.approxDist(city.tile, t); if (x < d) { d = x; near = city; } }
-    const pay = step === 'strip' && this.stripPaid[t] ? out() : LAND_STEPS[step].pay, paid = pay.prod + pay.food > 0 && near !== null;
-    if (step === 'strip') this.stripPaid[t] = 1;
+    const pay = LAND_STEPS[step].pay, paid = pay.prod + pay.food > 0 && near !== null;
     if (near) { near.prod += pay.prod; near.food += pay.food; }
     this.landVersion++;
     this.useVersion++;
@@ -1793,7 +1802,7 @@ export class Game {
       if (this.ownerOf(t) !== owner || (this.isWater(t) && !this.canEnter({ type: 'worker', owner }, t)) || this.use[t] === USE.center || !keep(t)) continue;
       // (Nothing built, or what stands there is not what the tile takes: a resource found under a farm.)
       const plans = this.plansAt(t, owner), k = plans[0]?.k, built = this.builtAt(t);
-      if (k && !plans.some((p) => p.k === built) && !this.wondersAt(t).length && !this.improvementTech(owner, k)) n++;
+      if (k && !plans.some((p) => p.k === built) && !this.wondersAt(t).length && plans.some((p) => !this.improvementTech(owner, p.k) && p.steps.every((s) => !LAND_STEPS[s].tech || this.players[owner]!.techs.has(LAND_STEPS[s].tech!)))) n++;
     }
     return n;
   }
@@ -1816,7 +1825,7 @@ export class Game {
   // clears it first, a step after the other, and then builds: advanceWork.)
   improve(u: Unit, t: number = this.improveTarget(u) ?? -1, k0?: ImprovementKey): boolean {
     if (t < 0 || this.improveBlock(u, t, false, k0) !== null) return false;
-    const plan = this.planAt(t, u.owner, k0)!, k = plan.k, i = IMPROVEMENT_KEYS.indexOf(k);
+    const plan = (k0 ? this.planAt(t, u.owner, k0) : this.planFor(u, t))!, k = plan.k, i = IMPROVEMENT_KEYS.indexOf(k);
     if (plan.steps.length) return this.clear(u, k, plan.steps[0]!);
     const repair = this.builtAt(t) === k;
     if (!repair && this.underway[t] !== i) { this.underway[t] = i; this.buildLeft[t] = IMPROVE_TURNS[k]; }

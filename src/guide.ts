@@ -35,7 +35,7 @@ export const GUIDE: readonly GuideTopic[] = [
     ['Inside a town', 'Moving from one tile of a town to the next costs no moves, for your units and for an enemy\'s who has got in.'],
   ] },
   { key: 'workers', name: 'Workers and improvements', icon: 'prod', parts: [
-    ['Improving land', `A Worker improves the tile it stands on: a farm, a mine, a pasture, a camp, whatever that land takes. Each worker builds ${WORKER_CHARGES} improvements, then goes on laying roads and repairing for as long as it lives.`],
+    ['Improving land', `A Worker improves the tile it stands on. Its panel lists every improvement that tile could take: those it can build at once, and those whose ground must be cleared first (a wood cut, grass stripped, a wetland drained), which it clears and then builds on one order. Each worker builds ${WORKER_CHARGES} improvements, then goes on clearing land, laying roads and repairing for as long as it lives.`],
     ['What an improvement does', 'An improved tile yields more when a citizen works it, and an improved resource gives its resource to your civilization. Technologies make each kind of improvement yield more over time, so another civilization\'s farm may give more than yours.'],
     ['On the water', `Fishing boats are built from the water: the worker embarks (from ${tech(EMBARK_TECH)}) and builds on the tile it floats on.`],
     ['Roads and forts', `A road takes ${ROAD_TURNS} turns to lay; along roads a step costs half a move, and a city joined to your capital by road earns more. A fort gives the unit in it +${FORT_DEFENSE} strength defending.`],

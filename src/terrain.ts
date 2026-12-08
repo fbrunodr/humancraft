@@ -128,11 +128,12 @@ export interface FeatureDef {
 
 // Marsh, swamp and mangrove are one thing to the player, a Wetland, in three
 // looks: one line of rules. (A peat bog is its own: drained before it is worked, cities.ts.)
-const WETLAND: FeatureDef = { name: 'Wetland', yields: y(1, 0, 0), onWater: false, move: 3, defense: 0 };
+// (Each by its own name: the player tells them apart on the map, and each is drained to its own land.)
+const wetland = (name: string): FeatureDef => ({ name, yields: y(1, 0, 0), onWater: false, move: 3, defense: 0 });
 export const FEATURES = {
-  marsh:      WETLAND,
-  swamp:      WETLAND,
-  mangrove:   WETLAND,
+  marsh:      wetland('Marsh'),
+  swamp:      wetland('Swamp'),
+  mangrove:   wetland('Mangrove'),
   bog:        { name: 'Peat bog',   yields: y(0, 1, 0), onWater: false, move: 3, defense: 0 },
   floodplain: { name: 'Floodplain', yields: y(2, 0, 1), onWater: false, move: 1, defense: 0 },
   oasis:      { name: 'Oasis',      yields: y(2, 0, 2), onWater: false, move: 1, defense: 0 },

@@ -422,17 +422,18 @@ export class UI {
         const t = g.improveTarget(u) ?? u.tile, plans = g.plansAt(t, u.owner), built = g.builtAt(t);
         const charge = `one of the ${plural(u.charges, 'improvement')} it can still build`;
         // (Shown ready ones first; I is the one a worker takes unasked: the first plan.)
+        const first = plans.find((q) => g.improveBlock(u, t, false, q.k) === null) ?? plans[0];
         [...plans].sort((x, y) => x.steps.length - y.steps.length).forEach((p) => {
-          const i = plans.indexOf(p);
+          const i = p === first ? 0 : 1;
           const why = g.improveBlock(u, t, false, p.k), mend = built === p.k && g.pillaged[t]! > 0, name = IMPROVEMENTS[p.k].name;
-          const first = p.steps.map((c) => LAND_STEPS[c].name.toLowerCase()).join(', then ');
-          const sub = mend ? `${plural(g.improveTurns(t, u.owner, p.k), 'turn')} · free` : `${p.steps.length ? `First ${first}. ` : ''}${plural(g.improveTurns(t, u.owner, p.k), 'turn')} in all · ${charge}. Worked, the tile gives ${outStr(g.planYield(t, u.owner, p))}`;
+          const before = p.steps.map((c) => LAND_STEPS[c].name.toLowerCase()).join(', then ');
+          const sub = mend ? `${plural(g.improveTurns(t, u.owner, p.k), 'turn')} · free` : `${p.steps.length ? `First ${before}. ` : ''}${plural(g.improveTurns(t, u.owner, p.k), 'turn')} in all · ${charge}. Worked, the tile gives ${outStr(g.planYield(t, u.owner, p))}`;
           orders.push(`<button class="abtn wide ${why ? 'off' : p.steps.length ? 'later' : ''}" data-act="improve" data-k="${p.k}" ${tip(`${mend ? 'Repair the' : 'Build a'} ${name.toLowerCase()}`, why ?? sub)} ${why ? 'aria-disabled="true"' : ''}>${icon('hammer')}${name}${i === 0 ? '<kbd>I</kbd>' : ''}</button>`);
         });
         if (!plans.length) orders.push(order('improve', 'hammer', 'Improve the land', '', 'I', 'Nothing to build here.'));
         // (The land itself: its next clearing, and what builds it back up, each with what it turns the tile into.)
         for (const step of g.landSteps(u.tile)) {
-          const d = LAND_STEPS[step], pay = step === 'strip' && g.stripPaid[u.tile] ? 0 : d.pay.prod + d.pay.food;
+          const d = LAND_STEPS[step], pay = d.pay.prod + d.pay.food;
           const from = g.feature[u.tile] ? featureDef(g.feature[u.tile]!).name : kindName(g.biome[u.tile]!);
           const to = step === 'replant' ? LANDS[LAND_KEYS[g.cutFrom[u.tile]! - 1]!].name : step === 'irrigate' ? 'Grassland' : kindName(clearingOf(g.terrainAt(u.tile))!.land.biome);
           const turns = g.clearStep[u.tile] === Object.keys(LAND_STEPS).indexOf(step) + 1 && g.clearLeft[u.tile] ? g.clearLeft[u.tile]! : d.turns;
