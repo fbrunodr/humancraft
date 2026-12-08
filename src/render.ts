@@ -1816,7 +1816,8 @@ export class GlobeRenderer {
             // (A tree's picture holds its own light and shade: shadows falling on it too would darken it twice.)
             far.receiveShadow = !(isFloraKind(kind) && this.impostored.has(kind as CatalogKind));
             // (It casts the shadow its near model did, cut to its picture as that is to its leaves: the ground
-            // under a forest is as dark from afar as from near, and nothing changes as the one takes the other's place.)
+            // under a forest is as dark from afar as from near. The two cast much the same shadow, so the shadow map
+            // is not drawn again as the one takes the other's place: it waits its usual turn, updateSun.)
             far.castShadow = mesh.castShadow;
             if (mesh.customDepthMaterial) far.customDepthMaterial = mesh.customDepthMaterial;
             far.visible = false;
@@ -1954,9 +1955,6 @@ export class GlobeRenderer {
         const far = away > farDist * ((mesh.userData['farAt'] as number | undefined) ?? 1);
         const gone = away > farDist * ((mesh.userData['goneAt'] as number | undefined) ?? Infinity);
         // (Houses far off are drawn merged, chunk.farHouses.)
-        // (A model changing for its far one: the shadows drawn again at once, with what now stands there.)
-        const nowFar = Boolean(twin && far);
-        if (mesh.userData['isFar'] !== nowFar) { if (mesh.castShadow && show && mesh.userData['isFar'] !== undefined) this.renderer.shadowMap.needsUpdate = true; mesh.userData['isFar'] = nowFar; }
         mesh.visible = show && !gone && !(twin && far);
         if (twin) twin.visible = show && far && !gone && !(chunk.farHouses && mesh.userData['farAt'] === HOUSE_FAR);
       }
