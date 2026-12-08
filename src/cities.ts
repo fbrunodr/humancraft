@@ -125,10 +125,10 @@ export const LAND_STEPS: Record<LandStep, LandStepDef> = {
   cut:      { name: 'Cut the wood',     doing: 'Cutting the wood',     turns: 3, pay: out({ prod: 20 }), gold: 0, tech: 'mining' },
   // (It pays nothing: grass stripped and irrigated back, over and over, would else be food from nowhere.)
   strip:    { name: 'Strip the grass',  doing: 'Stripping the grass',  turns: 1, pay: ZERO, gold: 0, tech: 'agriculture' },
-  drain:    { name: 'Drain the wetland', doing: 'Draining the wetland', turns: 3, pay: ZERO, gold: 0, tech: 'drainage' },
+  drain:    { name: 'Drain wetland',    doing: 'Draining the wetland', turns: 3, pay: ZERO, gold: 0, tech: 'drainage' },
   irrigate: { name: 'Irrigate',         doing: 'Irrigating',           turns: 4, pay: ZERO, gold: 0, tech: 'irrigation' },
   // (Paid for in gold: a wood planted to be cut again is gold turned into timber, slowly.)
-  replant:  { name: 'Plant the wood again', doing: 'Planting the wood', turns: 6, pay: ZERO, gold: 40, tech: 'biology' },
+  replant:  { name: 'Replant the wood', doing: 'Planting the wood', turns: 6, pay: ZERO, gold: 40, tech: 'biology' },
 };
 export const CLEARINGS = LAND_STEPS; // (by a clearing's key)
 // The clearing terrain t takes next, and the land it leaves (a cleared

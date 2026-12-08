@@ -14,7 +14,7 @@ import {
 import { RELIGION_KEYS, religionDef, spreadChance, STATE_BONUS, SECULAR_BONUS, CONVERSION_TURNS, CONVERSION_COST, MISSIONARIES_MOST, TITHE, TEMPLE_TECH, CATHEDRAL_CIVIC, type ReligionKey } from './religion.ts';
 import { RESOURCE_KEYS, resourceDef, empireBonus, type ResourceKey } from './resources.ts';
 import { describe as describeEffect, describeAll, yieldBonus, total, type Effect } from './effects.ts';
-import { ERAS, BUILDINGS, WONDERS, IMPROVEMENTS, LAND_STEPS, OUTPUT_KEYS, out, type EraIndex, type ImprovementKey, type OutputKey } from './cities.ts';
+import { ERAS, BUILDINGS, WONDERS, IMPROVEMENTS, LAND_STEPS, SPECIALISTS, OUTPUT_KEYS, out, type EraIndex, type ImprovementKey, type OutputKey } from './cities.ts';
 import { UNITS, unitDef, buildDef } from './rules.ts';
 import { FREE_UNITS, UPKEEP_PER_TILE, UPKEEP_PER_CITY, UPKEEP_PER_POP, COURTHOUSE_CUT, BUILDING_UPKEEP_PER, UNIT_UPKEEP_PER, INFLATION_TURNS, buildingUpkeep } from './economy.ts';
 import { RANKS, type Rank } from './ai.ts';
@@ -88,8 +88,10 @@ const LANE_BACK = 20;
 // A chip on a plate: what an item unlocks or gives, named. Their widths are
 // reckoned here (one face, every letter as wide: game.css .node .u), so a
 // plate knows its rows before it is drawn.
-interface Chip { readonly cls: string; readonly ic: string; readonly name: string; readonly sub: string }
-const CHIP_CH = 6.75, CHIP_PAD = 32, CHIP_GAP = 4, CHIP_ROWS = 2, CHIP_ROOM = NODE_W - 24, MORE_W = 38;
+interface Chip { readonly cls: string; readonly ic: string; readonly name: string; readonly sub: string; readonly subHtml?: string }
+// (A chip's width, by its style (game.css .u): 11 px monospace, 0.6 em a letter; its sign, the gap after it and its
+// padding, 30 px; a hair over, for rounding.)
+const CHIP_CH = 6.62, CHIP_PAD = 31, CHIP_GAP = 4, CHIP_ROWS = 2, CHIP_ROOM = NODE_W - 24, MORE_W = 38;
 const YIELD_CLS: Record<OutputKey, string> = { food: 'food', prod: 'prod', gold: 'gold', science: 'sci', culture: 'cul', faith: 'fai', cohesion: 'coh' };
 const IMPROVEMENT_KEYS = Object.keys(IMPROVEMENTS) as ImprovementKey[];
 const plural = (name: string) => (name.endsWith('s') ? name : name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`);
@@ -513,21 +515,30 @@ export class Sheets {
     const builds = kind === 'tech' ? IMPROVEMENT_KEYS.filter((i) => STAGE_TECHS(i)[0] === k) : [];
     const lock = (name: string, sub: string): Chip => ({ cls: 'l', ic: icon('unlock'), name, sub });
     return [
-      ...(d.units ?? []).map((u) => ({ cls: 'n', ic: icon(unitIcon(u)), name: UNITS[u].name, sub: unitDef(u).desc ?? 'Unit' })),
+      ...(d.units ?? []).map((u) => {
+        // (A unit: its numbers first, what a player compares units by; then what it is.)
+        const x = unitDef(u), stats = [x.civilian ? '' : `Strength ${x.melee}`, x.rangedAtk ? `Shoots ${x.rangedAtk}${(x.reach ?? 1) > 1 ? ` at ${x.reach} tiles` : ''}` : '', x.antiAir ? `Anti-air ${x.antiAir}` : '', `Moves ${x.mv}`, `Cost ${x.cost}`, x.needs ? `Needs ${resourceDef(x.needs).name}` : ''].filter(Boolean).join(' · ');
+        return { cls: 'n', ic: icon(unitIcon(u)), name: UNITS[u].name, sub: `${stats} ${x.desc ?? ''}`, subHtml: `${esc(stats)}${x.desc ? `<br>${esc(x.desc)}` : ''}` };
+      }),
       ...(d.buildings ?? []).map((b) => ({ cls: 'b', ic: icon('building'), name: BUILDINGS[b].name, sub: BUILDINGS[b].desc })),
       ...(d.wonders ?? []).map((w) => ({ cls: 'w', ic: icon('star'), name: WONDERS[w].name, sub: `Wonder · ${WONDERS[w].desc}` })),
       ...('governments' in d ? (d.governments ?? []).map((x) => ({ cls: 'g', ic: icon('government'), name: governmentDef(x).name, sub: `Government · ${describeAll(governmentDef(x).effects)}` })) : []),
-      ...('policies' in d ? (d.policies ?? []).map((x) => ({ cls: 'p', ic: icon('politics'), name: policyDef(x).name, sub: `${KIND_NAME[policyDef(x).kind]} policy · ${describeAll(policyDef(x).effects)}` })) : []),
+      ...('policies' in d ? (d.policies ?? []).map((x) => ({ cls: `p k-${policyDef(x).kind}`, ic: icon('politics'), name: policyDef(x).name, sub: `${KIND_NAME[policyDef(x).kind]} policy · ${describeAll(policyDef(x).effects)}` })) : []),
       ...builds.map((i) => {
         const gives = fx.filter((e) => e.k === 'improvement' && e.imp === i).map(describeEffect).join('; ');
-        return lock(`Build ${plural(IMPROVEMENTS[i].name)}`, `${plural(IMPROVEMENTS[i].name)} can be built${gives ? ` · ${gives}` : ''}`);
+        return lock(i === 'wetland' ? 'Harvest wetland' : plural(IMPROVEMENTS[i].name), `${plural(IMPROVEMENTS[i].name)} can be built${gives ? ` · ${gives}` : ''}`);
       }),
       ...(k === MAP_TECH ? [lock('The whole map', 'Your satellites see the whole world: its map is known to you from then on')] : []),
       ...(k === EMBARK_TECH ? [lock('Land units embark', 'Your land units can take to the shallows and the lakes, and workers build fishing boats from the water they float on')] : []),
       ...(kind === 'tech' ? (Object.keys(LAND_STEPS) as (keyof typeof LAND_STEPS)[]).filter((s) => LAND_STEPS[s].tech === k).map((s) => lock(LAND_STEPS[s].name, ({ cut: 'Workers cut a wood down to the ground it stood on', strip: 'Workers strip grassland to plains', drain: 'Workers drain a wetland to the land it lies in', irrigate: 'Workers turn plains beside a river or a lake into grassland', replant: `Workers plant a wood again where one was cut, for ${LAND_STEPS[s].gold} gold` })[s])) : []),
       ...(k === OCEAN_TECH ? [lock('The deep ocean', 'Your ships and embarked units can cross the deep ocean')] : []),
       ...(kind === 'tech' ? RESOURCE_KEYS.filter((r) => resourceDef(r).reveal === k).map((r) => lock(`Reveals ${resourceDef(r).name}`, 'A strategic resource, hidden until now')) : []),
-      ...fx.filter((e) => !(e.k === 'improvement' && builds.includes(e.imp))).map((e) => this.effectChip(e)),
+      ...(() => {
+        // (Every yield raised by the same share: said once.)
+        const rest = fx.filter((e) => !(e.k === 'improvement' && builds.includes(e.imp))), ys = rest.filter((e) => e.k === 'yield');
+        const alike = ys.length === OUTPUT_KEYS.length && ys.every((e) => e.k === 'yield' && e.pct === (ys[0] as { pct: number }).pct);
+        return alike ? [{ cls: 'e', ic: icon('up'), name: `+${(ys[0] as { pct: number }).pct}% every yield`, sub: ys.map(describeEffect).join('; ') }, ...rest.filter((e) => e.k !== 'yield').map((e) => this.effectChip(e))] : rest.map((e) => this.effectChip(e));
+      })(),
     ];
   }
   // What an item adds, as a chip under its yield's sign (one yield on an improvement: said short).
@@ -535,18 +546,41 @@ export class Sheets {
     const text = describeEffect(e);
     const ys = e.k === 'yield' ? [e.y] : 'o' in e ? OUTPUT_KEYS.filter((y) => e.o[y] !== 0) : [];
     const y = ys[0];
-    const name = e.k === 'improvement' && y && ys.length === 1 ? `${e.o[y] > 0 ? '+' : ''}${e.o[y]} per ${IMPROVEMENTS[e.imp].name}` : text;
-    return { cls: 'e', ic: icon(y ? YIELD_ICON[y] : 'up'), name, sub: text };
+    // (Said short on the chip, under the sign that says of what: the tip has the whole of it.)
+    const pts = (pct: number) => { const n = Math.round(25 * Math.log(1 + pct / 100)); return `${n > 0 ? '+' : ''}${n}`; }, sg = (n: number) => `${n > 0 ? '+' : ''}${n}`;
+    const name = e.k === 'improvement' && y && ys.length === 1 ? `${sg(e.o[y])} per ${IMPROVEMENTS[e.imp].name}`
+      : e.k === 'specialist' && y && ys.length === 1 ? `${sg(e.o[y])} per ${SPECIALISTS[e.kind].name}`
+      : e.k === 'prod' ? (e.target === 'all' ? `${sg(e.pct)}% production` : `${sg(e.pct)}% for ${({ military: 'military', melee: 'melee', ranged: 'ranged', mounted: 'mounted', siege: 'siege', settler: 'settlers', building: 'buildings', wonder: 'wonders', all: '' })[e.target]}`)
+      : e.k === 'growth' ? `${sg(e.pct)}% growth cost` : e.k === 'heal' ? `${sg(e.n)} healing` : e.k === 'vsCities' ? `${pts(e.pct)} vs cities` : e.k === 'homeDefense' ? `${pts(e.pct)} at home`
+      : e.k === 'fortified' ? 'Cities walled' : text;
+    return { cls: 'e', ic: icon(y ? YIELD_ICON[y] : e.k === 'prod' ? YIELD_ICON.prod : 'up'), name, sub: text };
   }
   // A plate's chips, drawn: all of them if they fit its rows, or as many as do and a count of the rest.
   private chipsHtml(chips: readonly Chip[]): { html: string; rows: number } {
     const width = (c: Chip) => Math.min(CHIP_ROOM, CHIP_PAD + CHIP_CH * c.name.length);
-    let n = chips.length;
-    while (n > 0 && chipRows([...chips.slice(0, n).map(width), ...(n < chips.length ? [MORE_W] : [])]) > CHIP_ROWS) n--;
-    const shown = chips.slice(0, n), rest = chips.slice(n);
-    const html = shown.map((c) => `<span class="u ${c.cls}" data-f="${esc(`${c.name} ${c.sub}`.toLowerCase())}" ${tip(esc(c.name), esc(c.sub))}>${c.ic}<span>${esc(c.name)}</span></span>`).join('')
+    // (Fitted to the rows: each chip, in the order given, into the first row with room for it, so a short chip
+    // fills the end of a row a long one left. What finds no room is counted in a "+n" at the last row's end,
+    // whose room is kept for it.)
+    const fit = (keep: number, order: readonly Chip[]): { rows: Chip[][]; rest: Chip[] } => {
+      const rows: { left: number; of: Chip[] }[] = Array.from({ length: CHIP_ROWS }, (_, i) => ({ left: CHIP_ROOM - (i === CHIP_ROWS - 1 ? keep : 0), of: [] }));
+      const rest: Chip[] = [];
+      for (const c of order) {
+        const w = width(c), row = rows.find((r) => w + (r.of.length ? CHIP_GAP : 0) <= r.left);
+        if (row) { row.left -= w + (row.of.length ? CHIP_GAP : 0); row.of.push(c); } else rest.push(c);
+      }
+      // (Each row, and what is left over, as the chips came.)
+      const at = (c: Chip) => chips.indexOf(c), sorted = (l: Chip[]) => l.sort((a, b) => at(a) - at(b));
+      return { rows: rows.map((r) => sorted(r.of)).filter((r) => r.length), rest: sorted(rest) };
+    };
+    // (As they came if that fits them all; else the widest first, which fits more; and if some are still left
+    // over, whichever of the two leaves fewer, the last row's end kept for their count.)
+    const wide = [...chips].sort((a, b) => width(b) - width(a)), keep = MORE_W + CHIP_GAP;
+    const whole = [fit(0, chips), fit(0, wide)].find((f) => !f.rest.length);
+    const laid = whole ?? [fit(keep, chips), fit(keep, wide)].sort((a, b) => a.rest.length - b.rest.length)[0]!;
+    const shown = laid.rows.flat(), rest = laid.rest;
+    const html = shown.map((c) => `<span class="u ${c.cls}" data-f="${esc(`${c.name} ${c.sub}`.toLowerCase())}" ${tip(esc(c.name), c.subHtml ?? esc(c.sub))}>${c.ic}<span>${esc(c.name)}</span></span>`).join('')
       + (rest.length ? `<span class="u more" ${tip(`${rest.length} more`, esc(rest.map((c) => c.name).join(' · ')))}>+${rest.length}</span>` : '');
-    return { html, rows: chipRows([...shown.map(width), ...(rest.length ? [MORE_W] : [])]) };
+    return { html, rows: Math.max(laid.rows.length, chipRows([...shown.map(width), ...(rest.length ? [MORE_W] : [])])) };
   }
 
   // A tree: an era to a band, in it a column to each depth (each item one

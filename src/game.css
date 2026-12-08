@@ -369,6 +369,7 @@ body.military #notices { right: 504px; }
 .card.credits .label { margin-top: 12px; }
 #menu .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin: 4px 0 18px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 7px; background: rgb(var(--lift) / 0.02); }
 #menu .facts > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+#menu .facts > div.wide { grid-column: 1 / -1; }
 #menu .facts b { font-weight: 600; text-align: left; margin: 0; float: none; }
 #menu .facts .swatch { margin-left: 2px; margin-right: 7px; }
 /* (What to do, a button to a line.) */
@@ -446,6 +447,10 @@ table.grid td.num { text-align: right; }
 :is(.node, .pcard) .u span { overflow: hidden; text-overflow: ellipsis; }
 /* (A colour to a kind: a unit red, a building the plain grey, a wonder gold, an unlock teal, a government purple, a policy tan (duller than a wonder's gold), a yield green.) */
 :is(.node, .pcard) .u.n { background: #ecc9c3; color: #8c2a1f; }
+/* (A policy by its kind: the kind's colour down its edge and on its sign, as its slots have in the government's sheet.) */
+:is(.node, .pcard) .u.p.k-military { box-shadow: inset 3px 0 0 var(--k-military); } :is(.node, .pcard) .u.p.k-military .ic { color: var(--k-military); }
+:is(.node, .pcard) .u.p.k-economic { box-shadow: inset 3px 0 0 var(--k-economic); } :is(.node, .pcard) .u.p.k-economic .ic { color: var(--k-economic); }
+:is(.node, .pcard) .u.p.k-social { box-shadow: inset 3px 0 0 var(--k-social); } :is(.node, .pcard) .u.p.k-social .ic { color: var(--k-social); }
 :is(.node, .pcard) .u.w { background: #e6d29c; color: #6f4e0c; } :is(.node, .pcard) .u.l { background: #bfded5; color: #0f5f55; } :is(.node, .pcard) .u.g { background: #d9c9e8; color: #5b3391; } :is(.node, .pcard) .u.p { background: #d9c9b3; color: #6b5233; }
 :is(.node, .pcard) .u.e { background: #d5dfae; color: #4c5f0f; }
 :is(.node, .pcard) .u.more { padding: 0 7px; color: var(--muted); background: none; border: 1px solid var(--border); }

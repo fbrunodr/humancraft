@@ -392,14 +392,15 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
       const facts: readonly [string, string][] = [
         ['Civilization', `<span class="swatch" style="background:${me.color}"></span>${me.name}`],
         ['Turn', `${game.turn} of ${game.turnLimit}`],
-        ['Lands', MAP_SCRIPTS[o.script ?? 'continents'].name],
+        // (The world: a row of its own, so it reads on one line.)
         ['World', `${size.name} · ${tileCount(size.n).toLocaleString()} tiles · ${game.players.length} civilizations`],
+        ['Lands', MAP_SCRIPTS[o.script ?? 'continents'].name],
         ['Rivals', LEVELS[Math.min(LEVELS.length - 1, Math.max(0, o.level ?? DEFAULT_LEVEL))]!.name],
         ['Speed', GAME_SPEEDS[o.speed ?? DEFAULT_SPEED].name],
         ['Seed', String(o.seed)],
       ];
       body = `<h2>Human craft <small>${VERSION}</small></h2>
-      <div class="facts">${facts.map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+      <div class="facts">${facts.map(([k, v]) => `<div${k === 'World' ? ' class="wide"' : ''}><small>${k}</small><b>${v}</b></div>`).join('')}</div>
       <div class="acts"><button data-menu="close" class="primary">Back to the game</button><button data-menu="save">Save the game</button>
         <button data-page="settings">Settings</button><button data-page="controls">Controls</button><button data-page="log">Log</button><button data-page="credits">Credits</button>
         <button data-menu="new" class="danger">Leave the game</button></div>`;
