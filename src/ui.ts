@@ -134,13 +134,17 @@ export function noticeLook(text: string): [IconKey, string] {
   return ['bell', ''];
 }
 
-// The interface's scale (game.css: zoom on everything over the map): whole
-// on a window 1280 × 760 or larger, smaller in proportion on a smaller one,
-// to four fifths at the least (smaller than that is not read).
-let uiScale = 1;
+// The interface's scale (game.css: zoom). The sheets and menus, which are read: whole on a window 1280 × 760 or
+// larger, smaller in proportion on a smaller one, to four fifths at the least. What lies over the map as it is
+// played (the bars, the trackers, the panels, the tips): HUD_SIZE of that, so the map keeps more of the screen,
+// to three quarters at the least (its buttons are still to be hit).
+const HUD_SIZE = 0.86;
+let uiScale = 1; // (what lies over the map: the tips and the tile's card are placed by it)
 const fitScale = (): void => {
-  uiScale = Math.max(0.8, Math.min(1, innerWidth / 1280, innerHeight / 760));
-  document.documentElement.style.setProperty('--ui', uiScale.toFixed(3));
+  const fit = Math.min(1, innerWidth / 1280, innerHeight / 760);
+  uiScale = Math.max(0.75, HUD_SIZE * fit);
+  document.documentElement.style.setProperty('--ui', Math.max(0.8, fit).toFixed(3));
+  document.documentElement.style.setProperty('--hud', uiScale.toFixed(3));
 };
 fitScale();
 addEventListener('resize', fitScale);

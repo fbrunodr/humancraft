@@ -62,9 +62,11 @@ h1, h2, h3, h4 { font-family: var(--display); font-weight: 700; letter-spacing: 
 .panel { position: fixed; background: var(--panel); border: 1px solid var(--brass-lo); border-radius: 8px; box-shadow: var(--shadow);
   padding: 12px 14px; backdrop-filter: blur(10px); }
 
-/* Everything over the map is drawn to one scale (ui.ts: whole on a window
-   of 1280 × 760 or more, down to four fifths on a smaller one). */
-#hud, #tip, #menu, #start, #overlay { zoom: var(--ui, 1); }
+/* The interface is drawn to scale (ui.ts): the menus and sheets whole on a
+   window of 1280 × 760 or more, down to four fifths on a smaller one; what
+   lies over the map as it is played a little smaller than they are. */
+#menu, #start, #overlay { zoom: var(--ui, 1); }
+#hud, #tip { zoom: var(--hud, 1); }
 
 /* Yields: a pictogram in the yield's colour, then the figure. */
 .y { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; white-space: nowrap; color: var(--text); font-weight: 600; }
