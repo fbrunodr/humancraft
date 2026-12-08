@@ -241,47 +241,48 @@ vec3 gGrade(vec3 c) { float l = dot(c, vec3(0.3, 0.55, 0.15)); return mix(vec3(l
 // How crisp the edges between materials are: crisp up close, blended from
 // afar (where crisp edges would only shimmer).
 float gNear() { return 1.0 - smoothstep(0.035, 0.09, tLod / (0.16 * uR0)); }
+// One material's share of the ground (k: its share of 1; none read under a fiftieth): its colour laid into col, its
+// relief into gN. (A function called once a material, not a loop over arrays of them: on some GPUs a loop that
+// indexes arrays by its counter costs far more than what it holds.)
+void gLayer(float k, float layer, vec3 base, bool snow, inout vec3 col) {
+  if (k < 0.02) return;
+  vec3 n;
+  vec4 t = gSample(layer, n, 1.0);
+  // (The same texture read ${FAR_GRAIN_SCALE} times larger, over the fine one, at every distance: from afar,
+  // where the fine one has blurred away, the ground keeps a grain; up close that grain stays where it was,
+  // the fine one within it. gSample drops it in its turn, far enough off.)
+  if (uFarGrain > 0.01) {
+    vec3 n2;
+    vec4 t2 = gSample(layer, n2, 1.0 / ${FAR_GRAIN_SCALE}.0);
+    t.r += uFarGrain * (t2.r - 0.5);
+    n += uFarGrain * n2;
+  }
+  vec3 tone = gTone(base, t.r);
+  // (Snow stays white.)
+  col += k * (snow ? tone : gGrade(tone));
+  gN += k * n;
+}
 vec3 groundColor(vec3 c, vec3 soilC, vec4 s0, vec4 s1, vec4 s2, vec3 P) {
   // s0 = (soil.rgb, grass), s1 = (dry, soil, sand, litter), s2 = (moss, snow, -, -)
   gN = vec3(0.0);
   // One material per biome; where tiles of different biomes meet, their
   // materials fade into each other. No patches.
-  const int L = 7;
-  float share[L] = float[L](s1.y, s1.z, s1.x, s0.w, s2.x, s1.w, s2.y);
-  float layer[L] = float[L](${GROUND_LAYER.soil}.0, ${GROUND_LAYER.sand}.0, ${GROUND_LAYER.dry}.0, ${GROUND_LAYER.grass}.0, ${GROUND_LAYER.moss}.0, ${GROUND_LAYER.litter}.0, ${GROUND_LAYER.snow}.0);
-  vec3 base[L] = vec3[L](soilC, mix(c, vec3(0.84, 0.75, 0.56), 0.6), mix(c, vec3(0.6, 0.55, 0.4), 0.25), c,
-    mix(c, vec3(0.33, 0.42, 0.2), 0.45) * 0.9, mix(mix(soilC * 0.8, vec3(0.36, 0.29, 0.18), 0.5), c, 0.15), vec3(0.92, 0.94, 0.96));
   // (Each tile sends only its main material, as a share of 1, so the
   // shares here are the tiles' soft weights: a fade across borders.)
-  float wt[L];
-  float total = 0.0;
-  for (int i = 0; i < L; i++) { wt[i] = share[i]; total += wt[i]; }
-  total = max(total, 1e-4);
+  float total = max(s1.y + s1.z + s1.x + s0.w + s2.x + s1.w + s2.y, 1e-4);
   vec3 col = vec3(0.0);
   // (Only the layers that weigh are read: one, away from borders.)
-  for (int i = 0; i < L; i++) {
-    float k = wt[i] / total;
-    if (k < 0.02) continue;
-    vec3 n;
-    vec4 t = gSample(layer[i], n, 1.0);
-    // (The same texture read ${FAR_GRAIN_SCALE} times larger, over the fine one, at every distance: from afar,
-    // where the fine one has blurred away, the ground keeps a grain; up close that grain stays where it was,
-    // the fine one within it. gSample drops it in its turn, far enough off.)
-    if (uFarGrain > 0.01) {
-      vec3 n2;
-      vec4 t2 = gSample(layer[i], n2, 1.0 / ${FAR_GRAIN_SCALE}.0);
-      t.r += uFarGrain * (t2.r - 0.5);
-      n += uFarGrain * n2;
-    }
-    vec3 tone = gTone(base[i], t.r);
-    // (Snow stays white.)
-    col += k * (i == L - 1 ? tone : gGrade(tone));
-    gN += k * n;
-  }
+  gLayer(s1.y / total, ${GROUND_LAYER.soil}.0, soilC, false, col);
+  gLayer(s1.z / total, ${GROUND_LAYER.sand}.0, mix(c, vec3(0.84, 0.75, 0.56), 0.6), false, col);
+  gLayer(s1.x / total, ${GROUND_LAYER.dry}.0, mix(c, vec3(0.6, 0.55, 0.4), 0.25), false, col);
+  gLayer(s0.w / total, ${GROUND_LAYER.grass}.0, c, false, col);
+  gLayer(s2.x / total, ${GROUND_LAYER.moss}.0, mix(c, vec3(0.33, 0.42, 0.2), 0.45) * 0.9, false, col);
+  gLayer(s1.w / total, ${GROUND_LAYER.litter}.0, mix(mix(soilC * 0.8, vec3(0.36, 0.29, 0.18), 0.5), c, 0.15), false, col);
+  gLayer(s2.y / total, ${GROUND_LAYER.snow}.0, vec3(0.92, 0.94, 0.96), true, col);
   // A little unevenness over its growing covers (grass, dry grass, moss,
   // litter): a shade lighter here, darker there, slowly, and a fine grain
   // up close. No patches: the land keeps its own colour.
-  float growing = clamp((wt[2] + wt[3] + wt[4] + wt[5]) / total, 0.0, 1.0);
+  float growing = clamp((s1.x + s0.w + s2.x + s1.w) / total, 0.0, 1.0);
   gGrow = growing;
   if (growing > 0.01) {
     float lie = 0.55 * tFbm(P / (1.9 * uR0) + 3.3, 2) + 0.45 * tFbm(P / (0.42 * uR0) + 8.1, 2);
@@ -601,6 +602,27 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         ${NOISE_GLSL}
         ${GRADE_GLSL}
         ${PAINT_GLSL}
+        // One of the (up to four) tiles that reach a pixel, taken into the mix: wk its weight, sk its soft
+        // (unsharpened) weight, id its number. (Called once a tile, with the weights by name: a loop over the four
+        // that indexes them by its counter costs far more on some GPUs than what it holds.)
+        vec4 tM0, tM1, tM2, tM3, tM4, tM19, tG0, tG1, tG2, tC0, tH0, tH1, tH2;
+        float tLs, tLandShare, tSoftSum, tSoftWater;
+        void tileIn(float wk, float sk, float id) {
+          if (wk > 0.001 || sk > 0.001) {
+            int tt = int(id);
+            vec4 r0 = tileRow(tt, 0), r4 = tileRow(tt, 4), r10 = tileRow(tt, 10), r11 = tileRow(tt, 11), r12 = tileRow(tt, 12);
+            if (wk > 0.001) {
+              tM0 += wk * r0; tM1 += wk * tileRow(tt, 1); tM2 += wk * tileRow(tt, 2);
+              tM3 += wk * tileRow(tt, 3); tM4 += wk * r4; tM19 += wk * tileRow(tt, 19);
+              tG0 += wk * r10; tG1 += wk * r11; tG2 += wk * r12;
+            }
+            float land = 1.0 - step(0.9, r0.a);
+            tLandShare += wk * land;
+            float sl = sk * land;
+            if (sl > 0.001) { tC0 += sl * r0; tH0 += sl * r10; tH1 += sl * r11; tH2 += sl * r12; tLs += sl; }
+            if (sk > 0.001) { vWet += sk * r0.a; tSoftSum += sk; tSoftWater += sk * step(0.9, r0.a); }
+          }
+        }
         ${GROUND_GLSL}
         ${CITY_GLSL}
         ${CROP_GLSL}
@@ -637,34 +659,20 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
           vec3 sEdge;
           vec4 soft;
           vec4 w = paintWeights(fan, P, ids, sEdge, soft);
-          vec4 m0 = vec4(0.0), m1 = vec4(0.0), m2 = vec4(0.0), m3 = vec4(0.0), m4 = vec4(0.0), m19 = vec4(0.0);
-          vec4 g0 = vec4(0.0), g1 = vec4(0.0), g2 = vec4(0.0);
           // Land blends softly into land: its color and ground material take
           // the unsharpened weights, so biomes fade into each other over
           // about a tile radius. (Water tiles are left out, so the seabed
           // doesn't bleed ashore; the sharpened mix stays where water is.)
           // Wetness and coast data come from the soft (unsharpened) weights
-          // too, so shores keep a gradient. (Each tile's rows read once, for all three.)
-          vec4 c0 = vec4(0.0), h0 = vec4(0.0), h1 = vec4(0.0), h2 = vec4(0.0);
-          float ls = 0.0, landShare = 0.0;
+          // too, so shores keep a gradient. (Each tile's rows read once, for all three: tileIn.)
+          tM0 = vec4(0.0); tM1 = vec4(0.0); tM2 = vec4(0.0); tM3 = vec4(0.0); tM4 = vec4(0.0); tM19 = vec4(0.0);
+          tG0 = vec4(0.0); tG1 = vec4(0.0); tG2 = vec4(0.0); tC0 = vec4(0.0); tH0 = vec4(0.0); tH1 = vec4(0.0); tH2 = vec4(0.0);
+          tLs = 0.0; tLandShare = 0.0; tSoftSum = 0.0; tSoftWater = 0.0;
           vWet = 0.0;
-          float softSum = 0.0, softWater = 0.0;
-          for (int k = 0; k < 4; k++) {
-            if (w[k] > 0.001 || soft[k] > 0.001) {
-              int tt = int(ids[k]);
-              vec4 r0 = tileRow(tt, 0), r4 = tileRow(tt, 4), r10 = tileRow(tt, 10), r11 = tileRow(tt, 11), r12 = tileRow(tt, 12);
-              if (w[k] > 0.001) {
-                m0 += w[k] * r0; m1 += w[k] * tileRow(tt, 1); m2 += w[k] * tileRow(tt, 2);
-                m3 += w[k] * tileRow(tt, 3); m4 += w[k] * r4; m19 += w[k] * tileRow(tt, 19);
-                g0 += w[k] * r10; g1 += w[k] * r11; g2 += w[k] * r12;
-              }
-              float land = 1.0 - step(0.9, r0.a);
-              landShare += w[k] * land;
-              float wk = soft[k] * land;
-              if (wk > 0.001) { c0 += wk * r0; h0 += wk * r10; h1 += wk * r11; h2 += wk * r12; ls += wk; }
-              if (soft[k] > 0.001) { vWet += soft[k] * r0.a; softSum += soft[k]; softWater += soft[k] * step(0.9, r0.a); }
-            }
-          }
+          tileIn(w.x, soft.x, ids.x); tileIn(w.y, soft.y, ids.y); tileIn(w.z, soft.z, ids.z); tileIn(w.w, soft.w, ids.w);
+          vec4 m0 = tM0, m1 = tM1, m2 = tM2, m3 = tM3, m4 = tM4, m19 = tM19;
+          vec4 g0 = tG0, g1 = tG1, g2 = tG2, c0 = tC0, h0 = tH0, h1 = tH1, h2 = tH2;
+          float ls = tLs, landShare = tLandShare, softSum = tSoftSum, softWater = tSoftWater;
           vWaterShare = softWater / max(softSum, 0.0001);
           float wsum = w.x * step(0.001, w.x) + w.y * step(0.001, w.y) + w.z * step(0.001, w.z) + w.w * step(0.001, w.w);
           m0 /= wsum; m1 /= wsum; m2 /= wsum; m3 /= wsum; m4 /= wsum; m19 /= wsum;
@@ -706,7 +714,10 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
           // at strategic zoom, the land keeps its own colors up close.
           {
             vec4 m6 = vec4(0.0);
-            for (int k = 0; k < 4; k++) if (w[k] > 0.001) m6 += w[k] * tileRow(int(ids[k]), 6);
+            if (w.x > 0.001) m6 += w.x * tileRow(int(ids.x), 6);
+            if (w.y > 0.001) m6 += w.y * tileRow(int(ids.y), 6);
+            if (w.z > 0.001) m6 += w.z * tileRow(int(ids.z), 6);
+            if (w.w > 0.001) m6 += w.w * tileRow(int(ids.w), 6);
             m6 /= wsum;
             float far = smoothstep(0.3, 0.9, distance(cameraPosition, P));
             if (m6.a > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, m6.rgb / max(m6.a, 1e-3) * vShade, 0.12 * m6.a * far);
