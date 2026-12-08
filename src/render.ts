@@ -1813,7 +1813,8 @@ export class GlobeRenderer {
             if (rural) mesh.userData['farAt'] = RURAL_FAR;
             far.instanceMatrix = mesh.instanceMatrix;
             far.userData['stat'] = `${statOf(kind)} (far)`;
-            far.receiveShadow = true;
+            // (A tree's picture holds its own light and shade: shadows falling on it too would darken it twice.)
+            far.receiveShadow = !(isFloraKind(kind) && this.impostored.has(kind as CatalogKind));
             // (It casts the shadow its near model did, cut to its picture as that is to its leaves: the ground
             // under a forest is as dark from afar as from near, and nothing changes as the one takes the other's place.)
             far.castShadow = mesh.castShadow;
