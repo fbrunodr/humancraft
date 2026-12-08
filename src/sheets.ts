@@ -205,6 +205,15 @@ export class Sheets {
       this.guideQ = e.target.value;
       const box = this.el.querySelector<HTMLElement>('.gfound');
       if (box) box.innerHTML = this.guideFound();
+      this.syncClose();
+    });
+    // (Escape in either box: what close does, the box cleared first.)
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !(e.target instanceof HTMLInputElement) || !e.target.matches('[data-find], [data-gfind]')) return;
+      e.preventDefault(); e.stopPropagation();
+      const had = this.searching();
+      this.close();
+      if (!had) (e.target as HTMLInputElement).blur();
     });
     // A tree's box: what is typed dims every item that does not give it.
     this.el.addEventListener('input', (e) => {
@@ -212,6 +221,7 @@ export class Sheets {
       this.find = e.target.value;
       this.findAt = 0;
       this.applyFind(true);
+      this.syncClose();
     });
     // (Enter in the box, or the down arrow: the next item found; with Shift, or the up arrow, the one before.)
     this.el.addEventListener('keydown', (e) => {
@@ -262,7 +272,25 @@ export class Sheets {
   private get me(): Player { return this.game.players[HUMAN]!; }
 
   toggle(k: SheetKind): void { this.open = this.open === k ? null : k; this.notice = ''; this.find = ''; this.findAt = 0; this.render(); }
-  close(): void { if (this.picking !== null) { this.closePicker(); return; } this.open = null; this.render(); }
+  // (With something typed in the sheet's box, a tree's or the guide's: that is cleared, and the sheet stays; the
+  // next close shuts it. Its button says which it will do.)
+  private searching(): boolean { return this.open === 'guide' ? this.guideQ !== '' : (this.open === 'research' || this.open === 'politics') && this.find !== ''; }
+  private syncClose(): void {
+    const b = this.el.querySelector<HTMLElement>('button.close');
+    if (b) b.innerHTML = `${icon('close')} ${this.searching() ? 'Clear' : 'Close'} <kbd>Esc</kbd>`;
+  }
+  close(): void {
+    if (this.picking !== null) { this.closePicker(); return; }
+    if (this.searching()) {
+      const box = this.el.querySelector<HTMLInputElement>(this.open === 'guide' ? '[data-gfind]' : '[data-find]');
+      if (box) box.value = '';
+      if (this.open === 'guide') { this.guideQ = ''; const found = this.el.querySelector<HTMLElement>('.gfound'); if (found) found.innerHTML = ''; }
+      else { this.find = ''; this.findAt = 0; this.applyFind(false); }
+      this.syncClose();
+      return;
+    }
+    this.open = null; this.render();
+  }
 
   // The research picker (in the tree's place when the game asks what to research next): each tech that can be
   // started now on a card of its own, with what it unlocks, how long it takes, and the aims that advise it
@@ -337,6 +365,7 @@ export class Sheets {
     const start = Number(this.el.querySelector<HTMLElement>('.tree')?.dataset['start'] ?? 0);
     this.el.scrollLeft = fresh ? start : left;
     this.el.scrollTop = fresh ? 0 : top;
+    this.syncClose();
     this.stageGuide();
   }
 
