@@ -5,7 +5,7 @@
 // (BANKS). Nothing sounds until the player has clicked or pressed something
 // (the browser's rule).
 
-export type Sound = 'click' | 'endTurn' | 'found' | 'built' | 'discovery' | 'era';
+export type Sound = 'click' | 'endTurn' | 'found' | 'built' | 'discovery' | 'era' | 'tear';
 
 // The fight's recordings (public/sfx, every one given to the public domain by who made it: CREDITS.txt there): a
 // bank a kind of sound, so many takes of it (`<bank><n>.mp3`), one drawn each time, never the same twice running,
@@ -37,6 +37,14 @@ const SOUNDS: Record<Sound, readonly Voice[]> = {
     { noise: 'bandpass', f: 320, q: 2, dur: 0.07, gain: 0.5 }, { wave: 'sine', f: 190, to: 120, dur: 0.08, gain: 0.25 },
     { noise: 'bandpass', f: 360, q: 2, at: 0.17, dur: 0.07, gain: 0.5 }, { wave: 'sine', f: 200, to: 120, at: 0.17, dur: 0.08, gain: 0.25 },
     { wave: 'sine', f: 1900, at: 0.17, dur: 0.25, gain: 0.03 },
+  ],
+  // (Paper torn across: a hiss that rises as the tear runs, over the crackle of its fibres giving one after the other,
+  // unevenly, faster toward the end.)
+  tear: [
+    { noise: 'bandpass', f: 1800, to: 5200, q: 0.7, dur: 0.46, gain: 0.3, rise: 0.05 },
+    { noise: 'highpass', f: 5200, to: 7800, at: 0.04, dur: 0.4, gain: 0.12, rise: 0.08 },
+    ...[0, 0.034, 0.061, 0.097, 0.118, 0.152, 0.171, 0.203, 0.221, 0.246, 0.262, 0.284, 0.301, 0.322, 0.338, 0.357, 0.372, 0.389, 0.404, 0.421]
+      .map((at, i): Voice => ({ noise: 'bandpass', f: 2400 + 900 * ((i * 7) % 5), q: 1.6, at, dur: 0.014 + 0.004 * (i % 3), gain: 0.2 + 0.06 * ((i * 3) % 4) })),
   ],
   discovery: [...bell(76, 0, 0.7, 0.11), ...bell(80, 0.08, 0.7, 0.11), ...bell(83, 0.16, 0.8, 0.11), ...bell(88, 0.26, 1.5, 0.13)],
   era: [

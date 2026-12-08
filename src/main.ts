@@ -30,7 +30,8 @@ import { canShoot } from './unitClasses.ts';
 const music = startMusic();
 // The sound effects (sfx.ts). Every button pressed is heard.
 const effects = startEffects();
-addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('button, select, [data-sheet], [data-notice]')) effects.play('click'); }, true);
+// (A letter torn up: its own sound.)
+addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('button, select, [data-sheet], [data-notice]')) effects.play(e.target.closest('[data-do="tradeCancel"]') ? 'tear' : 'click'); }, true);
 const isMapSize = (s: string): s is MapSizeKey => s in MAP_SIZES;
 
 // The dev tools (each its own page), and what each is for.

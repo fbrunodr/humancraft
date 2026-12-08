@@ -376,6 +376,16 @@ export class Sheets {
     return SLOT_KINDS.reduce((n, s) => n + p.policies[s].filter((x) => x === null).length * (spare.some((k) => fits(k, s)) ? 1 : 0), 0);
   }
 
+  // How a civ writes its letters, by what it knows: by hand; typed, once it knows Telecommunications; an e-mail,
+  // once it knows Globalization (game.css .letter).
+  private letterAge(p: { readonly techs: ReadonlySet<TechKey> }): '' | 'typed' | 'mail' {
+    return p.techs.has('globalization') ? 'mail' : p.techs.has('telecommunications') ? 'typed' : '';
+  }
+  // (Its head: a letter's, addressed; an e-mail's, who from, who to and what about.)
+  private letterHead(age: '' | 'typed' | 'mail', from: string, to: string, what: string, turn: number): string {
+    return age === 'mail' ? `<div class="mhead"><span>From</span><b>the ${esc(from)}</b><span>To</span><b>the ${esc(to)}</b><span>Subject</span><b>${esc(what[0]!.toUpperCase() + what.slice(1))} · turn ${turn}</b></div>`
+      : `<div><span class="label">From the ${esc(from)} · turn ${turn}${what ? ` · ${esc(what)}` : ''}</span><h2>To the ${esc(to)},</h2></div>`;
+  }
   private act(el: HTMLElement): void {
     const g = this.game, p = this.me, d = el.dataset;
     this.notice = '';
@@ -1320,7 +1330,8 @@ export class Sheets {
     const lines = (list: readonly Item[], mine: boolean) => list.map((x) => `<div class="lline"><b>${esc(itemText(g, x))}</b><span>${this.itemNote(x, mine, from)}</span></div>`).join('');
     const opening = o.demand ? 'We will not ask twice.' : o.peace ? 'Let there be peace between us.' : lasting ? `We propose an agreement between our peoples, to last ${DEAL_TURNS} turns.` : 'We propose a bargain between our peoples, settled the day it is signed.';
     const block = g.offerBlock(o);
-    return `<div class="letter"><div class="lhead"><span class="seal" style="background:${from.color}"></span><div><span class="label">From the ${esc(from.name)} · turn ${g.turn} · ${o.demand ? 'a demand' : o.peace ? 'a peace' : lasting ? `a lasting agreement, ${DEAL_TURNS} turns` : 'settled at once'}</span><h2>To the ${esc(this.me.name)},</h2></div>
+    const age = this.letterAge(from), what = o.demand ? 'a demand' : o.peace ? 'a peace' : lasting ? `a lasting agreement, ${DEAL_TURNS} turns` : 'settled at once';
+    return `<div class="letter ${age}"><div class="lhead"><span class="seal" style="background:${from.color}"></span>${this.letterHead(age, from.name, this.me.name, what, g.turn)}
         <span class="grow"></span><span class="pill ${rg.level <= 1 ? 'war' : rg.level >= 3 ? 'peace' : ''}">${REGARDS[rg.level]} toward you</span></div>
       <p class="lsay">${opening}</p>
       ${o.give.length ? `<h4>We will give you</h4>${lines(o.give, false)}` : ''}
@@ -1370,14 +1381,15 @@ export class Sheets {
     const kind = (lasting: boolean, label: string) => `<button data-do="tradeKind" data-kind="${lasting ? 'lasting' : 'now'}" class="${d.lasting === lasting ? 'active' : ''}" ${d.peace && lasting ? 'disabled' : ''}>${label}</button>`;
     const opening = d.peace ? 'Let there be peace between us.' : d.lasting ? `We propose an agreement between our peoples, to last ${DEAL_TURNS} turns.` : 'We propose a bargain between our peoples, settled the day it is signed.';
     const reply = d.reply ? `<div class="lreply"><span>You are writing back to the ${esc(o.name)}: their terms are below, turned round, for you to change. Their own letter is set aside when you send this.</span><button data-do="letterBack">Back to their letter</button></div>` : '';
-    return `<div class="letter">${reply}<div class="lhead"><span class="seal" style="background:${this.me.color}"></span><div><span class="label">From the ${esc(this.me.name)} · turn ${g.turn}${d.reply ? ' · a counter-proposal' : ''}</span><h2>To the ${esc(o.name)},</h2></div>
+    const age = this.letterAge(this.me), what = d.reply ? 'a counter-proposal' : d.peace ? 'a peace' : age === 'mail' ? (d.lasting ? 'a lasting agreement' : 'a bargain') : '';
+    return `<div class="letter ${age}">${reply}<div class="lhead"><span class="seal" style="background:${this.me.color}"></span>${this.letterHead(age, this.me.name, o.name, what, g.turn)}
         <span class="grow"></span><span class="lkind">${kind(false, 'Settled at once')}${kind(true, `Lasting, ${DEAL_TURNS} turns`)}</span></div>
       <p class="lsay">${opening}</p>
       <h4>We will give you</h4>${chips('give')}
       <h4>and in return we ask of you</h4>${chips('get')}
       <span class="grow"></span>
       ${read || this.notice ? `<p class="lread">${read}${this.notice ? ` <b>${esc(this.notice)}</b>` : ''}</p>` : ''}
-      <div class="lfoot"><span class="lsign">Signed, <b>the ${esc(this.me.name)}</b></span><span class="grow"></span><button data-do="tradeCancel">Tear it up</button><button class="primary" data-do="tradePropose" ${block ? 'disabled' : ''}>Seal and send</button></div></div>
+      <div class="lfoot"><span class="lsign">Signed, <b>the ${esc(this.me.name)}</b></span><span class="grow"></span><button data-do="tradeCancel">${age === 'mail' ? 'Delete' : 'Tear it up'}</button><button class="primary" data-do="tradePropose" ${block ? 'disabled' : ''}>${age === 'mail' ? 'Send' : 'Seal and send'}</button></div></div>
       <div class="ldrawer"><div class="lkind wide"><button data-do="pieces" data-side="give" class="${side === 'give' ? 'active' : ''}">What we give</button><button data-do="pieces" data-side="get" class="${side === 'get' ? 'active' : ''}">What they give</button></div>
         ${groups.join('') || '<p class="note">Nothing of this kind to give.</p>'}</div>`;
   }
