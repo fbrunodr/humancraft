@@ -1,6 +1,6 @@
 import './game.css';
 import { Game, HUMAN, type City, type Unit } from './game.ts';
-import { loadSettings, saveSettings, RESOLUTION_NAME, isResolution } from './settingsMenu.ts';
+import { loadSettings, saveSettings, resolutionName, isResolution } from './settingsMenu.ts';
 import { Minimap } from './minimap.ts';
 import { icon, type IconKey } from './icons.ts';
 import { TECH_KEYS } from './techs.ts';
@@ -358,7 +358,7 @@ function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScen
       <div class="opts">
         <label class="opt">Shadows <input type="checkbox" data-set="shadows" ${settings.shadows ? 'checked' : ''}></label>
         <label class="opt">Tone mapping <input type="checkbox" data-set="tone" ${settings.toneMapping ? 'checked' : ''}></label>
-        <label class="opt">Resolution <select data-set="res">${RESOLUTIONS.map((r) => `<option value="${r}" ${r === settings.resolution ? 'selected' : ''}>${RESOLUTION_NAME[r]}</option>`).join('')}</select></label>
+        <label class="opt">Resolution <select data-set="res">${RESOLUTIONS.map((r) => `<option value="${r}" ${r === settings.resolution ? 'selected' : ''}>${resolutionName(r)}</option>`).join('')}</select></label>
         <label class="opt">Clouds <input type="checkbox" data-set="clouds" ${view.clouds ? 'checked' : ''}></label>
         <label class="opt">Blue sky <input type="checkbox" data-set="blueSky" ${view.blueSky ? 'checked' : ''}></label>
       </div>

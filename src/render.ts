@@ -58,10 +58,17 @@ const FOG_REACH = 0.5;
 // Clouds are the far view's: none over the map as it is played (they hid the land), gathering as the camera pulls back toward orbit (altitudes, of the air's height).
 const CLOUDS_FROM = 1.3, CLOUDS_FULL = 2.6;
 
-// Pixels per CSS pixel the renderer may use (setResolution). (Below 1, the
-// last: the one that still spares an ordinary screen's graphics card, which
-// has one pixel per CSS pixel whatever the others say.)
-export const RESOLUTIONS = [2, 1.5, 1, 0.75] as const;
+// How much of the screen's own resolution the map is drawn at (setResolution): all of it, or less each way, the
+// picture stretched to fit. A share of this screen's pixels, whatever the screen: half means a quarter of the
+// pixels to shade on a laptop's dense screen and on a large plain monitor alike. (The screen's own: at most
+// FULL_RATIO pixels per CSS pixel.) The interface is the page's, and stays sharp at every setting.
+export const RESOLUTIONS = [1, 0.75, 0.5, 0.33] as const;
+const FULL_RATIO = 2;
+// The map's size in pixels at a setting, on this screen.
+export function resolutionPixels(r: number): [number, number] {
+  const k = Math.min(devicePixelRatio, FULL_RATIO) * r;
+  return [Math.round(innerWidth * k), Math.round(innerHeight * k)];
+}
 export type Resolution = typeof RESOLUTIONS[number];
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -234,7 +241,7 @@ const WALK_FOV = 55;
 const LENS = 35;
 // The sun's shadow map (texels a side) and its normal offset in texels.
 // (Its size by the resolution setting: the sharpest gets the finest shadows.)
-const SHADOW_MAP: Record<Resolution, number> = { 2: 4096, 1.5: 2048, 1: 2048, 0.75: 2048 };
+const SHADOW_MAP: Record<Resolution, number> = { 1: 4096, 0.75: 2048, 0.5: 2048, 0.33: 2048 };
 const SHADOW_NORMAL_TEXELS = 1.5;
 // How far the shadows' edges are blurred, in world units (the same however
 // much ground the map covers), and the most and least that is in texels.
@@ -519,8 +526,8 @@ export class GlobeRenderer {
     if (devEnabled()) this.dev = new DevViews(this.renderer);
     // The ground's material textures, compressed for this GPU (they fill in once loaded).
     loadGroundTextures(this.renderer);
-    // Full Retina sharpness (up to 2 pixels per CSS pixel; setResolution).
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.resolution));
+    // (The screen's own resolution to start with: setResolution.)
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, FULL_RATIO) * this.resolution);
     // No tone mapping: the colours as they are lit.
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.scene.background = new THREE.Color(0x04050a);
@@ -1079,10 +1086,10 @@ export class GlobeRenderer {
   // Rendering resolution: at most this many pixels per CSS pixel (screens
   // with fewer get theirs). Fewer pixels are the quickest relief for a weak
   // GPU: most of its work is per pixel.
-  resolution: Resolution = 2;
+  resolution: Resolution = 1;
   setResolution(r: Resolution): void {
     this.resolution = r;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, r));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, FULL_RATIO) * r);
     this.renderer.setSize(innerWidth, innerHeight);
     // (And the shadow map's size: made anew at the next redraw.)
     const size = SHADOW_MAP[r];

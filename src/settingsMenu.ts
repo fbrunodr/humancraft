@@ -5,11 +5,13 @@
 // works the same without them).
 
 import { YEAR, LAG } from './seasons.ts';
-import { RESOLUTIONS, type GlobeRenderer, type Resolution } from './render.ts';
+import { RESOLUTIONS, resolutionPixels, type GlobeRenderer, type Resolution } from './render.ts';
 
 export interface Settings { shadows: boolean; toneMapping: boolean; resolution: Resolution }
 // The resolution choices as shown.
-export const RESOLUTION_NAME: Record<Resolution, string> = { 2: 'Sharp', 1.5: 'Balanced', 1: 'Fast', 0.75: 'Fastest' };
+const RESOLUTION_WORD: Record<Resolution, string> = { 1: 'Full', 0.75: 'Three quarters', 0.5: 'Half', 0.33: 'A third' };
+// (With the map's size in pixels on this screen: what the choice comes to here.)
+export const resolutionName = (r: Resolution): string => { const [w, h] = resolutionPixels(r); return `${RESOLUTION_WORD[r]} · ${w} × ${h}`; };
 export const isResolution = (x: unknown): x is Resolution => RESOLUTIONS.some((r) => r === x);
 const KEY = 'civ.settings';
 
@@ -19,12 +21,19 @@ export function loadSettings(view: GlobeRenderer): Settings {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>;
     if (typeof raw.shadows === 'boolean') s.shadows = raw.shadows;
     if (typeof raw.toneMapping === 'boolean') s.toneMapping = raw.toneMapping;
-    if (isResolution(raw.resolution)) s.resolution = raw.resolution;
+    // (`scale`: the share of the screen's resolution. Before it, `resolution` held pixels per CSS pixel, 2 the
+    // sharpest: the nearest share to what that came to on this screen.)
+    const old = (raw as { resolution?: unknown; scale?: unknown });
+    if (isResolution(old.scale)) s.resolution = old.scale;
+    else if (typeof old.resolution === 'number') {
+      const was = Math.min(1, old.resolution / Math.min(devicePixelRatio, 2));
+      s.resolution = [...RESOLUTIONS].sort((a, b) => Math.abs(a - was) - Math.abs(b - was))[0]!;
+    }
   } catch { /* (no storage: the defaults) */ }
   return s;
 }
 export function saveSettings(s: Settings): void {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* (no storage: not remembered) */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ shadows: s.shadows, toneMapping: s.toneMapping, scale: s.resolution })); } catch { /* (no storage: not remembered) */ }
 }
 
 export function mountSettings(view: GlobeRenderer): void {
@@ -42,7 +51,7 @@ export function mountSettings(view: GlobeRenderer): void {
       <label><input type="checkbox" id="setShadows"> Shadows</label>
       <label><input type="checkbox" id="setTone"> Tone mapping</label>
       <label title="The day's blue sky, in place of the evening's"><input type="checkbox" id="setBlueSky"> Blue sky</label>
-      <label title="Fewer pixels: smoother on a modest graphics card">Resolution <select id="setRes">${RESOLUTIONS.map((r) => `<option value="${r}">${RESOLUTION_NAME[r]}</option>`).join('')}</select></label>
+      <label title="The map drawn at less than the screen's resolution: smoother on a modest graphics card">Resolution <select id="setRes">${RESOLUTIONS.map((r) => `<option value="${r}">${resolutionName(r)}</option>`).join('')}</select></label>
     </div>`;
   // The dock in the bottom-right corner: the View bar (if the page has one), then the gear.
   const dock = document.createElement('div');
