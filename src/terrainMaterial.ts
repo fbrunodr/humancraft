@@ -1047,28 +1047,13 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
             }
             float landBed = 1.0 - smoothstep(0.3, 0.8, vWet);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55 + vec3(0.05, 0.045, 0.03), under * landBed * 0.75);
-            // Gravel: where a river or a lake has no beach, its bank at the
-            // water and its shallow bed are stones, washed clean: pebbles
-            // of their own greys and browns, dark between them.
-            // (On the dry side only along a bank or a shore: low flat ground a little way from the water, a
-            // floodplain's, is no strand, and was paved with pebbles in grey blotches.)
-            // (The strips at the water's edge, the stones and the wet dark, no narrower than a pixel and as much
-            // fainter as they were widened: at their own width from far off or at a low resolution they fell on one
-            // pixel and missed the next, a dashed grey line along every bank.)
-            float strandTop = max(0.0002, fwAbove * 1.25), wetTop = max(0.00026, fwAbove * 1.25);
+            // (No stones along a bank or on a shallow bed: the land's own ground runs to the water and under it.)
+            // (The wet dark at the water's edge no narrower than a pixel and as much fainter as it was widened: at
+            // its own width from far off or at a low resolution it fell on one pixel and missed the next.)
+            float wetTop = max(0.00026, fwAbove * 1.25);
             float byWater = smoothstep(0.35, 0.75, max(vBank, smoothstep(0.0, 1.0, vShore)));
-            float strand = (1.0 - smoothstep(0.00005, strandTop, above)) * mix(0.0002 / strandTop, 1.0, under) * (1.0 - smoothstep(0.0004, 0.0016, vDepth)) * (1.0 - beach) * (1.0 - rock) * landBed
-              * mix(byWater, 1.0, under);
-            if (strand > 0.001) {
-              float show = tFade(6500.0);
-              float stone = smoothstep(0.42, 0.56, tNoise(P * 6500.0 + 4.0));
-              float tint = tNoise(P * 1500.0 + 11.0);
-              vec3 pebble = mix(vec3(0.3, 0.27, 0.23), mix(vec3(0.52, 0.5, 0.47), vec3(0.62, 0.55, 0.45), tint) * (0.8 + 0.5 * tNoise(P * 3900.0 + 7.0)), stone);
-              pebble = mix(vec3(0.44, 0.41, 0.37), pebble, show);
-              diffuseColor.rgb = mix(diffuseColor.rgb, pebble * vShade * mix(1.0, 0.6, under), strand * 0.85);
-            }
             // The wet strand: dark, where the water has just been.
-            // (Along a bank or a shore only, as the stones are: flat land beside a river lies hardly higher than its
+            // (Along a bank or a shore only: flat land beside a river lies hardly higher than its
             // water as far as the river's level reaches, and was all of it wet and dark, to a straight edge where
             // that reach ends.)
             wetGround = (1.0 - smoothstep(0.00004, wetTop, above)) * (0.00026 / wetTop) * dry * byWater;
