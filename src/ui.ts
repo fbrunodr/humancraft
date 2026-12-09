@@ -420,7 +420,8 @@ export class UI {
         // (On its own tile: embarked, the water it floats on.) Every improvement the tile takes, each a button: built
         // at once, or after the clearings it names (one click orders them all), or greyed for the tech it lacks.
         const t = g.improveTarget(u) ?? u.tile, plans = g.plansAt(t, u.owner), built = g.builtAt(t);
-        const charge = `one of the ${plural(u.charges, 'improvement')} it can still build`;
+        // (What it costs the worker, said of the worker: not how many improvements the tile could take.)
+        const charge = `uses 1 of this worker's ${u.charges} builds left`;
         // (Shown ready ones first; I is the one a worker takes unasked: the first plan.)
         const first = plans.find((q) => g.improveBlock(u, t, false, q.k) === null) ?? plans[0];
         [...plans].sort((x, y) => x.steps.length - y.steps.length).forEach((p) => {
@@ -443,7 +444,7 @@ export class UI {
           const sub = `${plural(turns, 'turn')} · ${d.gold ? `${d.gold} gold` : 'free'}. The ${from} becomes ${to}${lost}${pay ? `; your nearest city takes ${d.pay.prod ? `${d.pay.prod} production` : `${d.pay.food} food`}` : ''}`;
           orders.push(order('clear', step === 'irrigate' ? 'drop' : step === 'replant' ? 'tree' : 'axe', d.name, sub, step === g.clearingAt(u.tile) ? 'X' : '', g.stepBlock(u, step)).replace('data-act="clear"', `data-act="clear" data-step="${step}"`));
         }
-        orders.push(order('fort', 'fort', 'Build a fort', `${plural(FORT_TURNS, 'turn')} · one of the ${plural(u.charges, 'improvement')} it can still build. A unit in it defends with +${FORT_DEFENSE} strength, (a city's walls give more). It stands in the tile's improvement's place: the tile has one or the other`, 'O', g.fortBlock(u)));
+        orders.push(order('fort', 'fort', 'Build a fort', `${plural(FORT_TURNS, 'turn')} · uses 1 of this worker's ${u.charges} builds left. A unit in it defends with +${FORT_DEFENSE} strength, (a city's walls give more). It stands in the tile's improvement's place: the tile has one or the other`, 'O', g.fortBlock(u)));
         orders.push(order('road', 'road', 'Lay a road', `${plural(g.roadTurns(u.tile), 'turn')} · free. Units move twice as far along roads; a city joined to the capital by road trades with it`, 'L', g.roadBlock(u)));
       }
       // (What it was told on an earlier turn can be taken back: its work left, its journey forgotten.)
@@ -465,7 +466,7 @@ export class UI {
     const stat = (ic: IconKey, value: string, title: string, sub = '') => `<span class="chipstat" ${tip(title, sub)}>${icon(ic)}${value}</span>`;
     const stats = [
       stat('moves', `${u.moves}/${g.maxMoves(u.type, u.owner)}`, 'Moves', 'Left this turn, of its most'),
-      T.improves ? stat('hammer', String(u.charges), 'Improvements', 'It can still build this many; roads and repairs are free, as often as wanted') : '',
+      T.improves ? stat('hammer', String(u.charges), 'Builds left', 'This worker can still build this many improvements. Clearing land, roads and repairs are free, as often as wanted') : '',
       T.civilian ? '' : stat('sword', String(T.melee), 'Strength', domainOf(T) === 'air' ? 'In the air: against fighters and anti-aircraft fire' : 'Closing in, and defending against anything'),
       T.rangedAtk ? stat('arrow', `${T.rangedAtk}${(T.reach ?? 1) > 1 ? ` <small>reach ${T.reach}</small>` : ''}`, 'Ranged strength', 'Firing from a distance, unanswered') : '',
       T.antiAir ? stat('shield', `${T.antiAir} <small>within ${T.aaRange ?? 1}</small>`, 'Anti-air strength', 'Its fire on enemy aircraft flying near') : '',
