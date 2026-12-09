@@ -5,7 +5,8 @@
 import { attackStyle, canAttackType, canAssault, canShoot } from './unitClasses.ts';
 import './style.css';
 import './topbar.ts';
-import { Game } from './game.ts';
+import { Game, HUMAN } from './game.ts';
+import { RESOURCE_KEYS, resourceDef } from './resources.ts';
 import { GlobeRenderer, type DebugView } from './render.ts';
 import { mountSettings } from './settingsMenu.ts';
 import { MAP_SCRIPTS, MAP_SIZES, isMapScript, tileCount, type MapScriptKey, type MapSizeKey, type UnitKey } from './rules.ts';
@@ -48,6 +49,8 @@ game.units.length = 0;
 game.cities.length = 0;
 game.explored.fill(1);
 game.visible.fill(1);
+// (And every resource known: the strategic ones, hidden in a game until their techs, are part of the world shown.)
+for (const k of RESOURCE_KEYS) { const need = resourceDef(k).reveal; if (need) game.players[HUMAN]?.techs.add(need); }
 const view = new GlobeRenderer($<HTMLCanvasElement>('c'), game);
 // (For looking at a place from a script: scripts/earth.ts's previews.)
 (window as unknown as { __view: GlobeRenderer }).__view = view;

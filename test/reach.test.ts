@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/game.ts';
 
-// Ranged attacks: how far a unit shoots (rules.ts reach), its shots paying
-// for the tiles they cross (hills and woods 2, mountains blocking), one
-// more from hills; and fire is never answered.
+// Ranged attacks: how far a unit shoots (rules.ts reach) and what it has a
+// line to, as in Civ V and VI (hills and woods in between block it, unless
+// it stands on hills; mountains always; hills add no range); and fire is
+// never answered.
 
 // An empty small world (every player flagged human: no AI moves), and a
 // way to set a tile's ground.
@@ -40,12 +41,11 @@ describe('RG: reach', () => {
     expect(g.fireReach(s).has(c)).toBe(false);
     expect(g.fireReach(s).has(g.tiles[a]!.neighbors[0]!)).toBe(true);
   });
-  it('woods or hills in between eat its reach; mountains block it', () => {
+  it('woods, hills or mountains in between block it (Civ V and VI: no line of sight)', () => {
     for (const ground of ['forest', 'hills', 'mountains'] as const) {
       const g = world(), [a, b, c] = line(g);
-      if (ground === 'forest') g.biome[b] = 'temperateForest'; else g.relief[b] = ground;
-      // (Only b in the way: the other ways round to c through open tiles cost as much as through b.)
       const archer = put(g, 'archer', 0, a);
+      // (Every tile between the two: one clear way straight out would be enough.)
       const through = [...g.tiles[a]!.neighbors].filter((n) => g.tiles[c]!.neighbors.includes(n));
       for (const t of through) if (ground === 'forest') g.biome[t] = 'temperateForest'; else g.relief[t] = ground;
       expect(g.fireReach(archer).has(c), ground).toBe(false);
@@ -53,12 +53,27 @@ describe('RG: reach', () => {
       expect(g.fireReach(archer).has(b), ground).toBe(true);
     }
   });
-  it('from hills it reaches one tile further', () => {
+  it('what stands on the target\'s own tile does not matter: a unit in a wood or on a hill two tiles off is hit', () => {
+    for (const ground of ['forest', 'hills'] as const) {
+      const g = world(), [a, , c] = line(g);
+      if (ground === 'forest') g.biome[c] = 'temperateForest'; else g.relief[c] = ground;
+      expect(g.fireReach(put(g, 'archer', 0, a)).has(c), ground).toBe(true);
+    }
+  });
+  it('from hills it sees over woods and hills, never over mountains, and reaches no further (Civ V and VI)', () => {
+    for (const ground of ['forest', 'hills', 'mountains'] as const) {
+      const g = world(), [a, , c] = line(g);
+      g.relief[a] = 'hills';
+      const through = [...g.tiles[a]!.neighbors].filter((n) => g.tiles[c]!.neighbors.includes(n));
+      for (const t of through) if (ground === 'forest') g.biome[t] = 'temperateForest'; else g.relief[t] = ground;
+      expect(g.fireReach(put(g, 'archer', 0, a)).has(c), ground).toBe(ground !== 'mountains');
+    }
+    // (Hills add no range: a slinger, reach 1, still shoots only the tiles beside it; an archer nothing three tiles off.)
     const g = world(), [a, , c] = line(g);
-    const s = put(g, 'slinger', 0, a);
-    expect(g.fireReach(s).has(c)).toBe(false);
     g.relief[a] = 'hills';
-    expect(g.fireReach(s).has(c)).toBe(true);
+    expect(g.fireReach(put(g, 'slinger', 0, a)).has(c)).toBe(false);
+    const reach = g.fireReach(put(g, 'archer', 0, a));
+    for (const t of reach) expect(g.tilesWithinMap(a, 3).get(t)).toBeLessThanOrEqual(2);
   });
   it('it shoots from where it stands at an enemy within reach, unanswered, and stays put', () => {
     const g = world(), [a, , c] = line(g);

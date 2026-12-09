@@ -134,15 +134,17 @@ export const empireBonus = (k: ResourceKey, era: number): Output => {
 };
 
 // Density: the chance a fitting tile holds a bonus resource; a cluster of
-// each luxury and strategic per FIT_PER_CLUSTER of the tiles it fits.
-// (Measured on generated maps, test S3: about 8% of land tiles hold one.)
+// each luxury per FIT_PER_CLUSTER of the tiles it fits; the strategics by
+// continent and civ (CONTINENT_SHARE).
+// (Measured on generated maps, test S3.)
 const BONUS_CHANCE = 0.035;
-const FIT_PER_CLUSTER = { luxury: 700, strategic: 420 } as const;
+const FIT_PER_CLUSTER = 700;
 const CLUSTER = [1, 3] as const; // tiles a cluster has
-const STRATEGIC_PER_CIV = 0.75;  // clusters of each strategic resource a civ, at least
-// What fits at sea counts this much against land for a kind found on both
-// (oil): the shallow seas are wide, and would otherwise take most of it.
-const SEA_FIT = 0.6;
+// Each continent's clusters of each strategic: one for each civ starting on it, `least` at the least; on a
+// continent with a start, or of CONTINENT_LAND land tiles and more.
+export const CONTINENT_SHARE = { least: 2 } as const;
+export const CONTINENT_LAND = 100;
+const SEA_SHARE = 4;             // civs to a cluster under the sea, of a strategic found there too (oil)
 // What every start gets within reach (tiles): a bonus resource (food, its
 // first city's), a luxury, and Horses or Iron (a second city's): one of
 // the two, turn about by start. The other, like every later strategic, is
@@ -174,28 +176,85 @@ export function placeResources(globe: Globe, m: TerrainView, starts: readonly nu
   const at: (ResourceKey | null)[] = new Array(N).fill(null);
   const startSet = new Set(starts);
   const free = (t: number) => at[t] === null && !startSet.has(t);
-  // Clusters of each luxury and strategic: a seed tile and fitting tiles round it.
+  // A cluster of k from seed tile s: fitting free tiles round it (`anywhere`: the seed itself whatever its land).
+  const grow = (k: ResourceKey, s: number, anywhere = false): void => {
+    const want = CLUSTER[0] + Math.floor(rand() * (CLUSTER[1] - CLUSTER[0] + 1));
+    const queue = [s], seen = new Set([s]);
+    let placed = 0;
+    while (queue.length && placed < want) {
+      const t = queue.shift()!;
+      if (free(t) && (fitsResource(k, m, t) || (anywhere && t === s))) { at[t] = k; placed++; }
+      for (const n of globe.tiles[t]!.neighbors) if (!seen.has(n) && rand() < 0.7) { seen.add(n); queue.push(n); }
+    }
+  };
+  // How many clusters of k lie on continent c: its tiles in groups that touch.
+  const clustersOf = (k: ResourceKey, c: number, mass: Int32Array): number => {
+    const seen = new Set<number>();
+    let n = 0;
+    for (let t = 0; t < N; t++) {
+      if (at[t] !== k || mass[t] !== c || seen.has(t)) continue;
+      n++;
+      const stack = [t];
+      seen.add(t);
+      while (stack.length) for (const v of globe.tiles[stack.pop()!]!.neighbors) if (at[v] === k && !seen.has(v)) { seen.add(v); stack.push(v); }
+    }
+    return n;
+  };
+  // Clusters of each luxury, scattered by the land that fits it: a seed tile and fitting tiles round it.
   for (const k of RESOURCE_KEYS) {
-    const kind = RESOURCES[k].kind;
-    if (kind === 'bonus') continue;
+    if (RESOURCES[k].kind !== 'luxury') continue;
     const fit: number[] = [];
     for (let t = 0; t < N; t++) if (fitsResource(k, m, t)) fit.push(t);
-    const sea = fit.filter((t) => BIOMES[m.biome[t]!].water).length, mixed = sea > 0 && sea < fit.length;
-    const weight = mixed ? fit.length - sea + SEA_FIT * sea : fit.length;
-    // (A strategic: three clusters for every four civs at least, wherever the land puts them: not one for each, but no world where an era's arms cannot be had at all.)
-    const clusters = Math.max(kind === 'strategic' ? Math.ceil(STRATEGIC_PER_CIV * starts.length) : 1, Math.round(weight / FIT_PER_CLUSTER[kind]));
-    // (A seed drawn at sea, for a kind also on land, kept only SEA_FIT of the time.)
-    const draw = () => { let s = fit[Math.floor(rand() * fit.length)]!; while (mixed && BIOMES[m.biome[s]!].water && rand() >= SEA_FIT) s = fit[Math.floor(rand() * fit.length)]!; return s; };
-    for (let i = 0; i < clusters && fit.length; i++) {
-      const s = draw();
-      const want = CLUSTER[0] + Math.floor(rand() * (CLUSTER[1] - CLUSTER[0] + 1));
-      const queue = [s], seen = new Set([s]);
-      let placed = 0;
-      while (queue.length && placed < want) {
-        const t = queue.shift()!;
-        if (free(t) && fitsResource(k, m, t)) { at[t] = k; placed++; }
-        for (const n of globe.tiles[t]!.neighbors) if (!seen.has(n) && rand() < 0.7) { seen.add(n); queue.push(n); }
+    const clusters = Math.max(1, Math.round(fit.length / FIT_PER_CLUSTER));
+    for (let i = 0; i < clusters && fit.length; i++) grow(k, fit[Math.floor(rand() * fit.length)]!);
+  }
+  // The strategic resources, by continent and by who lives there (as Civ IV counts its own by player, and Civ VI
+  // lays them continent by continent): of each, a cluster for each civ that starts on the continent, two at
+  // least (CONTINENT_SHARE), on every land a civ starts on or of CONTINENT_LAND tiles and more; each set apart
+  // from the others of its kind there. No more than that: they are scarce. (Scattered by the land's fit alone,
+  // as they were, a whole continent could come out with no Iron, or with one cluster for five civs.)
+  {
+    const mass = new Int32Array(N).fill(-1), size: number[] = [];
+    for (let t = 0; t < N; t++) {
+      if (mass[t] !== -1 || BIOMES[m.biome[t]!].water) continue;
+      const id = size.length, stack = [t];
+      let n = 0;
+      mass[t] = id;
+      while (stack.length) { const u = stack.pop()!; n++; for (const v of globe.tiles[u]!.neighbors) if (mass[v] === -1 && !BIOMES[m.biome[v]!].water) { mass[v] = id; stack.push(v); } }
+      size.push(n);
+    }
+    const civs = size.map(() => 0);
+    for (const st of starts) if (mass[st]! >= 0) civs[mass[st]!]!++;
+    for (const k of RESOURCE_KEYS) {
+      if (RESOURCES[k].kind !== 'strategic') continue;
+      for (let c = 0; c < size.length; c++) {
+        if (!civs[c] && size[c]! < CONTINENT_LAND) continue;
+        const need = Math.max(CONTINENT_SHARE.least, civs[c]!);
+        // (Where it fits; on a continent with no such land at all, any open ground: its mine or its well stands there all the same.)
+        const on = (t: number) => mass[t] === c && free(t);
+        let spots: number[] = [];
+        for (let t = 0; t < N; t++) if (on(t) && fitsResource(k, m, t)) spots.push(t);
+        const anywhere = spots.length === 0;
+        if (anywhere) for (let t = 0; t < N; t++) if (on(t) && !m.feature[t] && m.relief[t] !== 'mountains' && m.biome[t] !== 'iceSheet') spots.push(t);
+        for (let have = clustersOf(k, c, mass); have < need && spots.length; have++) {
+          const there: number[] = [];
+          for (let t = 0; t < N; t++) if (at[t] === k && mass[t] === c) there.push(t);
+          // (The furthest of a few drawn from what is there of its kind.)
+          let best = -1, far = -1;
+          for (let i = 0; i < 8; i++) {
+            const t = spots[Math.floor(rand() * spots.length)]!;
+            let d = Infinity;
+            for (const o of there) d = Math.min(d, globe.tiles[t]!.center.distanceToSquared(globe.tiles[o]!.center));
+            if (d > far) { far = d; best = t; }
+          }
+          grow(k, best, anywhere);
+          spots = spots.filter((t) => free(t));
+        }
       }
+      // (One found under the shallow sea as well, oil: a cluster there for every SEA_SHARE civs, one at least.)
+      const sea: number[] = [];
+      for (let t = 0; t < N; t++) if (BIOMES[m.biome[t]!].water && fitsResource(k, m, t)) sea.push(t);
+      for (let i = 0; i < Math.max(1, Math.round(starts.length / SEA_SHARE)) && sea.length; i++) grow(k, sea[Math.floor(rand() * sea.length)]!);
     }
   }
   // Bonus resources, scattered: each fitting free tile, by chance.

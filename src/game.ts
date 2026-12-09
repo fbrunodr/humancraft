@@ -13,7 +13,7 @@ import {
   GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey,
 } from './rules.ts';
 import {
-  isWaterBiome, terrainMoveCost, terrainFireCost, terrainDefense,
+  isWaterBiome, terrainMoveCost, terrainBlocksFire, terrainDefense,
   type BiomeKey, type ReliefKey, type FeatureKey, type TileTerrain, type Yields,
   BIOMES,
 } from './terrain.ts';
@@ -569,28 +569,30 @@ export class Game {
   tileYield(t: number): Yield { return tileYieldOf(this.map, t); }
 
   moveCost(t: number): number { return terrainMoveCost(this.terrainAt(t)); }
-  // What a shot crossing tile `t` costs of its reach (terrain.ts).
-  fireCost(t: number): number { return terrainFireCost(this.terrainAt(t)); }
-  // The tiles `u` can shoot at from where it stands: its reach (rules.ts;
-  // one more from hills) paid out over the tiles its shot crosses, each
-  // costing as fireCost says, the target itself 1. (Aircraft: their range,
-  // whatever the ground.)
+  // The tiles `u` can shoot at from where it stands, as in Civ V and VI: every tile within its range (rules.ts
+  // reach) that it has a line to: the tiles a shot crosses on its way must be clear (terrain.ts
+  // terrainBlocksFire: hills and woods stand in the way, but not of a shooter on hills, who sees over them;
+  // mountains always). The tile next to it is always in reach, and what stands on the target's own tile never
+  // matters. Hills add nothing to the range itself. (Aircraft: their range, whatever the ground.)
   fireReach(u: Unit): Set<number> { return this.fireReachFrom(u.type, u.tile); }
   // (The same from any tile: where a unit of a type would reach from there.)
   fireReachFrom(type: UnitKey, from: number): Set<number> {
-    const T = unitDef(type), u = { tile: from };
-    if (domainOf(T) === 'air') return new Set(this.tilesWithinMap(u.tile, T.range ?? 1).keys());
-    const reach = (T.reach ?? 1) + (this.relief[u.tile] === 'hills' && !this.isWater(u.tile) ? 1 : 0);
-    // (The cheapest way out to each tile the shot may cross, then one step on.)
-    const cost = new Map<number, number>([[u.tile, 0]]), open = [u.tile], out = new Set<number>();
-    while (open.length) {
-      open.sort((a, b) => cost.get(b)! - cost.get(a)!);
-      const t = open.pop()!, c = cost.get(t)!;
-      for (const nb of this.tiles[t].neighbors) {
-        if (nb !== u.tile) out.add(nb);
-        const k = c + this.fireCost(nb);
-        if (k <= reach - 1 && k < (cost.get(nb) ?? Infinity)) { cost.set(nb, k); open.push(nb); }
+    const T = unitDef(type);
+    if (domainOf(T) === 'air') return new Set(this.tilesWithinMap(from, T.range ?? 1).keys());
+    const reach = T.reach ?? 1, high = this.relief[from] === 'hills' && !this.isWater(from);
+    // (Out through the clear tiles, a step at a time: a tile is hit from any clear tile beside it that the shot
+    // reached with a step to spare. Of the ways straight out to a tile, one clear is enough.)
+    // (Straight out only: each step a tile further off, never round what stands in the way.)
+    const far = this.tilesWithinMap(from, reach), seen = new Set<number>([from]), out = new Set<number>();
+    let front = [from];
+    for (let d = 1; d <= reach; d++) {
+      const next: number[] = [];
+      for (const t of front) for (const nb of this.tiles[t].neighbors) {
+        if (far.get(nb) !== d) continue;
+        out.add(nb);
+        if (d < reach && !seen.has(nb) && !terrainBlocksFire(this.terrainAt(nb), high)) { seen.add(nb); next.push(nb); }
       }
+      front = next;
     }
     return out;
   }
@@ -3364,7 +3366,7 @@ export class Game {
   }
 
   // How high a tile stands in the way of a view: open ground and water 0,
-  // woods or hills 1, wooded hills 2, mountains 3 (terrain.ts terrainFireCost's woods).
+  // woods or hills 1, wooded hills 2, mountains 3 (terrain.ts terrainBlocksFire's woods).
   viewHeight(t: number): number {
     const tt = this.terrainAt(t);
     if (tt.relief === 'mountains' || tt.feature === 'volcano') return 3;

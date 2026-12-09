@@ -5,7 +5,7 @@ import { POLITICS_KEYS, politicsDef, GOVERNMENT_KEYS, POLICY_KEYS } from '../src
 import { TRAIT_KEYS, FAITH_KEYS, PATH_KEYS, PATHS, MAX_TRAITS, traitDef, traitCost, pathTraits, pathLevels } from '../src/identity.ts';
 import { RELIGION_KEYS } from '../src/religion.ts';
 import * as THREE from 'three';
-import { RESOURCES, RESOURCE_KEYS, RESOURCE_IMPROVEMENT, LUXURY_KEYS, empireBonus, type ResourceKey } from '../src/resources.ts';
+import { RESOURCES, RESOURCE_KEYS, RESOURCE_IMPROVEMENT, LUXURY_KEYS, CONTINENT_SHARE, CONTINENT_LAND, empireBonus, type ResourceKey } from '../src/resources.ts';
 import { IMPROVEMENTS, WONDER_KEYS, MAX_CITY_WONDERS, wonderBeside, type ImprovementKey } from '../src/cities.ts';
 import { STAGE_TECHS } from '../src/techs.ts';
 import { stageLook } from '../src/rural/stages.ts';
@@ -13,7 +13,7 @@ import { KIT_MODELS, kitModel } from '../src/rural/kit.ts';
 import { unitModel } from '../src/unitModels.ts';
 import { cityUpkeep } from '../src/economy.ts';
 import { BOROUGH_AT, CITY_REACH } from '../src/cities.ts';
-import { UNITS, BUILDINGS, WONDERS, GAME_SPEEDS, type BuildKey, type BuildingKey } from '../src/rules.ts';
+import { UNITS, BUILDINGS, WONDERS, GAME_SPEEDS, type BuildKey, type BuildingKey, type MapSizeKey, type MapScriptKey } from '../src/rules.ts';
 import type { Item, Offer } from '../src/deals.ts';
 
 // The game's systems: research, politics (governments and policies),
@@ -163,6 +163,37 @@ describe('S3: resources are scarce and fair', () => {
         expect(near(3).some((r) => LUXURY_KEYS.includes(r)), `seed ${seed} start ${s}: luxury`).toBe(true);
         // (One of the two: the other is to be found, traded for or taken.)
         expect(near(6).includes('horses') || near(6).includes('iron'), `seed ${seed} start ${s}: horses or iron`).toBe(true);
+      }
+    }
+  });
+  it('every continent with a civ on it, or a large one, has its share of each strategic resource', () => {
+    // (A cluster for each civ starting there, two at least: no continent where an era's arms cannot be had.)
+    const runs: [MapSizeKey, number, MapScriptKey][] = [['small', 1, 'continents'], ['small', 2, 'continents'], ['medium', 3, 'continents'], ['large', 2, 'continents'], ['large', 764093, 'earth']];
+    for (const [size, seed, script] of runs) {
+      const g = new Game({ size, seed, script });
+      const mass = new Int32Array(g.N).fill(-1), land: number[] = [];
+      for (let t = 0; t < g.N; t++) {
+        if (mass[t] !== -1 || g.isWater(t)) continue;
+        const id = land.length, stack = [t];
+        let n = 0;
+        mass[t] = id;
+        while (stack.length) { const u = stack.pop()!; n++; for (const v of g.tiles[u]!.neighbors) if (mass[v] === -1 && !g.isWater(v)) { mass[v] = id; stack.push(v); } }
+        land.push(n);
+      }
+      const civs = land.map((_, c) => g.world.starts.filter((s) => mass[s] === c).length);
+      for (const k of RESOURCE_KEYS.filter((r) => RESOURCES[r].kind === 'strategic')) for (let c = 0; c < land.length; c++) {
+        if (!civs[c] && land[c]! < CONTINENT_LAND) continue;
+        // (Its clusters there: its tiles in groups that touch.)
+        const seen = new Set<number>();
+        let clusters = 0;
+        for (let t = 0; t < g.N; t++) {
+          if (g.resources[t] !== k || mass[t] !== c || seen.has(t)) continue;
+          clusters++;
+          const stack = [t];
+          seen.add(t);
+          while (stack.length) for (const v of g.tiles[stack.pop()!]!.neighbors) if (g.resources[v] === k && !seen.has(v)) { seen.add(v); stack.push(v); }
+        }
+        expect(clusters, `${size} ${script} seed ${seed}: ${k} on a continent of ${land[c]} tiles and ${civs[c]} civs`).toBeGreaterThanOrEqual(Math.max(CONTINENT_SHARE.least, civs[c]!));
       }
     }
   });

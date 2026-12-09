@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Game, PILLAGE_GOLD, PILLAGE_REPAIR, REPAIR_TURNS, WALLS_DEFENSE, CITY_DEFENSE, SIEGE_VS_CITY, SIEGE_VS_UNITS, type City } from '../src/game.ts';
+import { STAGE_TECHS } from '../src/techs.ts';
 import { unitDef } from '../src/rules.ts';
 import { USE } from '../src/cities.ts';
 
@@ -86,7 +87,10 @@ describe('WR2: pillage and repair', () => {
       g.placeGrowth(city, o);
       farm = o.tile;
     }
-    g.build(farm, g.improvementAt(farm)!);
+    const imp = g.improvementAt(farm)!;
+    g.build(farm, imp);
+    // (Its owner knows how it is worked: unknown to it, an improvement adds nothing to lose.)
+    g.players[city.owner]!.techs.add(STAGE_TECHS(imp)[0]!);
     const before = g.tileOutput(farm);
     expect(before.food + before.prod + before.gold).toBeGreaterThan(0);
     g.declareWar(1, 0); // (pillaging is an act of war; at peace the land is closed to it)

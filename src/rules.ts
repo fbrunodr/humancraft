@@ -18,9 +18,9 @@ export interface UnitDef {
   // aircraft's: its strike on the ground). A unit that can shoot may still
   // close in instead (game.ts attack: an assault), and take a city so.
   // `antiAir`: what its guns for the sky fire with on an aircraft (aaRange).
-  // How far it shoots (`reach`, tiles; 1 if not given): its shots pay for
-  // the tiles they cross as movement does (game.ts fireReach: hills and
-  // woods cost 2, mountains block), one more from hills.
+  // How far it shoots (`reach`, tiles; 1 if not given), at what it has a
+  // line to (game.ts fireReach, as in Civ V and VI: hills and woods in
+  // between block it unless it stands on hills, mountains always).
   melee: number;
   rangedAtk?: number;
   antiAir?: number;
