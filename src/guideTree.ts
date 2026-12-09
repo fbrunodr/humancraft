@@ -8,6 +8,7 @@
 import {
   BUILDINGS, ERAS, IMPROVEMENTS, IMPROVE_TURNS, LAND_STEPS, SPECIALISTS, WONDERS, clearingOf, plansFor,
   type BuildingKey, type ImprovementKey, type LandStep, type Output, type WonderKey, OUTPUT_KEYS,
+  ZERO, addOut,
 } from './cities.ts';
 import { describe } from './effects.ts';
 import { GUIDE, type GuideTopic } from './guide.ts';
@@ -214,8 +215,10 @@ const standsOn: Record<ImprovementKey, string> = {
   pasture: 'Only on its resources, on the land as it is', plantation: 'Only on its resources, on the land as it is', well: 'Only on oil, on land or under the shallow sea',
 };
 for (const k of keys(IMPROVEMENTS)) {
-  page(`workers/${k}`, 'workers', IMPROVEMENTS[k].name, 'prod', yields(IMPROVEMENTS[k].bonus, true), () => facts([
-    ['Adds', yields(IMPROVEMENTS[k].bonus, true)],
+  // (What it adds when first built: its first tech's.)
+  const first = STAGE_TECHS(k)[0], adds = (TECHS[first!]?.effects ?? []).reduce((o, e) => (e.k === 'improvement' && e.imp === k ? addOut(o, e.o) : o), ZERO);
+  page(`workers/${k}`, 'workers', IMPROVEMENTS[k].name, 'prod', yields(adds, true), () => facts([
+    ['Adds', yields(adds, true)],
     ['Takes', `${IMPROVE_TURNS[k]} turns and one of the worker's improvements`],
     ['Stands on', standsOn[k]],
     ['First built with', tech(STAGE_TECHS(k)[0] ?? null)],

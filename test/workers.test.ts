@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { WORKER_CHARGES, REPAIR_TURNS, ROAD_MOVE, FORT_TURNS, FORT_DEFENSE, FIELD_HEAL, Game, HUMAN } from '../src/game.ts';
-import { IMPROVEMENTS, IMPROVE_TURNS, USE } from '../src/cities.ts';
+import { IMPROVE_TURNS, USE } from '../src/cities.ts';
 
 // Workers (Civ V's): they improve the land, a few turns on the tile, once
 // their civ knows the improvement's first tech; a worked tile yields its
@@ -38,10 +38,11 @@ describe('K1: workers improve the land', () => {
     const bare = g.tileOutput(farm);
     expect(bare.food + bare.prod + bare.gold).toBeGreaterThan(0);
     g.build(farm, 'farm');
-    expect(g.tileOutput(farm).food).toBe(bare.food + IMPROVEMENTS.farm.bonus.food);
-    // (Its techs add theirs: Agriculture a food.)
+    // (Unknown to its owner, it adds nothing; its techs add theirs: Agriculture a food.)
+    g.players[HUMAN]!.techs.delete('agriculture');
+    expect(g.tileOutput(farm).food).toBe(bare.food);
     g.players[HUMAN]!.techs.add('agriculture');
-    expect(g.tileOutput(farm).food).toBe(bare.food + IMPROVEMENTS.farm.bonus.food + 1);
+    expect(g.tileOutput(farm).food).toBe(bare.food + 2);
   });
 
   it('a worker on the tile builds it in its turns; walking off keeps the work done', () => {

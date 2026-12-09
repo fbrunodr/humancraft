@@ -84,21 +84,20 @@ export const isTown = (u: number | undefined): boolean => u === USE.center || u 
 
 export interface ImprovementDef {
   readonly name: string;
-  readonly bonus: Output; // added to the terrain's yields
 }
 
 export const IMPROVEMENTS = {
-  farm:    { name: 'Farm',            bonus: out({ food: 1 }) },
-  mine:    { name: 'Mine',            bonus: out({ prod: 2 }) },
-  camp:    { name: 'Camp',            bonus: out({ food: 1 }) },
-  quarry:  { name: 'Quarry',          bonus: out({ prod: 1 }) },
+  farm:    { name: 'Farm' },
+  mine:    { name: 'Mine' },
+  camp:    { name: 'Camp' },
+  quarry:  { name: 'Quarry' },
   // (In a marsh, a swamp or a mangrove as it is: the wetland kept. Drained, the land takes its own improvements.)
-  wetland: { name: 'Wetland harvest', bonus: out({ food: 1 }) },
-  boats:   { name: 'Fishing boats',   bonus: out({ food: 1 }) },
+  wetland: { name: 'Wetland harvest' },
+  boats:   { name: 'Fishing boats' },
   // (Only on resources: resources.ts RESOURCE_IMPROVEMENT.)
-  pasture: { name: 'Pasture',         bonus: out({ food: 1 }) },
-  plantation: { name: 'Plantation',   bonus: out({ gold: 1 }) },
-  well:    { name: 'Oil well',        bonus: out({ prod: 2 }) },
+  pasture: { name: 'Pasture' },
+  plantation: { name: 'Plantation' },
+  well:    { name: 'Oil well' },
 } satisfies Record<string, ImprovementDef>;
 export type ImprovementKey = keyof typeof IMPROVEMENTS;
 export const IMPROVEMENT_KEYS = Object.keys(IMPROVEMENTS) as ImprovementKey[];
@@ -248,11 +247,12 @@ export function centerYield(t: TileTerrain, river: boolean): Output {
   return withRiver({ ...b, food: Math.max(CENTER_MIN.food, b.food), prod: Math.max(CENTER_MIN.prod, b.prod), gold: Math.max(CENTER_MIN.gold, b.gold) }, river);
 }
 
-// A worked tile's yield: its terrain, and its improvement (`built`, if any)
-// with what the owner's techs and traits add to it (`extra`, effects.ts tileBonus).
+// A worked tile's yield: its terrain, and what its improvement (`built`, if any)
+// adds: nothing of itself, only what the owner's techs and traits give it
+// (`extra`, effects.ts tileBonus; the tech that first builds it, its first +1).
 export function ruralYield(t: TileTerrain, river: boolean, built: ImprovementKey | null, extra: (k: ImprovementKey) => Output = () => ZERO): Output {
   const base = fromYields(terrainYield(t));
-  return withRiver(built ? addOut(addOut(base, IMPROVEMENTS[built].bonus), extra(built)) : base, river);
+  return withRiver(built ? addOut(base, extra(built)) : base, river);
 }
 
 // ---------- specialists ----------

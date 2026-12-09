@@ -1563,7 +1563,9 @@ export class Game {
   private yieldWith(t: number, owner: number, built: ImprovementKey | null, seenBy = owner, land: TileTerrain = this.workLand(t)): Output {
     const res = seenBy >= 0 ? this.resourceFor(t, seenBy) : null, fx = owner >= 0 ? this.effectsOf(this.players[owner]!) : [];
     const kind = res ? resourceDef(res).kind : null, terrain = land;
-    return addOut(ruralYield(terrain, this.map.riverTile[t] === 1, built, (k) => tileBonus(fx, k, kind)), res ? resourceDef(res).yields : ZERO);
+    // (An improvement its owner knows none of the techs of, taken from a civ that did, lies unused: it adds nothing.)
+    const used = built && owner >= 0 && improvementStage(this.players[owner]!.techs, built) > 0 ? built : null;
+    return addOut(ruralYield(terrain, this.map.riverTile[t] === 1, used, (k) => tileBonus(fx, k, kind)), res ? resourceDef(res).yields : ZERO);
   }
   // The improvement tile t would get (by `owner`: the resource it knows of
   // there decides it; cities.ts improvementFor).

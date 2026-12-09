@@ -57,21 +57,21 @@ export const FINAL_TECH: TechKey = 'artificialSuperintelligence';
 
 export const TECHS: Record<TechKey, TechDef> = {
   // ---- Ancient ----
-  sailing: t('Sailing', 0, 45, [0, 0], [], { units: ['galley'], buildings: ['lighthouse'], wonders: ['greatLighthouse'], effects: [onImprovement('boats', { food: 1 })] }), // (land units embark: game.ts)
+  sailing: t('Sailing', 0, 45, [0, 0], [], { units: ['galley'], buildings: ['lighthouse'], wonders: ['greatLighthouse'], effects: [onImprovement('boats', { food: 2 })] }), // (land units embark: game.ts)
   mysticism: t('Mysticism', 0, 45, [0, 1], [], { buildings: ['shrine'], wonders: ['stonehenge'] }), // (each religion's temple: religion.ts)
-  agriculture: t('Agriculture', 0, 45, [0, 3], [], { buildings: ['granary'], effects: [onImprovement('farm', { food: 1 })] }),
-  domestication: t('Domestication', 0, 45, [0, 4], [], { units: ['horseman'], buildings: ['stable'], effects: [onImprovement('pasture', { food: 1 })] }), // (reveals Horses)
-  hunting: t('Hunting', 0, 45, [0, 5], [], { wonders: ['templeOfArtemis'], effects: [onImprovement('camp', { food: 1 })] }),
-  mining: t('Mining', 0, 45, [0, 6], [], { effects: [onImprovement('mine', { prod: 1 }), onImprovement('quarry', { prod: 1 })] }),
+  agriculture: t('Agriculture', 0, 45, [0, 3], [], { buildings: ['granary'], effects: [onImprovement('farm', { food: 2 })] }),
+  domestication: t('Domestication', 0, 45, [0, 4], [], { units: ['horseman'], buildings: ['stable'], effects: [onImprovement('pasture', { food: 2 })] }), // (reveals Horses)
+  hunting: t('Hunting', 0, 45, [0, 5], [], { wonders: ['templeOfArtemis'], effects: [onImprovement('camp', { food: 1, prod: 1 })] }),
+  mining: t('Mining', 0, 45, [0, 6], [], { effects: [onImprovement('mine', { prod: 2 }), onImprovement('quarry', { prod: 2 })] }),
   writing: t('Writing', 0, 55, [1, 2], [], { buildings: ['library'] }),
-  irrigation: t('Irrigation', 0, 55, [1, 3], ['agriculture'], { buildings: ['waterMill'], wonders: ['hangingGardens'], effects: [onImprovement('wetland', { food: 1 })] }),
+  irrigation: t('Irrigation', 0, 55, [1, 3], ['agriculture'], { buildings: ['waterMill'], wonders: ['hangingGardens'], effects: [onImprovement('wetland', { food: 2 })] }),
   archery: t('Archery', 0, 55, [1, 5], ['hunting'], { units: ['archer'] }),
   masonry: t('Masonry', 0, 55, [1, 6], ['mining'], { units: ['spearman'], buildings: ['barracks', 'walls'], wonders: ['pyramids'] }),
   // ---- Classical ----
   celestialNavigation: t('Celestial Navigation', 1, 50, [0, 0], ['sailing'], { units: ['trireme'], buildings: ['shipyard', 'harbor'], wonders: ['colossus'] }),
   philosophy: t('Philosophy', 1, 50, [0, 1], ['writing', 'mysticism'], { buildings: ['amphitheater'], wonders: ['parthenon', 'templeOfSolomon'], effects: [yieldPct('science', 5)] }),
   mathematics: t('Mathematics', 1, 50, [0, 2], ['writing'], { units: ['catapult'], wonders: ['greatLibrary'] }),
-  calendar: t('Calendar', 1, 50, [0, 4], ['irrigation'], { effects: [onImprovement('plantation', { food: 1 })] }),
+  calendar: t('Calendar', 1, 50, [0, 4], ['irrigation'], { effects: [onImprovement('plantation', { food: 1, gold: 1 })] }),
   horsebackRiding: t('Horseback Riding', 1, 50, [0, 5], ['domestication', 'archery'], { units: ['chariotArcher'] }),
   construction: t('Construction', 1, 50, [0, 6], ['masonry'], { buildings: ['workshop', 'aqueduct'], wonders: ['colosseum', 'petra'] }),
   ironWorking: t('Iron Working', 1, 50, [1, 7], ['masonry'], { units: ['swordsman'], wonders: ['statueOfZeus', 'terracottaArmy'] }), // (reveals Iron)
@@ -113,7 +113,7 @@ export const TECHS: Record<TechKey, TechDef> = {
   atomicTheory: t('Atomic Theory', 5, 300, [0, 1], ['scientificMethod'], { units: ['atomicBomb'], buildings: ['researchLab'] }),
   electricity: t('Electricity', 5, 300, [0, 3], ['thermodynamics'], { wonders: ['empireState'], effects: [yieldPct('science', 5), yieldPct('prod', 5)] }),
   refrigeration: t('Refrigeration', 5, 300, [0, 4], ['thermodynamics'], { effects: [onImprovement('pasture', { food: 1 }), onImprovement('boats', { food: 1 }), onImprovement('wetland', { food: 1 })] }),
-  combustion: t('Combustion', 5, 300, [0, 5], ['explosives'], { units: ['landship', 'destroyer'], buildings: ['powerPlant'], effects: [onImprovement('well', { prod: 1 })] }), // (reveals Oil)
+  combustion: t('Combustion', 5, 300, [0, 5], ['explosives'], { units: ['landship', 'destroyer'], buildings: ['powerPlant'], effects: [onImprovement('well', { prod: 3 })] }), // (reveals Oil)
   medicine: t('Medicine', 5, 365, [1, 0], ['scientificMethod'], { buildings: ['hospital'], effects: [count('heal', 10), pct('growth', -10)] }),
   telecommunications: t('Telecommunications', 5, 365, [2, 1], ['atomicTheory'], { buildings: ['broadcastTower'], wonders: ['sydneyOperaHouse'] }), // (the United Nations: game.ts)
   aerodynamics: t('Aerodynamics', 5, 335, [1, 2], ['flight', 'combustion'], { units: ['fighter', 'bomber'] }),
