@@ -10,7 +10,7 @@ import { buildTerrainMesh, locate, newSample, type TerrainMesh } from './terrain
 import { makeTerrainMaterial, makeTerrainDepthMaterial, setTerrainHoles, holeFragment, MAX_HOLES, type TerrainHole, paintViewColor, makeTable, FAN_ROWS, TILE_ROWS, IMPROVEMENT_CODE, BURNT_CODE, CROP_CODE, STAGE_STEP, ROAD_DIRT, ROAD_GRAIN, type TerrainMaterial, WATER_PULL, GROUND_TUNE } from './terrainMaterial.ts';
 import { makeSmoke, type Emitter, type Smoke } from './smoke.ts';
 import { buildPaintData, fanCoords, fanFrames, paintAt, paintDelta, softAt, warpAt, FAN_COORDS, FINE_MAX, FINE_WAVELENGTH, type PaintData, type FanFrame } from './paint.ts';
-import { buildRelief, CONE_RADIUS, CRATER, CRATER_DEPTH, type Relief } from './relief.ts';
+import { buildRelief, type Relief } from './relief.ts';
 import { buildSurface, meshLevels, type SurfaceLayers } from './surface.ts';
 import { cityGround } from './terraform.ts';
 import { makeWaterMaterial, makeWaterOccluder, WATER_OCCLUDER_SUNK, SKY_COLOR, type WaterMaterial } from './water.ts';
@@ -1503,6 +1503,9 @@ export class GlobeRenderer {
             // (A neighbor's flora feathering in never stands among the
             // buildings of the tile it is on: a city's center keeps clear.)
             if (u !== t && !inWater && isTown(g.use[t]) && (!this.cityProps.keepsFloraClear(t) || !this.cityProps.floraClear(t, d))) continue;
+            // (Nor in a volcano's crater, nor on its rim.)
+            const crater = this.layers.lava.get(t);
+            if (crater && d.distanceTo(g.tiles[t]!.center) < crater.rim * 1.25) continue;
             // (Nor on a road between cities, but what grows in the water under a bridge.)
             if (!inWater && !this.cityProps.offRoads(d)) continue;
             if (prop.ancient) ancient = false;
@@ -2005,14 +2008,13 @@ export class GlobeRenderer {
     const g = this.game;
     for (const c of this.craters.children) if (c instanceof THREE.Mesh) { c.geometry.dispose(); (c.material as THREE.Material).dispose(); }
     this.craters.clear();
-    const r0 = this.paint.params.r0;
     for (let t = 0; t < g.N; t++) {
       if (g.feature[t] !== 'volcano' || !g.explored[t]) continue;
-      // A flat pool filling the bottom third of the crater bowl; the bowl's
-      // walls rise through its rim.
-      const lava = new THREE.Mesh(new THREE.CircleGeometry(0.75 * CRATER * CONE_RADIUS * r0, 20),
-        new THREE.MeshBasicMaterial({ color: g.visible[t] ? 0xff6a1a : 0x7a3a1a }));
-      lava.position.copy(this.surface(t, 0.33 * CRATER_DEPTH * this.relief.peak[t]));
+      // A flat pool in the crater, at the level the ground was cut for it (surface.ts lava): under the lowest of its rim.
+      const lv = this.layers.lava.get(t);
+      if (!lv) continue;
+      const lava = new THREE.Mesh(new THREE.CircleGeometry(lv.radius * (1 + lv.level), 24), lavaMaterial(t, g.visible[t] === 1));
+      lava.position.copy(g.tiles[t].center).multiplyScalar(1 + lv.level);
       lava.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), g.tiles[t].center);
       this.craters.add(lava);
     }
@@ -2206,6 +2208,8 @@ export class GlobeRenderer {
       if (!g.pillaged[t] || !g.visible[t]) continue;
       out.push({ pos: at(t, 0, 0.2, 0.2), kind: 'smoke' }, { pos: at(t, 3, 0.3, 0.1), kind: 'fire' });
     }
+    // A volcano in sight smokes from its crater.
+    for (const [t, lv] of this.layers.lava) if (g.visible[t]) out.push({ pos: g.tiles[t]!.center.clone().multiplyScalar(1 + lv.level), kind: 'factory' });
     // Chimneys: a wisp from each forge, kiln and stove in sight (houses.ts
     // houseSmoke); a works' stacks in the industrial age pour it out.
     const p = new THREE.Vector3();
@@ -3161,6 +3165,7 @@ export class GlobeRenderer {
     this.floraTime.value = now / 1000;
     this.camera.updateMatrixWorld();
     for (const b of [this.unitFlags, this.cityLabels, this.resourceBadges, this.yieldBadges]) if (b.mesh.visible) b.update(this.camera);
+    LAVA_TIME.value = now / 1000;
     this.smoke.update(now / 1000, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.smoke.points.visible = this.land === 'normal';
     this.waterMat.setTime(now / 1000);
@@ -3416,4 +3421,54 @@ function makeRoadMaterial(offset: number, depthWrite: boolean): THREE.MeshLamber
   };
   mat.customProgramCacheKey = () => `road-${top}`;
   return mat;
+}
+
+// A crater's lava, as a lava lake looks: a near-black skin of cooled rock, torn by thin bright seams where the
+// melt shows, a dull red glow bleeding out from them, and here and there a patch where the skin is thin and the
+// heat shows through. It creeps: the skin drifts and the seams shift (LAVA_TIME; dimmed out of sight).
+const LAVA_TIME = { value: 0 };
+function lavaMaterial(seed: number, lit: boolean): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uSeed: { value: (seed % 97) * 1.37 }, uLit: { value: lit ? 1 : 0.35 }, uTime: LAVA_TIME },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; uniform float uSeed, uLit, uTime;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int k = 0; k < 5; k++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+      // (Distance to the nearest edge between plates of skin: the seams.)
+      float seams(vec2 p) {
+        vec2 i = floor(p), f = fract(p); float a = 8.0, b = 8.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 o = vec2(float(x), float(y)), c = o + vec2(hash(i + o), hash(i + o + 17.3)) - f; float d = dot(c, c);
+          if (d < a) { b = a; a = d; } else if (d < b) b = d;
+        }
+        return sqrt(b) - sqrt(a);
+      }
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0; float r = length(p), t = uTime * 0.02;
+        // (The skin drifts outward from the middle, and is pulled about as it goes: no straight seam.)
+        vec2 q = p * 2.4 + uSeed + vec2(t, -0.6 * t);
+        q += 0.55 * vec2(fbm(q * 1.3 + 3.0 + t), fbm(q * 1.3 - 5.0 - t));
+        float big = seams(q), small = seams(q * 2.7 + 11.0);
+        // (How thin the skin is here: where it is thin the seams open wider and the heat shows through.)
+        float thin = smoothstep(0.42, 0.72, fbm(p * 1.6 + uSeed * 0.3 - t)) * (1.0 - 0.5 * r);
+        float width = 0.012 + 0.05 * thin;
+        float seam = max(1.0 - smoothstep(0.0, width, big), (1.0 - smoothstep(0.0, width * 0.6, small)) * (0.25 + 0.75 * thin));
+        float halo = max(exp(-big * 9.0), 0.6 * exp(-small * 11.0)) * (0.35 + 0.65 * thin);
+        // (The skin itself: dull dark rock, a little rough.)
+        float rough = fbm(q * 6.0);
+        vec3 skin = vec3(0.055, 0.045, 0.045) * (0.6 + 0.8 * rough);
+        vec3 ember = vec3(0.55, 0.07, 0.01), melt = mix(vec3(1.0, 0.36, 0.05), vec3(1.0, 0.82, 0.42), seam * seam);
+        vec3 c = skin + ember * (halo * 0.9 + thin * 0.35 * rough);
+        c = mix(c, melt, seam);
+        // (Darker against the crater's wall, where the skin is oldest.)
+        c *= 1.0 - 0.35 * smoothstep(0.75, 1.0, r);
+        gl_FragColor = vec4(c * uLit, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
 }

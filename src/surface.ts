@@ -37,7 +37,7 @@ import * as THREE from 'three';
 import type { Globe } from './goldberg.ts';
 import type { MapData } from './mapgen.ts';
 import { SEA_LEVEL, SEA_TINT, RIVER_TINT, RELIEF_LOOK, type TileLook, type WaterTint } from './look.ts';
-import type { Relief } from './relief.ts';
+import { CONE_RADIUS, CRATER, CRATER_DEPTH, type Relief } from './relief.ts';
 import { fanCoords, fanFrames, softAt, FAN_COORDS, type PaintData } from './paint.ts';
 import { riverCurve } from './riverCurve.ts';
 import { locate, newSample, type Topology, type SurfaceFields } from './terrainMesh.ts';
@@ -66,6 +66,8 @@ export interface SurfaceLayers {
   preRiver: Float32Array; // the ground before rivers cut their channels and valleys (bridges span at this level)
   preDig: Float32Array;
   poolLevel: Float32Array;
+  // Each volcano's lava (by its tile): the level it stands at in the crater, how wide it lies there and how wide the crater's rim is (radians).
+  lava: Map<number, { level: number; radius: number; rim: number }>;
 }
 
 export interface Surface {
@@ -397,6 +399,41 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
       const e = m * erosionAt(P, topo.dir[v * 3], topo.dir[v * 3 + 1], topo.dir[v * 3 + 2], grad[v * 3], grad[v * 3 + 1], grad[v * 3 + 2]);
       // Gullies cut into mountains and hills, never far below the land around them.
       height[v] = e >= 0 ? height[v] + e : Math.max(height[v] + e, Math.min(height[v], land0[v] - ERODE_BELOW));
+    }
+  }
+
+  // ---- volcano craters: made last, on the cone as it came out ----
+  // The cone is shaped with the rest of the land (relief.ts), and a shore
+  // beside it pulls it down and tilts its top, so a crater placed by the
+  // cone's own formula may be shallow, or open on the seaward side. Its
+  // top is made again here: a rim level all round (at the middle height of
+  // the ground that was there), the bowl inside it, the flanks eased up or
+  // down to meet it. The lava stands well under the rim: it cannot spill.
+  const lava = new Map<number, { level: number; radius: number; rim: number }>();
+  {
+    const CR = CRATER * CONE_RADIUS * r0, EASE = 1.7, LAVA = 0.55;
+    const near = new Map<number, { v: number; q: number }[]>();
+    for (let v = 0; v < V; v++) {
+      const t = topo.tile[v]!;
+      if (map.feature[t] !== 'volcano' || coast[v]! < 0) continue;
+      const c = tiles[t]!.center, q = Math.hypot(topo.dir[v * 3]! - c.x, topo.dir[v * 3 + 1]! - c.y, topo.dir[v * 3 + 2]! - c.z) / CR;
+      if (q > EASE) continue;
+      let l = near.get(t);
+      if (!l) near.set(t, l = []);
+      l.push({ v, q });
+    }
+    for (const [t, l] of near) {
+      const ring = l.filter((o) => o.q >= 1 && o.q <= 1.3).map((o) => height[o.v]!).sort((x, y) => x - y);
+      if (!ring.length) continue;
+      const rim = ring[ring.length >> 1]!;
+      // (As deep as the cone stands over its foot there: one a shore has lowered has a shallower bowl.)
+      const depth = Math.max(0.3 * CRATER_DEPTH * relief.peak[t]!, CRATER_DEPTH * (rim - relief.base[t]!));
+      for (const { v, q } of l) {
+        if (q < 1) height[v] = rim - depth * (1 - q * q);
+        else { const w = smoothstep(1, EASE, q); height[v] = rim + (height[v]! - rim) * w; }
+      }
+      // (As wide as the bowl is at its level, and a little under the ground round it.)
+      lava.set(t, { level: rim - LAVA * depth, radius: CR * Math.sqrt(1 - LAVA) * 1.12, rim: CR });
     }
   }
 
@@ -800,7 +837,7 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
       water3d: [{ name: 'tint', itemSize: 4, data: tint }, { name: 'flow', itemSize: 3, data: flowVec },
         { name: 'wsrc', itemSize: 1, data: Float32Array.from(source) }, { name: 'wstep', itemSize: 1, data: waterSteps(topo, height, water, fall) }],
     },
-    layers: { hill, preRiver, preDig, poolLevel },
+    layers: { hill, preRiver, preDig, poolLevel, lava },
     coast,
     source,
     fall,
