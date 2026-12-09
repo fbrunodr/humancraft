@@ -60,7 +60,7 @@ export const TECHS: Record<TechKey, TechDef> = {
   sailing: t('Sailing', 0, 45, [0, 0], [], { units: ['galley'], buildings: ['lighthouse'], wonders: ['greatLighthouse'], effects: [onImprovement('boats', { food: 2 })] }), // (land units embark: game.ts)
   mysticism: t('Mysticism', 0, 45, [0, 1], [], { buildings: ['shrine'], wonders: ['stonehenge'] }), // (each religion's temple: religion.ts)
   agriculture: t('Agriculture', 0, 45, [0, 3], [], { buildings: ['granary'], effects: [onImprovement('farm', { food: 2 })] }),
-  domestication: t('Domestication', 0, 45, [0, 4], [], { units: ['horseman'], buildings: ['stable'], effects: [onImprovement('pasture', { food: 2 })] }), // (reveals Horses)
+  domestication: t('Domestication', 0, 45, [0, 4], [], { units: ['horseman'], buildings: ['stable'], effects: [onImprovement('pasture', { food: 1, prod: 1 })] }), // (reveals Horses)
   hunting: t('Hunting', 0, 45, [0, 5], [], { wonders: ['templeOfArtemis'], effects: [onImprovement('camp', { food: 1, prod: 1 })] }),
   mining: t('Mining', 0, 45, [0, 6], [], { effects: [onImprovement('mine', { prod: 2 }), onImprovement('quarry', { prod: 2 })] }),
   writing: t('Writing', 0, 55, [1, 2], [], { buildings: ['library'] }),
