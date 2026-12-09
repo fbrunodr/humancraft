@@ -1056,8 +1056,9 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
             // fainter as they were widened: at their own width from far off or at a low resolution they fell on one
             // pixel and missed the next, a dashed grey line along every bank.)
             float strandTop = max(0.0002, fwAbove * 1.25), wetTop = max(0.00026, fwAbove * 1.25);
+            float byWater = smoothstep(0.35, 0.75, max(vBank, smoothstep(0.0, 1.0, vShore)));
             float strand = (1.0 - smoothstep(0.00005, strandTop, above)) * mix(0.0002 / strandTop, 1.0, under) * (1.0 - smoothstep(0.0004, 0.0016, vDepth)) * (1.0 - beach) * (1.0 - rock) * landBed
-              * mix(smoothstep(0.35, 0.75, max(vBank, smoothstep(0.0, 1.0, vShore))), 1.0, under);
+              * mix(byWater, 1.0, under);
             if (strand > 0.001) {
               float show = tFade(6500.0);
               float stone = smoothstep(0.42, 0.56, tNoise(P * 6500.0 + 4.0));
@@ -1067,7 +1068,10 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
               diffuseColor.rgb = mix(diffuseColor.rgb, pebble * vShade * mix(1.0, 0.6, under), strand * 0.85);
             }
             // The wet strand: dark, where the water has just been.
-            wetGround = (1.0 - smoothstep(0.00004, wetTop, above)) * (0.00026 / wetTop) * dry;
+            // (Along a bank or a shore only, as the stones are: flat land beside a river lies hardly higher than its
+            // water as far as the river's level reaches, and was all of it wet and dark, to a straight edge where
+            // that reach ends.)
+            wetGround = (1.0 - smoothstep(0.00004, wetTop, above)) * (0.00026 / wetTop) * dry * byWater;
             diffuseColor.rgb *= 1.0 - 0.36 * wetGround;
           }
           // Caustics: light focused by the waves, dancing on shallow beds.
