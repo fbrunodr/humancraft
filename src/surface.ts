@@ -449,6 +449,7 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
   const source = new Uint8Array(V); // 0 open water, 1 river, 2 pool
 
   // ---- 3. rivers ----
+  const bare = Float32Array.from(height, (h, v) => h - Math.max(0, hill[v]!));
   const preRiver = height.slice();
   const smp = newSample();
   let hint = 0;
@@ -560,11 +561,14 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
     const depth = flow.map((f, j) => (0.00035 + 0.0005 * f) * Math.min(1, half[j] / (size[j] * (0.06 + 0.08 * f))));
     for (let j = mouth + 1; j < n; j++) half[j] *= 1 + 0.5 * Math.min(1, (j - mouth) / 8); // estuary
     // Ground along the course: the lowest of the middle and both banks.
+    // (The land without its hills, as it will lie at the banks: hills are set back from a river (below). Taken
+    // with them, a river that starts in hills had its level up on the hill; the hill then gone from beside it,
+    // the ground there was held up to the water as a flat bank, a dyke with the lower land beyond.)
     const ground = pts.map((p, j) => {
       const tan = pts[Math.min(n - 1, j + 1)].clone().sub(pts[Math.max(0, j - 1)]);
       const side = p.clone().cross(tan).normalize().multiplyScalar(1.6 * half[j]);
       const a = p.clone().add(side).normalize(), b = p.clone().sub(side).normalize();
-      return Math.min(sampleField(height, p), sampleField(height, a), sampleField(height, b));
+      return Math.min(sampleField(bare, p), sampleField(bare, a), sampleField(bare, b));
     });
     // Levels: never rising downstream, under the banks, at least the level
     // it ends in, then no steeper than its fall (MAX_RIVER_SLOPE, cutting a
