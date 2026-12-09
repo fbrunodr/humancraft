@@ -1501,7 +1501,8 @@ export class Game {
         this.setUse(t, USE.wild);
         city.idle++;
       }
-      // (It opens the land round it to the city's citizens, as a borough does.)
+      // (It opens the land round it to the city's citizens, as a borough does, and as a borough's the tiles beside it that no one owns are the city's.)
+      this.claimTerritory(city, t);
       if (!this.players[city.owner]!.isHuman) this.autoPlace(city);
     }
     city.building = null;
@@ -1689,7 +1690,14 @@ export class Game {
     this.flora.variant[t] = lookFlora(kind, pick);
   }
   /** After a saved game's state is put back (save.ts): the cleared lands take their looks. */
-  afterLoad(): void { for (let t = 0; t < this.N; t++) if (this.clearedLand[t]) this.relook(t); }
+  afterLoad(): void {
+    for (let t = 0; t < this.N; t++) if (this.clearedLand[t]) this.relook(t);
+    // (A wonder beside its city owns the tiles beside it, as a borough does: one finished before that was so takes them now.)
+    for (const t of this.wondersBuilt.values()) {
+      const city = this.use[t] !== USE.center && this.use[t] !== USE.urban ? this.cities.find((c) => c.id === this.tileCity[t]) : undefined;
+      if (city) this.claimTerritory(city, t);
+    }
+  }
 
   // A step done on tile t's land: it is its new land from now on; what was built there and cannot stand on it is
   // gone; the nearest city of civ `owner` takes what was cleared (LAND_STEPS pay; grass once to a tile).
