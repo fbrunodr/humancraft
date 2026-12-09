@@ -288,6 +288,7 @@ const BRIDGE_THICK = 0.00015;
 const BRIDGE_PIER_STEP = 0.05;
 const BRIDGE_DEPTH = 0.00015; // water at least this deep gets a bridge
 const BRIDGE_SPANDREL = 0.0003; // stone arches: how far the sides reach down at the piers
+const POOL_BRIDGE = 0.6;        // a bridge over a wetland's pool: this much of the road's width
 const BRIDGE_TIMBER = 0x7a5f45;
 const BRIDGE_STONE = 0xa49c8c;
 // The ground under a direction: its tile, the ground and water as drawn,
@@ -298,7 +299,8 @@ const WATER_OCCLUDER_WITHIN = 1.0;
 // tile's middle its middle may lie, how far past its flat it eases into
 // the slopes.
 const SUMMIT_CENTRE = 0.18, SUMMIT_EASE = 0.165;
-type Ground = (d: THREE.Vector3) => { t: number; ground: number; water: number; land: number };
+// (`pool`: its water is a wetland's pool: the bridge over it is a narrow one.)
+type Ground = (d: THREE.Vector3) => { t: number; ground: number; water: number; land: number; pool: boolean };
 interface Bridges { pos: number[]; col: number[] }
 // (roadUv: across the road (-1..1), along it (tile steps), and its kind: 0 dirt, 1 paved, 2 a town's paving.)
 interface Batch { pos: number[]; col: number[]; uv: number[] }
@@ -2236,14 +2238,16 @@ export class GlobeRenderer {
     const halfW = ROAD_HALF_WIDTH * g.globe.avgEdgeAngle, lift = ROAD_LIFT * this.scale;
     const batches: RoadBatches = { edge: { pos: [], col: [], uv: [] }, top: { pos: [], col: [], uv: [] } };
     let hint = 0;
-    const smp = newSample(), pre = this.layers.preRiver;
+    const smp = newSample(), pre = this.layers.preRiver, pools = this.layers.poolLevel;
     const at: Ground = (d: THREE.Vector3) => {
       const l = locate(g.globe, d, hint);
       hint = l.t;
       const lv = this.terrain.at(l.t, l.i, l.wa, l.wb);
       this.terrain.topo.sample(l.t, l.i, l.wa, l.wb, smp);
       const land = 1 + smp.w[0] * pre[smp.v[0]]! + smp.w[1] * pre[smp.v[1]]! + smp.w[2] * pre[smp.v[2]]!;
-      return { t: l.t, ground: lv.ground, water: lv.water, land };
+      // (An oasis's pond is not one of them: it is bridged, or gone round.)
+      const pool = g.feature[l.t] !== 'oasis' && [0, 1, 2].some((i) => smp.w[i]! > 0 && !Number.isNaN(pools[smp.v[i]!]!));
+      return { t: l.t, ground: lv.ground, water: lv.water, land, pool };
     };
     const bridges: Bridges = { pos: [], col: [] };
     // A track's packed earth on tile t (TRACK_*: the tile table's land and soil).
@@ -2578,11 +2582,14 @@ export class GlobeRenderer {
     const deck: (number | null)[] = here.map(() => null);
     // (Only real water: shallow wet ground, a marsh's rim, is walked over.)
     const wet = here.map((h) => h.water > h.ground + BRIDGE_DEPTH * s);
+    const narrowed = new Set<number>();
     for (let k = 0; k < n; k++) {
       if (!wet[k] || (k > 0 && wet[k - 1])) continue;
       let e = k;
       while (e + 1 < n && wet[e + 1]) e++;
       const a = Math.max(0, k - 1), b = Math.min(n - 1, e + 1);
+      // (Over a wetland's pools a footbridge: the road narrows to cross, bank to bank.)
+      if (here.slice(k, e + 1).every((h) => h.pool)) for (let i = a; i <= b; i++) if (!narrowed.has(i)) { narrowed.add(i); fineW[i] = fineW[i]! * POOL_BRIDGE; }
       const ha = wet[a] ? here[a]!.water : here[a]!.ground, hb = wet[b] ? here[b]!.water : here[b]!.ground;
       // Over the water, and no lower than the land was before the river cut its valley.
       let water = -Infinity, land = 0;
