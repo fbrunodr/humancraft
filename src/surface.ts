@@ -90,6 +90,8 @@ export const STEEP_RIVER_SLOPE = 2;
 const K_BANK = 0.6;    // slope of the channel's banks
 const BANK_H = 0.00025; // height of the banks above the water, before the valley's gentler slope
 const K_VALLEY = 0.16; // slope of the valley sides a river cuts
+const HILL_RISE = 0.3;  // the steepest a hill rises from a river's bank (height per radian)
+const HILL_BACK = 1.3;  // the furthest from the water a hill is still held down (tile radii)
 const SMOOTH_PASSES = 20; // rounding of a river's turns (buildSurface)
 const POOL_DEPTH = 0.0004;
 export const POOL_BANK = 0.0002; // pool water sits this far under the lowest ground around it
@@ -647,7 +649,9 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
     const list = segsNear[topo.tile[v]];
     if (list.length === 0) continue;
     dirOf(v, d);
-    let carve = Infinity, bestDist = Infinity, bestLevel = 0, bestHalf = 0, bestSeg = -1;
+    let carve = Infinity, bestDist = Infinity, bestLevel = 0, bestHalf = 0, bestSeg = -1, gap = Infinity;
+    // (The land without its hills: the valley is cut in that, and the hills set back on it, rising from the river.)
+    const rise = Math.max(0, hill[v]!), flat = height[v]! - rise;
     for (const k of list) {
       const { c, j } = segs[k];
       const course = courses[c];
@@ -659,6 +663,7 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
       const lv = course.level[j] + (course.level[j + 1] - course.level[j]) * u;
       const w = course.half[j] + (course.half[j + 1] - course.half[j]) * u;
       const dp = course.depth[j] + (course.depth[j + 1] - course.depth[j]) * u;
+      gap = Math.min(gap, dist - w);
       // Channel: a rounded bed under the water, steep banks, then the valley.
       // The valley only cuts down to about the ground the river runs on: hills
       // and mountains beside a river keep their shape.
@@ -671,12 +676,18 @@ export function buildSurface(globe: Globe, map: MapData, looks: readonly TileLoo
         // Valleys stay narrow: none beyond half a tile radius from the river.
         const keep = Math.max(smoothstep(g, g + 0.002, profile), smoothstep(0.25 * r0, 0.5 * r0, x));
         if (keep >= 1) continue;
-        if (keep > 0) profile = Math.max(profile, height[v]) * keep + profile * (1 - keep);
+        if (keep > 0) profile = Math.max(profile, flat) * keep + profile * (1 - keep);
       }
       carve = Math.min(carve, profile);
       if (dist < bestDist) { bestDist = dist; bestLevel = lv; bestHalf = w; bestSeg = k; }
     }
-    if (carve < Infinity) height[v] = smin(height[v], carve, 0.00025);
+    // A hill beside a river rises from its bank no steeper than HILL_RISE: a tall one starts further back (the
+    // valley's own width, half a tile radius, would stand it up as a cliff over the water).
+    const back = rise > 0 ? smoothstep(0, Math.min(HILL_BACK * r0, Math.max(0.5 * r0, rise / HILL_RISE)), gap) : 1;
+    if (carve < Infinity || back < 1) {
+      height[v] = (carve < Infinity ? smin(flat, carve, 0.00025) : flat) + rise * back;
+      hill[v] = hill[v]! - rise * (1 - back);
+    }
     if (bestSeg >= 0) riverGap[v] = bestDist - bestHalf;
     if (bestSeg >= 0 && bestDist < bestHalf + MARGIN) {
       bank[v] = 1 - smoothstep(bestHalf, bestHalf + 0.3 * r0, bestDist);
