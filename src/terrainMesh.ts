@@ -105,6 +105,9 @@ const rowStart = (a: number, S: number) => a * (S + 1) - (a * (a - 1)) / 2;
 // occlusion come from the shared mesh, so they are smooth. Finally every fan
 // gets its own copy of its vertices, because the painting needs per-fan data
 // (which neighbors a pixel can be painted by).
+// The depth given to ground with no water over it at all (the shaders ask no more than whether it is dry: the
+// shore's strips end 0.0016 over the water).
+const DRY = 0.004;
 export function buildTerrainMesh(globe: Globe, spec: TerrainSpec, coarse: number): TerrainMesh {
   const { tiles, tris, triCenters } = globe;
   const N = tiles.length;
@@ -367,7 +370,12 @@ export function buildTerrainMesh(globe: Globe, spec: TerrainSpec, coarse: number
   geometry.setAttribute('normal', new THREE.BufferAttribute(pick(sharedNormals, 3), 3));
   geometry.setAttribute('ring', new THREE.BufferAttribute(pick(rings, 1), 1));
   const depth = new Float32Array(Vs);
-  for (let v = 0; v < Vs; v++) depth[v] = water[v] - height[v];
+  // (Dry ground is no deeper than DRY under no water at all. Where a river's level ends, a little way from its
+  // banks, the next vertex has no water (a level of -1), and the depth fell from a hair under the ground to a whole
+  // radius under it across one triangle: so steep that a pixel on that triangle's edge, read a fraction of a pixel
+  // outside it as smoothed edges are, came out as deep under water: a dark or a white dot, a dotted line round
+  // every river at the distance its level reaches.)
+  for (let v = 0; v < Vs; v++) depth[v] = Math.max(water[v] - height[v], -DRY);
   geometry.setAttribute('depth', new THREE.BufferAttribute(pick(depth, 1), 1));
   for (const [name, f] of Object.entries(fields.ground)) geometry.setAttribute(name, new THREE.BufferAttribute(pick(f, 1), 1));
   const vertDir = pick(sharedDir, 3);

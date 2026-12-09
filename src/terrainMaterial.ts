@@ -549,7 +549,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         varying float vDim;
         varying float vShade;
         varying float vSnow;
-        varying float vDepth;
+        centroid varying float vDepth; // (read inside its triangle: see terrainMesh.ts DRY)
         varying float vBank;
         varying float vShore;
         attribute float moist;
@@ -583,7 +583,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         varying float vDim;
         varying float vShade;
         varying float vSnow;
-        varying float vDepth;
+        centroid varying float vDepth; // (read inside its triangle: see terrainMesh.ts DRY)
         varying float vShore;
         varying float vBank;
         varying float vMoist;
@@ -591,7 +591,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         varying vec3 vObjNormal;
         float tLod;
         vec3 tPx, tPy; // the position's change to the next pixel right and up
-        float fwRing, fwAlt;
+        float fwRing, fwAlt, fwAbove;
         float gridLine;
         float wetGround;
         float duneWave;
@@ -634,7 +634,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         // (Every screen derivative the ground needs, before the first branch.)
         tPx = dFdx(vObjPos); tPy = dFdy(vObjPos);
         tLod = length(abs(tPx) + abs(tPy)); // world units per pixel
-        fwRing = fwidth(vRing); fwAlt = fwidth(length(vObjPos));
+        fwRing = fwidth(vRing); fwAlt = fwidth(length(vObjPos)); fwAbove = fwidth(vDepth);
         if (vFog >= ${FOG_VEILED}) {
           gridLine = (1.0 - smoothstep(0.0, fwRing * 1.5, 1.0 - vRing)) * (1.0 - smoothstep(0.05, 0.16, fwRing));
           vec3 outgoingLight = fogVellum();
@@ -1052,7 +1052,11 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
             // of their own greys and browns, dark between them.
             // (On the dry side only along a bank or a shore: low flat ground a little way from the water, a
             // floodplain's, is no strand, and was paved with pebbles in grey blotches.)
-            float strand = (1.0 - smoothstep(0.00005, 0.0002, above)) * (1.0 - smoothstep(0.0004, 0.0016, vDepth)) * (1.0 - beach) * (1.0 - rock) * landBed
+            // (The strips at the water's edge, the stones and the wet dark, no narrower than a pixel and as much
+            // fainter as they were widened: at their own width from far off or at a low resolution they fell on one
+            // pixel and missed the next, a dashed grey line along every bank.)
+            float strandTop = max(0.0002, fwAbove * 1.25), wetTop = max(0.00026, fwAbove * 1.25);
+            float strand = (1.0 - smoothstep(0.00005, strandTop, above)) * mix(0.0002 / strandTop, 1.0, under) * (1.0 - smoothstep(0.0004, 0.0016, vDepth)) * (1.0 - beach) * (1.0 - rock) * landBed
               * mix(smoothstep(0.35, 0.75, max(vBank, smoothstep(0.0, 1.0, vShore))), 1.0, under);
             if (strand > 0.001) {
               float show = tFade(6500.0);
@@ -1063,7 +1067,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
               diffuseColor.rgb = mix(diffuseColor.rgb, pebble * vShade * mix(1.0, 0.6, under), strand * 0.85);
             }
             // The wet strand: dark, where the water has just been.
-            wetGround = (1.0 - smoothstep(0.00004, 0.00026, above)) * dry;
+            wetGround = (1.0 - smoothstep(0.00004, wetTop, above)) * (0.00026 / wetTop) * dry;
             diffuseColor.rgb *= 1.0 - 0.36 * wetGround;
           }
           // Caustics: light focused by the waves, dancing on shallow beds.

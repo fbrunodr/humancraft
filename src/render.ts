@@ -64,7 +64,7 @@ const CLOUDS_FROM = 1.3, CLOUDS_FULL = 2.6;
 // picture stretched to fit. A share of this screen's pixels, whatever the screen: half means a quarter of the
 // pixels to shade on a laptop's dense screen and on a large plain monitor alike. (The screen's own: at most
 // FULL_RATIO pixels per CSS pixel.) The interface is the page's, and stays sharp at every setting.
-export const RESOLUTIONS = [1, 0.75, 0.5, 0.33] as const;
+export const RESOLUTIONS = [1, 0.75, 0.5, 0.33, 0.25] as const;
 const FULL_RATIO = 2;
 // The map's size in pixels at a setting, on this screen.
 export function resolutionPixels(r: number): [number, number] {
@@ -243,7 +243,7 @@ const WALK_FOV = 55;
 const LENS = 35;
 // The sun's shadow map (texels a side) and its normal offset in texels.
 // (Its size by the resolution setting: the sharpest gets the finest shadows.)
-const SHADOW_MAP: Record<Resolution, number> = { 1: 4096, 0.75: 2048, 0.5: 2048, 0.33: 2048 };
+const SHADOW_MAP: Record<Resolution, number> = { 1: 4096, 0.75: 2048, 0.5: 2048, 0.33: 2048, 0.25: 2048 };
 const SHADOW_NORMAL_TEXELS = 1.5;
 // How far the shadows' edges are blurred, in world units (the same however
 // much ground the map covers), and the most and least that is in texels.

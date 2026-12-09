@@ -132,7 +132,7 @@ export function makeWaterMaterial(): WaterMaterial {
         // it is (terrainMaterial.ts), down on that ground: drawn all the same, with no edge
         // anywhere to end at above the ground, a lip to look under. Unlit, and none of the
         // water worked out.
-        float fwRing = fwidth(vRing);
+        float fwRing = fwidth(vRing), fwDepth = fwidth(vDepth);
         if (vFog >= ${FOG_VEILED}) {
           gridLine = (1.0 - smoothstep(0.0, fwRing * 1.5, 1.0 - vRing)) * (1.0 - smoothstep(0.05, 0.16, fwRing));
           vec3 outgoingLight = fogVellum();
@@ -176,7 +176,10 @@ export function makeWaterMaterial(): WaterMaterial {
           // Foam: a line at the waterline and bands rolling in toward it.
           float shoreW = 0.00045;
           float zone = 1.0 - smoothstep(0.0, shoreW, d);
-          float line = 1.0 - smoothstep(0.0, 0.00006, d);
+          // (The line no narrower than a pixel, and as much fainter as it was widened: drawn at its own width from
+          // far off or at a low resolution, it fell on one pixel and missed the next, a row of white dashes.)
+          float lineW = 0.00006, lineSeen = max(lineW, fwDepth * 1.25);
+          float line = (1.0 - smoothstep(0.0, lineSeen, d)) * (lineW / lineSeen);
           float waves = sin(d / shoreW * 9.0 - uTime * 1.3 + tNoise(P * 300.0) * 6.0);
           float broken = 0.45 + 0.55 * tNoise(P * 900.0 + vec3(uTime * 0.08, 0.0, -uTime * 0.06));
           foam = max(line * mix(0.35, 0.85, open), zone * smoothstep(0.55, 0.95, waves) * broken * 0.65 * open * tFade(300.0));

@@ -9,7 +9,7 @@ import { RESOLUTIONS, resolutionPixels, type GlobeRenderer, type Resolution } fr
 
 export interface Settings { shadows: boolean; toneMapping: boolean; resolution: Resolution }
 // The resolution choices as shown.
-const RESOLUTION_WORD: Record<Resolution, string> = { 1: 'Full', 0.75: 'Three quarters', 0.5: 'Half', 0.33: 'A third' };
+const RESOLUTION_WORD: Record<Resolution, string> = { 1: 'Full', 0.75: 'Three quarters', 0.5: 'Half', 0.33: 'A third', 0.25: 'A quarter' };
 // (With the map's size in pixels on this screen: what the choice comes to here.)
 export const resolutionName = (r: Resolution): string => { const [w, h] = resolutionPixels(r); return `${RESOLUTION_WORD[r]} · ${w} × ${h}`; };
 export const isResolution = (x: unknown): x is Resolution => RESOLUTIONS.some((r) => r === x);
