@@ -1,0 +1,120 @@
+// The opening's picture (main.ts): seen from space, in the wide frame of a film. A moon fills the foreground, dark,
+// and sinks out of the frame as the view climbs over it; beyond it stands the world, a thin crescent lit from behind,
+// and over the world's limb the sun rises, its glare spreading red across the dark. Three bodies in a line, and
+// nothing else. It runs to the game's theme (Strauss's Also sprach Zarathustra: FANFARES, seconds into our rendering
+// of it). Drawn by a small shader on a canvas of its own, each pixel working out what it sees: made here from
+// nothing, no picture, no film.
+// The fanfares' chords (seconds into public/music/strauss-zarathustra.m4a), and the long last chord's beginning and end.
+export const FANFARES = [25.5, 42.5, 59.5] as const, CLIMAX = [66, 80] as const, FILM_END = 96;
+
+const VERT = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }';
+const FRAG = `precision highp float;
+uniform vec2 uRes;
+uniform float uMoon;  // the moon's upper limb (heights of the film's frame from its middle, up)
+uniform float uWorld; // the world's upper limb
+uniform float uSun;   // the sun's middle over the world's limb (under 0: behind it)
+uniform float uGlow;  // the fanfares' glare, 0..1
+uniform float uFade;  // all of it, 0 (black) .. 1
+uniform float uSeed;
+float hash(vec2 q) { vec3 k = fract(vec3(q.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
+float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 x) { float t = 0.0, a = 0.5; for (int k = 0; k < 4; k++) { t += a * noise(x); x = x * 2.03 + 7.1; a *= 0.5; } return t / 0.9375; }
+void main() {
+  // (The film's frame: 2.2 wide to 1 tall, black above and below it on a taller screen.)
+  float tall = min(uRes.y, uRes.x / 2.2);
+  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * tall);
+  if (abs(p.y) > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  const float RW = 0.57, RM = 2.7, RS = 0.125;
+  vec2 cw = vec2(0.0, uWorld - RW), cs = vec2(0.0, uWorld + uSun), cm = vec2(0.0, uMoon - RM);
+  float dw = length(p - cw), ds = length(p - cs), dm = length(p - cm);
+  float inWorld = 1.0 - smoothstep(RW - 0.0025, RW + 0.0025, dw), inMoon = 1.0 - smoothstep(RM - 0.003, RM + 0.003, dm);
+  // (How much of the sun's disc stands over the world's limb, and so how strong its light is.)
+  float up = clamp((uSun + RS) / (2.0 * RS), 0.0, 1.0), power = up * (0.72 + 0.55 * uGlow);
+  // The stars: few and faint.
+  vec2 cell = floor(gl_FragCoord.xy / 2.0);
+  vec3 col = vec3(0.8, 0.86, 1.0) * step(0.9991, hash(cell)) * (0.15 + 0.5 * hash(cell + 3.0));
+  // The sun's disc: white, a pink edge.
+  col = mix(col, mix(vec3(1.0, 0.5, 0.46), vec3(1.0, 0.975, 0.94), smoothstep(RS, RS * 0.55, ds)) * (1.0 + 0.5 * uGlow), smoothstep(RS, RS * 0.9, ds));
+  // The world: a sphere lit from behind and above, so a crescent along its upper limb, wider as the sun climbs; its
+  // lit ground mottled (cloud and land), the air over its limb blue.
+  vec2 w = (p - cw) / RW;
+  vec3 n = vec3(w, sqrt(max(0.0, 1.0 - dot(w, w))));
+  float lift = clamp((uSun + 0.14) / 0.3, 0.0, 1.0), seen = smoothstep(-0.2, -0.1, uSun);
+  float lit = max(dot(n, normalize(vec3(0.0, 0.34 + 0.5 * lift, -1.0))), 0.0);
+  vec3 ground = mix(vec3(0.62, 0.66, 0.74), vec3(1.0, 0.86, 0.78), exp(-ds * 3.2)) * (0.7 + 0.5 * fbm(w * 7.0 + 3.0));
+  vec3 world = ground * pow(lit, 0.8) * 2.1 * seen + vec3(0.003, 0.004, 0.008);
+  col = mix(col, world, inWorld);
+  float top = max((p.y - cw.y) / max(dw, 0.0001), 0.0);
+  col += vec3(0.5, 0.6, 0.9) * 0.3 * exp(-max(dw - RW, 0.0) * 60.0) * (1.0 - inWorld) * top * top * seen * (0.4 + 0.6 * up);
+  // The sun's glare, over all of it: tight and white at the disc, red further out, a dull red far across the frame.
+  float r = ds / RS;
+  vec3 glare = vec3(1.0, 0.92, 0.86) * exp(-r * r * 0.5) * 1.1 + vec3(1.0, 0.3, 0.28) * exp(-r * 0.85) * 0.95 + vec3(0.6, 0.14, 0.12) * exp(-r * 0.27) * 0.22;
+  col += glare * power * mix(1.0, 0.42, inWorld);
+  // (And its ghost in the lens: a faint red patch across the middle of the frame from it.)
+  col += vec3(0.5, 0.09, 0.07) * exp(-dot(p - vec2(0.0, -0.55 * cs.y - 0.16), p - vec2(0.0, -0.55 * cs.y - 0.16)) * 26.0) * 0.07 * power;
+  // The moon, in front of it all: dark, its seas and craters only just seen, a little lighter toward its limb.
+  vec2 m = (p - cm) * 1.1;
+  float seas = fbm(m + 11.0) * 0.6 + fbm(m * 2.6 + 30.0) * 0.4;
+  vec3 moon = vec3(0.02, 0.032, 0.056) * (0.35 + 1.0 * smoothstep(0.25, 0.8, seas)) + vec3(0.008, 0.014, 0.028) * smoothstep(RM - 0.35, RM, dm);
+  col = mix(col, moon + glare * power * 0.06, inMoon);
+  // (The film itself: darker to its corners, a grain.)
+  col *= 1.0 - 0.22 * dot(p * vec2(0.42, 0.8), p * vec2(0.42, 0.8));
+  col += (hash(gl_FragCoord.xy + uSeed) - 0.5) * 0.022;
+  gl_FragColor = vec4(max(col, 0.0) * uFade, 1.0);
+}`;
+
+export interface IntroFilm {
+  /** The picture `t` seconds into the theme (under 0: before it, the stars alone). */
+  at(t: number): void;
+}
+
+const ramp = (a: number, b: number, x: number): number => Math.min(1, Math.max(0, (x - a) / (b - a)));
+const ease = (x: number): number => x * x * (3 - 2 * x);
+// The sun's height over the world's limb through the piece: a sliver as the moon uncovers it, climbing; clear of the
+// limb at the third fanfare, and a little on.
+const SUN: readonly (readonly [number, number])[] = [[0, -0.11], [FANFARES[0], -0.045], [FANFARES[1], 0.03], [FANFARES[2] - 0.5, 0.1], [FANFARES[2] + 4, 0.136], [FILM_END, 0.18]];
+function sunAt(t: number): number {
+  if (t <= SUN[0]![0]) return SUN[0]![1];
+  for (let i = 1; i < SUN.length; i++) if (t <= SUN[i]![0]) return SUN[i - 1]![1] + (SUN[i]![1] - SUN[i - 1]![1]) * ease(ramp(SUN[i - 1]![0], SUN[i]![0], t));
+  return SUN[SUN.length - 1]![1];
+}
+// (The view climbing: the moon sinking out of the frame, the world settling a little lower in it.)
+const moonAt = (t: number): number => 0.66 + (-1.32 - 0.66) * ease(ease(ramp(0.5, 28, t)));
+const worldAt = (t: number): number => 0.44 + (0.26 - 0.44) * ease(ramp(2, 32, t));
+
+/** The opening's picture on a canvas put into `host` (which it fills). */
+export function mountIntroFilm(host: HTMLElement): IntroFilm {
+  const canvas = document.createElement('canvas');
+  host.append(canvas);
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  if (!gl) return { at: () => undefined };
+  const shader = (type: number, src: string): WebGLShader => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const prog = gl.createProgram()!;
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return { at: () => undefined };
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  const u = (name: string) => gl.getUniformLocation(prog, name);
+  return {
+    at(t) {
+      if (!canvas.isConnected || canvas.clientWidth === 0) return;
+      const k = Math.min(devicePixelRatio, 2), w = Math.round(canvas.clientWidth * k), h = Math.round(canvas.clientHeight * k);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+      // (A fanfare's glare: up in a moment, down over some seconds; the last chord's, up and held.)
+      let glow = 0.85 * ease(ramp(CLIMAX[0], CLIMAX[1], t));
+      for (const f of FANFARES) if (t >= f - 0.15) glow = Math.max(glow, ramp(f - 0.15, f + 0.1, t) * Math.exp(-Math.max(0, t - f) / 3.2));
+      gl.uniform2f(u('uRes'), w, h);
+      gl.uniform1f(u('uMoon'), moonAt(t));
+      gl.uniform1f(u('uWorld'), worldAt(t));
+      gl.uniform1f(u('uSun'), sunAt(t));
+      gl.uniform1f(u('uGlow'), glow);
+      gl.uniform1f(u('uSeed'), Math.floor(performance.now() / 70) % 89);
+      gl.uniform1f(u('uFade'), 1 - ease(ramp(FILM_END - 3.5, FILM_END - 0.5, t)));
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    },
+  };
+}

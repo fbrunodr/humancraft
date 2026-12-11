@@ -43,6 +43,8 @@ const DEFAULT = 0.5;
 export interface Music {
   /** The piece playing (or about to), if any has started. */
   readonly now: Track | null;
+  /** How far into the game's theme the music is (seconds), while it is the theme that plays; null otherwise. */
+  readonly themeTime: number | null;
   /** 0 (silent: nothing is fetched or played) to 1. */
   volume: number;
   /** On to the next piece. */
@@ -104,6 +106,7 @@ export function startMusic(): Music {
 
   return {
     get now() { return now; },
+    get themeTime() { return now?.file === THEME && !el.paused && !el.ended && el.currentTime > 0 ? el.currentTime : null; },
     get volume() { return volume; },
     set volume(v: number) {
       volume = Math.min(1, Math.max(0, v));

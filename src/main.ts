@@ -21,6 +21,7 @@ import { USE, ERAS, type EraIndex } from './cities.ts';
 import { ERA_ART } from './eraArt.ts';
 import { startMusic } from './audio.ts';
 import { creditsHtml } from './credits.ts';
+import { mountIntroFilm, FANFARES, FILM_END } from './introFilm.ts';
 import { startEffects, type Sound } from './sfx.ts';
 import type { ArchCiv } from './architecture.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey, isMapScript, tileCount, unitDef, domainOf, isWonder, type MapScriptKey, type MapSizeKey } from './rules.ts';
@@ -66,7 +67,15 @@ const TIPS: readonly string[] = [
 function showStartScreen(): void {
   // (The screen: the globe behind (drawn: game.css), and what is shown over it, `menu`, written anew from screen to screen.)
   const shell = document.getElementById('start')!;
-  shell.innerHTML = '<div class="globe"></div><div class="body"></div>';
+  shell.innerHTML = '<div class="sky"></div><div class="globe"></div><div class="body"></div>';
+  // (The opening's picture, behind its words: introFilm.ts.)
+  const film = mountIntroFilm(shell.querySelector<HTMLElement>('.sky')!);
+  // (A painting behind the first screens, tried in place of the globe: game.css.)
+  shell.classList.add('art');
+  shell.style.setProperty('--art', `url("${import.meta.env.BASE_URL}menu/architects-dream.webp")`);
+  // (Fetched while the opening plays. The menu waits for it: never the menu with its picture still to come.)
+  const art = new Promise<void>((done) => { const img = new Image(); img.onload = img.onerror = () => done(); img.src = `${import.meta.env.BASE_URL}menu/architects-dream.webp`; });
+  const LOADING = 2000;
   const menu = shell.querySelector<HTMLElement>('.body')!;
   const params = new URLSearchParams(location.search);
   const TITLE = '<div class="title"><h1>Human craft</h1></div>';
@@ -87,30 +96,51 @@ function showStartScreen(): void {
   // something: the key, or the click, is what starts the music, audio.ts, at the theme's first bar.)
   function title(): void {
     front('title');
-    menu.innerHTML = '<div class="front"><div class="card0"><h1 class="word">Human craft</h1><p class="press">Press any key</p></div></div>';
+    menu.innerHTML = '<div class="front"><p class="press">Press any key</p></div>';
+    // (The stars, until the key.)
+    let waiting = true;
+    const stars = (): void => { if (!waiting) return; film.at(-1); requestAnimationFrame(stars); };
+    stars();
     const go = (e: Event): void => {
       if (e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || ['Shift', 'Tab', 'CapsLock'].includes(e.key))) return;
       removeEventListener('keydown', go); menu.removeEventListener('pointerdown', go);
+      waiting = false;
       intro();
     };
     addEventListener('keydown', go); menu.addEventListener('pointerdown', go);
   }
-  // The intro: a few lines, one after another, then the menu. Any key or click goes on to it. Shown every time.
-  const INTRO_LINE = 2800;
+  // The intro: a sunrise over the limb of a dark world, to the game's theme (introFilm.ts): a line of words in each
+  // of its first stretches (the second and third on a fanfare), the game's name at the third fanfare, held through the last chord; then the menu, at once. Any key
+  // or click goes on to it. Its clock is the music's own where the music plays (the picture keeps to the fanfares
+  // whenever the piece really started), the wall's otherwise. Shown every time.
+  const LINES_AT = [[10, 21], [FANFARES[0], FANFARES[0] + 12], [FANFARES[1], FANFARES[1] + 12]] as const;
   function intro(): void {
     front('title');
-    menu.innerHTML = `<div class="front"><ol class="intro">${INTRO.map((l) => `<li>${l}</li>`).join('')}</ol><button class="skip">Skip ›</button></div>`;
-    const lines = [...menu.querySelectorAll<HTMLElement>('.intro li')];
-    const timers = lines.map((l, i) => setTimeout(() => { lines.forEach((x) => x.classList.remove('on')); l.classList.add('on'); }, 300 + i * INTRO_LINE));
+    menu.innerHTML = `<div class="front film"><ol class="intro">${INTRO.map((l) => `<li>${l}</li>`).join('')}</ol><h1 class="filmname">Human craft</h1><button class="skip">Skip ›</button></div>`;
+    const lines = [...menu.querySelectorAll<HTMLElement>('.intro li')], name = menu.querySelector<HTMLElement>('.filmname')!;
     // (Not at once: the key or the click that opened it may come again, a key held or a double click.)
     const since = performance.now();
+    let over = false;
     const done = (e?: Event): void => {
-      if (e && performance.now() - since < 700) return;
-      timers.forEach(clearTimeout); clearTimeout(end);
+      if (over || (e && performance.now() - since < 700)) return;
+      over = true;
       removeEventListener('keydown', done); menu.removeEventListener('pointerdown', done);
-      home();
+      // (A breath between the film and the menu, always: a word that it is loading, on black, LOADING at the least and
+      // for as long as the menu's picture is still to come. Then the menu, at once.)
+      menu.innerHTML = '<div class="loading">Loading…</div>';
+      shell.dataset['front'] = 'wait';
+      void Promise.all([art, new Promise((r) => setTimeout(r, LOADING))]).then(home);
     };
-    const end = setTimeout(() => done(), 300 + lines.length * INTRO_LINE);
+    const frame = (): void => {
+      if (over) return;
+      const t = music.themeTime ?? (performance.now() - since) / 1000;
+      film.at(t);
+      lines.forEach((l, i) => l.classList.toggle('on', t >= LINES_AT[i]![0] && t < LINES_AT[i]![1]));
+      name.classList.toggle('on', t >= FANFARES[2] - 0.1 && t < FILM_END - 4);
+      if (t >= FILM_END) { done(); return; }
+      requestAnimationFrame(frame);
+    };
+    frame();
     addEventListener('keydown', done); menu.addEventListener('pointerdown', done);
   }
   // (Which of the first screens is up: where the globe behind stands, game.css.)

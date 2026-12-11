@@ -29,7 +29,7 @@ export function creditsHtml(): string {
     <span class="label">Sounds of the fight</span>
     <p class="note">Recordings given to the public domain on Freesound by ${RECORDISTS.map(esc).join(', ')}.</p>
     <span class="label">Paintings</span>
-    <div class="names">${art}</div>
+    <div class="names">${art}<div><b>Thomas Cole</b><span>The Architect's Dream, 1840<small>Toledo Museum of Art · behind the menu</small></span></div></div>
     <span class="label">Also</span>
     <p class="note">Ground textures from Poly Haven (public domain). Drawn with three.js (MIT). Set in JetBrains Mono (SIL Open Font License).</p>`;
 }
