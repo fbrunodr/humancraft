@@ -16,7 +16,7 @@ import { cityGround } from './terraform.ts';
 import { makeWaterMaterial, makeWaterOccluder, WATER_OCCLUDER_SUNK, SKY_COLOR, type WaterMaterial } from './water.ts';
 import { WalkCamera } from './walk.ts';
 import { makeSky, makeHalo, installHaze, HAZE, HAZE_DENSITY, DISTANCE_HAZE, AIR } from './sky.ts';
-import { YEAR, yearTurn, landPhase, sunDistance, sunHeight, skyAt, newSky, groundSeason, plantSeason } from './seasons.ts';
+import { YEAR, yearTurn, landPhase, sunDistance, sunHeight, skyAt, newSky, groundSeason, plantSeason, PLAINS_GRASS_COLORS } from './seasons.ts';
 import { makeWeather, type Weather } from './weather.ts';
 import { buildPropGeometry, catalogEntry, turfFarGeometry, CATALOG, CATALOG_KINDS, type CatalogKind, type Layer } from './propCatalog.ts';
 import { FLORA_KEEP } from './floraData.ts';
@@ -95,7 +95,11 @@ const TURF_ROCK = [0.3, 0.0098] as const;
 // Far off (where trees take their far models) one clump of turf in this many is drawn, in its far model: larger, a single card (propCatalog.ts turfFarGeometry).
 const TURF_FAR_EVERY = 4;
 // The most of a tile's candidate clumps of turf that are kept (grassCover).
+// The plains' turf's colour (placeTurf): their season's grass's (seasons.ts), between its two.
+const PLAINS_TURF = new THREE.Color(PLAINS_GRASS_COLORS[0]).lerp(new THREE.Color(PLAINS_GRASS_COLORS[1]), 0.5);
 const GRASS_MOST = 0.75;
+// The plains' share of a grassland's turf (grassCover): sparse clumps on open ground.
+const GRASS_PLAINS = 0.5;
 // The improvements whose ground is fields, rows or paddies: no tree stands on them (placeProps).
 const CULTIVATED: ReadonlySet<string> = new Set(['farm', 'plantation', 'wetland']);
 // The canopy trees to a tile that leave no room for grass under them (grassCover).
@@ -390,7 +394,8 @@ export class GlobeRenderer {
   // (`barkScale`: what the flora's models are drawn at, against their catalog's size: the bark keeps its grain.)
   private readonly barkScale = { value: 1 };
   private readonly yearPhase = { value: 0 }; // (the land's year, for the shaders: seasons.ts landPhase)
-  private readonly floraUniforms = { time: this.floraTime, year: this.yearPhase, cropFar: this.cropFar, eye: { value: new THREE.Vector3() }, barkScale: this.barkScale };
+  private readonly seasonPatch = { value: 50 }; // (a tile's radius, upside down: the rains' patches, seasons.ts)
+  private readonly floraUniforms = { time: this.floraTime, year: this.yearPhase, patch: this.seasonPatch, cropFar: this.cropFar, eye: { value: new THREE.Vector3() }, barkScale: this.barkScale };
   private readonly propMat = makePropMaterial(0, 0.85, this.sunDir, this.floraUniforms);
   private readonly floraDepth = makeFloraDepthMaterial(this.floraUniforms);
   private shadowsDirty = true;
@@ -682,6 +687,7 @@ export class GlobeRenderer {
     geo.setAttribute('unexplored', new THREE.BufferAttribute(new Float32Array(V).fill(1), 1));
     geo.setAttribute('dim', new THREE.BufferAttribute(new Float32Array(V), 1));
 
+    this.seasonPatch.value = 1 / params.r0;
     this.terrainMat = makeTerrainMaterial({
       year: this.yearPhase, tileTex: this.tileTex, fanTex,
       r0: params.r0, fine: FINE_MAX * params.r0, fineFreq: 1 / (FINE_WAVELENGTH * params.r0),
@@ -1565,7 +1571,8 @@ export class GlobeRenderer {
     const main = GROUND_COVERS.reduce((a, k) => ((cover[k] ?? 0) > (cover[a] ?? 0) ? k : a));
     if (g.isWater(t)) return 0;
     const open = Math.max(0, 1 - this.vegetation.woods(t) / GRASS_WOODS);
-    const base = g.feature[t] === 'floodplain' ? GRASS_MOST : main === 'grass' || main === 'dry' ? 0.95 * GRASS_MOST : 0.32 * GRASS_MOST;
+    // (The plains, whose ground is dry grass: half as much as a grassland's.)
+    const base = g.feature[t] === 'floodplain' ? GRASS_MOST : main === 'grass' ? 0.95 * GRASS_MOST : main === 'dry' ? 0.95 * GRASS_PLAINS * GRASS_MOST : 0.32 * GRASS_MOST;
     return Math.max(0.05, base * open);
   }
 
@@ -1614,9 +1621,10 @@ export class GlobeRenderer {
         if (lv.ground - lv.water < TURF_BEACH && smp.w[0]! * shore[smp.v[0]!]! + smp.w[1]! * shore[smp.v[1]!]! + smp.w[2]! * shore[smp.v[2]!]! > 0.1) continue;
         if (!this.cityProps.offRoads(d)) continue;
         // (Its colour: the ground's there, graded (gGrade) and mottled as the shader has it.)
-        const c = this.baseColors[u]!, l0 = 0.3 * c.r + 0.55 * c.g + 0.15 * c.b;
+        // (The plains' turf stands only while their ground is under its season's grass, seasons.ts: in that grass's colour.)
+        const c = (this.looks[u]!.ground.cover.dry ?? 0) >= 0.5 ? PLAINS_TURF : this.baseColors[u]!, l0 = 0.3 * c.r + 0.55 * c.g + 0.15 * c.b;
         const base = [(l0 + (c.r - l0) * 0.62) * 1.06, l0 + (c.g - l0) * 0.62, (l0 + (c.b - l0) * 0.62) * 0.82] as const, lum = 0.3 * base[0] + 0.55 * base[1] + 0.15 * base[2];
-        const m = [1.7, 1.42, 0.62].map((s, j) => { const x = base[j]! + (lum * s - base[j]!) * 0.7 * straw; return x + (base[j]! * [0.6, 0.84, 0.55][j]! - x) * 0.8 * lush; });
+        const m = [1.7, 1.42, 0.62].map((s, j) => { const x = base[j]! + (lum * s - base[j]!) * 0.7 * (c === PLAINS_TURF ? 0 : straw); return x + (base[j]! * [0.6, 0.84, 0.55][j]! - x) * 0.8 * lush; });
         // (And the pull of water on it, as on the ground under it: terrainMaterial.ts WATER_PULL.)
         const wet = smp.w[0]! * moist[smp.v[0]!]! + smp.w[1]! * moist[smp.v[1]!]! + smp.w[2]! * moist[smp.v[2]!]!;
         for (let j = 0; j < 3; j++) m[j] = m[j]! * (WATER_PULL.dry[j]! + (WATER_PULL.lush[j]! - WATER_PULL.dry[j]!) * wet);
@@ -1771,7 +1779,7 @@ export class GlobeRenderer {
       const add = (p: PlacedProp, dim: number, t: number) => {
         let l = lists.get(p.kind);
         if (!l) { l = []; lists.set(p.kind, l); }
-        l.push({ p, dim, season: plantSeason(p.kind, g.biome[t]!) });
+        l.push({ p, dim, season: plantSeason(p.kind, g.biome[t]!, g.feature[t] ?? null) });
       };
       for (const t of chunk.tiles) {
         if (!g.explored[t]) continue;

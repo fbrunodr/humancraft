@@ -66,7 +66,7 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
     v('Gobi', 25, [['saxaul', 25], ['dryBush', 20], ['grassTuft', 20, FEATHER], ['boulder', 35]]),
   ] },
   steppe: { variants: [
-    v('Steppe', 85, [['shrub', 5], ['grassTuft', 72, FEATHER], ['flowers', 15], ['boulder', 8]]),
+    v('Steppe', 47, [['shrub', 5], ['grassTuft', 66, FEATHER], ['flowers', 14], ['boulder', 15]]),
   ] },
   // (The cool climates' two, then the hot climates' two: terrain.ts KIND_LOOKS.)
   prairie: { variants: [
@@ -80,7 +80,7 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
     v('Maple-birch', 140, [['beechMaple', 35, AUTUMN], ['birch', 18], ['pine', 10], ['spruce', 5], ['shrub', 8], ['berryBush', 3], ['fernClump', 10], ['fallenLog', 6], ['boulder', 5]], { trees: 2 }),
   ] },
   mediterranean: { variants: [
-    v('Scrub', 105, [['olive', 20], ['cypress', 8], ['stonePine', 8], ['shrub', 26, LAUREL], ['flowers', 10], ['grassTuft', 17], ['boulder', 9], ['tor', 2]], { trees: 0.3 }),
+    v('Scrub', 78, [['olive', 27], ['cypress', 11], ['stonePine', 11], ['shrub', 17, LAUREL], ['flowers', 7], ['grassTuft', 12], ['boulder', 12], ['tor', 3]], { trees: 0.15 }),
   ] },
   hotDesert: { variants: [
     v('Dunes', 7, [['dryBush', 80], ['grassTuft', 20, SPINIFEX]]),
@@ -88,8 +88,8 @@ export const BIOME_FLORA: Record<BiomeKey, FloraSet> = {
     v('Succulent desert', 25, [['dragonTree', 8], ['euphorbia', 20], ['dryBush', 42], ['boulder', 20], ['tor', 10]]),
   ] },
   savanna: { variants: [
-    v('Savanna', 95, [['acacia', 22], ['baobab', 2], ['shrub', 9], ['tallGrass', 61, GOLDEN], ['termiteMound', 2], ['boulder', 3], ['tor', 1]], { trees: 0.4 }),
-    v('Cerrado', 95, [['beechMaple', 12, DRY], ['fanPalm', 8], ['shrub', 30, TWISTED], ['tallGrass', 45, GOLDEN], ['termiteMound', 3], ['boulder', 2]], { trees: 0.45 }),
+    v('Savanna', 62, [['acacia', 34], ['baobab', 3], ['shrub', 8], ['tallGrass', 46, GOLDEN], ['termiteMound', 3], ['boulder', 4], ['tor', 2]], { trees: 0.2 }),
+    v('Cerrado', 59, [['beechMaple', 19, DRY], ['fanPalm', 13], ['shrub', 24, TWISTED], ['tallGrass', 36, GOLDEN], ['termiteMound', 5], ['boulder', 3]], { trees: 0.22 }),
   ] },
   jungle: { variants: [
     // (Three tiers: a dark skirt of ferns, shrubs and tree ferns; the canopy; an emergent here and there.)

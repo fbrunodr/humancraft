@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SEASON_GLSL } from './seasons.ts';
+import { SEASON_COLORS, SEASON_GLSL } from './seasons.ts';
 import { NOISE_SIZE, noiseData } from './fineNoise.ts';
 import type { ImprovementKey } from './cities.ts';
 import type { CropRegion } from './rural/look.ts';
@@ -204,6 +204,9 @@ const SPOIL_FAR_SCALE = '0.2', SPOIL_FAR = '1.1', SPOIL_FAR_RELIEF = '1.6';
 const GROUND_GLSL = /* glsl */ `
 vec3 gN;
 float gGrow; // how much of the ground here is a growing cover (groundColor)
+float gRain = 0.0; // how much of the plains' dry ground is under grass here, in its season (seasons.ts), and that grass's colour
+vec3 gRainColor = vec3(0.0);
+vec3 gPlains; float gPlainsShare; // the plains' ground alone (its dry ground and its grass), as laid into groundColor's colour, and its share
 vec3 gQ, gBw;
 vec3 gQx, gQy; // gQ's change to the next pixel right and up (worked out once, outside every branch)
 float gTpp; // ground texels per pixel at the usual scale
@@ -274,7 +277,10 @@ vec3 groundColor(vec3 c, vec3 soilC, vec4 s0, vec4 s1, vec4 s2, vec3 P) {
   // (Only the layers that weigh are read: one, away from borders.)
   gLayer(s1.y / total, ${GROUND_LAYER.soil}.0, soilC, false, col);
   gLayer(s1.z / total, ${GROUND_LAYER.sand}.0, mix(c, vec3(0.84, 0.75, 0.56), 0.6), false, col);
-  gLayer(s1.x / total, ${GROUND_LAYER.dry}.0, mix(c, vec3(0.6, 0.55, 0.4), 0.25), false, col);
+  vec3 beforePlains = col;
+  gLayer(s1.x * (1.0 - gRain) / total, ${GROUND_LAYER.dry}.0, mix(c, vec3(0.6, 0.55, 0.4), 0.25), false, col);
+  gLayer(s1.x * gRain / total, ${GROUND_LAYER.grass}.0, gRainColor, false, col);
+  gPlains = col - beforePlains; gPlainsShare = s1.x / total;
   gLayer(s0.w / total, ${GROUND_LAYER.grass}.0, c, false, col);
   gLayer(s2.x / total, ${GROUND_LAYER.moss}.0, mix(c, vec3(0.33, 0.42, 0.2), 0.45) * 0.9, false, col);
   gLayer(s1.w / total, ${GROUND_LAYER.litter}.0, mix(mix(soilC * 0.8, vec3(0.36, 0.29, 0.18), 0.5), c, 0.15), false, col);
@@ -288,6 +294,7 @@ vec3 groundColor(vec3 c, vec3 soilC, vec4 s0, vec4 s1, vec4 s2, vec3 P) {
     float lie = 0.55 * tFbm(P / (1.9 * uR0) + 3.3, 2) + 0.45 * tFbm(P / (0.42 * uR0) + 8.1, 2);
     float grain = (tFbm(P / (0.06 * uR0) + 1.7, 2) - 0.5) * tFade(1.0 / (0.06 * uR0));
     col *= 1.0 + growing * (0.28 * (lie - 0.5) + 0.14 * grain);
+    gPlains *= 1.0 + growing * (0.28 * (lie - 0.5) + 0.14 * grain);
   }
   return col;
 }
@@ -516,6 +523,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
   const compile = (shader: THREE.WebGLProgramParametersWithUniforms, holed: boolean) => {
     shader.uniforms['uTime'] = uTime;
     shader.uniforms['uYear'] = paint.year;
+    shader.uniforms['uPatch'] = { value: 1 / paint.r0 };
     shader.uniforms['uTileTex'] = { value: paint.tileTex };
     shader.uniforms['uFanTex'] = { value: paint.fanTex };
     shader.uniforms['uNoise'] = { value: noise };
@@ -605,6 +613,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
         // One of the (up to four) tiles that reach a pixel, taken into the mix: wk its weight, sk its soft
         // (unsharpened) weight, id its number. (Called once a tile, with the weights by name: a loop over the four
         // that indexes them by its counter costs far more on some GPUs than what it holds.)
+        vec4 tP19; float tPw, tPmed; // (the plains' tiles' own season rows, their weight, and how much of it answers as scrub: seasons.ts)
         vec4 tM0, tM1, tM2, tM3, tM4, tM19, tG0, tG1, tG2, tC0, tH0, tH1, tH2;
         float tLs, tLandShare, tSoftSum, tSoftWater;
         void tileIn(float wk, float sk, float id) {
@@ -613,7 +622,10 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
             vec4 r0 = tileRow(tt, 0), r4 = tileRow(tt, 4), r10 = tileRow(tt, 10), r11 = tileRow(tt, 11), r12 = tileRow(tt, 12);
             if (wk > 0.001) {
               tM0 += wk * r0; tM1 += wk * tileRow(tt, 1); tM2 += wk * tileRow(tt, 2);
-              tM3 += wk * tileRow(tt, 3); tM4 += wk * r4; tM19 += wk * tileRow(tt, 19);
+              tM3 += wk * tileRow(tt, 3); tM4 += wk * r4;
+              vec4 r19 = tileRow(tt, 19);
+              tM19 += wk * r19;
+              if (r11.x > 0.5) { tPw += wk; tP19 += wk * r19; tPmed += wk * max(-r19.x, 0.0); }
               tG0 += wk * r10; tG1 += wk * r11; tG2 += wk * r12;
             }
             float land = 1.0 - step(0.9, r0.a);
@@ -665,7 +677,7 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
           // doesn't bleed ashore; the sharpened mix stays where water is.)
           // Wetness and coast data come from the soft (unsharpened) weights
           // too, so shores keep a gradient. (Each tile's rows read once, for all three: tileIn.)
-          tM0 = vec4(0.0); tM1 = vec4(0.0); tM2 = vec4(0.0); tM3 = vec4(0.0); tM4 = vec4(0.0); tM19 = vec4(0.0);
+          tM0 = vec4(0.0); tM1 = vec4(0.0); tM2 = vec4(0.0); tM3 = vec4(0.0); tM4 = vec4(0.0); tM19 = vec4(0.0); tP19 = vec4(0.0); tPw = 0.0; tPmed = 0.0;
           tG0 = vec4(0.0); tG1 = vec4(0.0); tG2 = vec4(0.0); tC0 = vec4(0.0); tH0 = vec4(0.0); tH1 = vec4(0.0); tH2 = vec4(0.0);
           tLs = 0.0; tLandShare = 0.0; tSoftSum = 0.0; tSoftWater = 0.0;
           vWet = 0.0;
@@ -676,6 +688,12 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
           vWaterShare = softWater / max(softSum, 0.0001);
           float wsum = w.x * step(0.001, w.x) + w.y * step(0.001, w.y) + w.z * step(0.001, w.z) + w.w * step(0.001, w.w);
           m0 /= wsum; m1 /= wsum; m2 /= wsum; m3 /= wsum; m4 /= wsum; m19 /= wsum;
+          // (The seasons of the plains' tiles here and of the others, each its own: a border between two lands whose
+          // seasons differ shows each side's ground in its own season, not a strip in neither.)
+          float plainsMed = tPmed / max(tPw, 0.0001);
+          vec4 plainsRow = tP19 / max(tPw, 0.0001), otherRow = (tM19 - tP19) / max(wsum - tPw, 0.0001);
+          plainsRow.x += plainsMed;
+          otherRow.x = max(otherRow.x, 0.0);
           g0 /= wsum; g1 /= wsum; g2 /= wsum;
           if (ls > 0.001) {
             float k = landShare / wsum;
@@ -700,11 +718,29 @@ export function makeTerrainMaterial(paint: PaintUniforms): TerrainMaterial {
             snowCover = smoothstep(-0.00015, 0.00015, edge) * (1.0 - smoothstep(0.16, 0.3, steepness));
           }
           if (snowy) snowCover = max(snowCover, seasonSnow(season, snowNoise, m19.w) * (1.0 - smoothstep(0.16, 0.3, steepness)));
+          // The plains' grass (seasons.ts): in its season their dry ground goes under grass, in wide patches, the
+          // wetter ground first (near water above all), all of it at the season's height; it yellows as it ends.
+          gRain = 0.0;
+          float plainsW = plainsRow.y + plainsRow.x + plainsMed;
+          if (g1.x > 0.02 && plainsW > 0.02) {
+            vec2 grassy = seasonPlains(season, plainsRow.x, plainsMed, plainsRow.y);
+            if (grassy.x > 0.001) {
+              float wet = clamp(seasonPatch(P) + 0.3 * vMoist + 0.1 * (tFbm(P / (0.07 * uR0) + 4.4, 2) - 0.5) * tFade(1.0 / (0.07 * uR0)), 0.1, 0.9);
+              gRain = seasonGrass(wet, grassy.x) * min(1.0, 2.0 * plainsW);
+              if (gRain > 0.001) gRainColor = mix(mix(${SEASON_COLORS.rainGrass}, ${SEASON_COLORS.rainGrassPale}, tNoise(P / (0.9 * uR0) + 5.1)), ${SEASON_COLORS.yellowed}, 0.5 * grassy.y * (1.0 - 0.6 * vMoist));
+            }
+          }
           vec3 ground = groundColor(m0.rgb, g0.rgb, g0, g1, g2, P);
           // The pull of water (surface.ts moist): its growing covers lusher near any water, drier far from it. A slow shift of its own colour, no other material.
           ground *= mix(vec3(1.0), mix(vec3(${WATER_PULL.dry.join(', ')}), vec3(${WATER_PULL.lush.join(', ')}), vMoist), gGrow);
           // (Its ground through the year: seasons.ts.)
-          ground = seasonGround(ground, m19, season);
+          {
+            vec3 plainsC = gPlains * mix(vec3(1.0), mix(vec3(${WATER_PULL.dry.join(', ')}), vec3(${WATER_PULL.lush.join(', ')}), vMoist), gGrow), otherC = ground - plainsC;
+            float ps = clamp(gPlainsShare, 0.0, 1.0);
+            ground = vec3(0.0);
+            if (ps > 0.01) ground += ps * seasonGround(plainsC / ps, plainsRow, season, plainsMed, 1.0);
+            if (ps < 0.99) ground += (1.0 - ps) * seasonGround(otherC / (1.0 - ps), otherRow, season, 0.0, 0.0);
+          }
           vec3 snowN = vec3(0.0);
           vec4 snowT = vec4(0.5);
           if (snowCover > 0.001) snowT = gSample(${GROUND_LAYER.snow}.0, snowN, 0.5);

@@ -87,7 +87,9 @@ export const BIOME_SEASON: Record<BiomeKey, GroundSeason> = {
   steppe: gs(0.7, 0, 0.2, 0.8),
   prairie: gs(1, 0, 0.3, 0.9),
   temperateForest: gs(0.7, 0, 1, 0.9),
-  mediterranean: gs(-1, 0, 0, 0.2),
+  // (Scrub keeps the calendar of the lands beside it: grass from spring to autumn. Its own, a wet winter and a parched
+  // summer (a negative cold, which the shaders still know), read as a mistake next to a grassland green in summer.)
+  mediterranean: gs(0.7, 0, 0, 0.2),
   hotDesert: STILL,
   savanna: gs(0, 1, 0, 0),
   jungle: STILL,
@@ -102,33 +104,40 @@ export function groundSeason(biome: BiomeKey, feature: FeatureKey | null, mounta
 // How a plant answers the year (the plants' shader, by each one's own place):
 //   0 not at all; 1 sheds its leaves in the cold (fresh in spring, gold and
 //   red in autumn, bare in winter); 2 sheds them in the dry season; 3 grass
-//   and herbs, green then straw, by the cold; 4 by the rains; 5 an
-//   evergreen that carries the snow.
-export const PLANT = { still: 0, cold: 1, dry: 2, grass: 3, rainGrass: 4, conifer: 5 } as const;
+//   and herbs, green then straw, by the cold; 5 an evergreen that carries
+//   the snow; 4, 6, 7 the grass and herbs of the plains, which stand only
+//   while their ground is under grass (seasonPlains): by the rains
+//   (savanna), by the cold (steppe), in the wet winter (scrub).
+export const PLANT = { still: 0, cold: 1, dry: 2, grass: 3, rainGrass: 4, conifer: 5, steppeGrass: 6, scrubGrass: 7 } as const;
 const PLANT_KIND: Partial<Record<CatalogKind, number>> = {
   beechMaple: PLANT.cold, oak: PLANT.cold, birch: PLANT.cold, willow: PLANT.cold, poplar: PLANT.cold, larch: PLANT.cold, baldCypress: PLANT.cold, berryBush: PLANT.cold, shrub: PLANT.cold,
   acacia: PLANT.dry, baobab: PLANT.dry,
   grassTuft: PLANT.grass, turf: PLANT.grass, tallGrass: PLANT.grass, pampasGrass: PLANT.grass, flowers: PLANT.grass, fernClump: PLANT.grass, cottonGrass: PLANT.grass, reeds: PLANT.grass, cattail: PLANT.grass,
   fir: PLANT.conifer, spruce: PLANT.conifer, pine: PLANT.conifer, stonePine: PLANT.conifer, giantCedar: PLANT.conifer, cypress: PLANT.conifer, juniper: PLANT.conifer, araucaria: PLANT.conifer, kauri: PLANT.conifer,
 };
-// (In the lands of the rains, grass and trees follow them.)
+// (In the lands of the rains, trees follow them; the plains' grass follows its ground's grass, but where a feature
+// (a floodplain, an oasis) keeps the ground green all year.)
 const RAINY: ReadonlySet<BiomeKey> = new Set<BiomeKey>(['savanna']);
-export function plantSeason(kind: string, biome: BiomeKey): number {
+const PLAINS_GRASS: Partial<Record<BiomeKey, number>> = { savanna: PLANT.rainGrass, steppe: PLANT.steppeGrass, mediterranean: PLANT.steppeGrass };
+export function plantSeason(kind: string, biome: BiomeKey, feature: FeatureKey | null = null): number {
   const k = PLANT_KIND[kind as CatalogKind] ?? PLANT.still;
-  if (!RAINY.has(biome)) return k;
-  return k === PLANT.grass ? PLANT.rainGrass : k === PLANT.cold ? PLANT.dry : k;
+  if (k === PLANT.grass) return feature ? k : PLAINS_GRASS[biome] ?? k;
+  return RAINY.has(biome) && k === PLANT.cold ? PLANT.dry : k;
 }
 
 // The level of flat land, and a step of height (hills about one above it,
 // mountains two): the higher, the longer the winter (relief.ts).
 const LOW = 0.008, STEP = 0.006;
 const v3 = (hex: number) => { const k = new THREE.Color(hex); return `vec3(${k.r.toFixed(4)}, ${k.g.toFixed(4)}, ${k.b.toFixed(4)})`; };
+// The plains' grass in its season, from its deeper to its paler (the ground's shader; their turf's colour, render.ts).
+export const PLAINS_GRASS_COLORS = [0xb09a26, 0xcaae38] as const;
 // (Colours, as the shaders work in: linear.)
-export const SEASON_COLORS = { straw: v3(0xb8a268), fresh: v3(0xb7d96a), russet: v3(0xa0602c), gold: v3(0xd2a12a), red: v3(0xb8482a), twig: v3(0x6f6456), yellowed: v3(0xa89a52), snow: v3(0xeef2f6) };
+export const SEASON_COLORS = { straw: v3(0xb8a268), fresh: v3(0xb7d96a), russet: v3(0xa0602c), gold: v3(0xd2a12a), red: v3(0xb8482a), twig: v3(0x6f6456), yellowed: v3(0xa89a52), snow: v3(0xeef2f6), rainGrass: v3(PLAINS_GRASS_COLORS[0]), rainGrassPale: v3(PLAINS_GRASS_COLORS[1]) };
 // The season at a point of the globe `P` (world space, the globe at the origin), for both shaders.
 // `uYear`: landPhase.
 export const SEASON_GLSL = /* glsl */ `
 uniform float uYear;
+uniform float uPatch; // a tile's radius, upside down (the patches below are so many tiles wide)
 struct Season {
   float summer; // how far into its summer the place is: 1 midsummer, -1 midwinter
   float yr;     // where in its own year: 0 as spring begins, 0.25 midsummer, 0.5 as autumn begins, 0.75 midwinter
@@ -160,17 +169,47 @@ float seasonFlush(float y) { return smoothstep(-0.08, 0.03, y) * (1.0 - smoothst
 float seasonAutumn(float y) { return smoothstep(0.4, 0.5, y) * (1.0 - smoothstep(0.58, 0.7, y)); }
 // How much snow lies (n: noise, 0..1, to rag its edge; share: how much of it this ground takes).
 float seasonSnow(Season s, float n, float share) { return smoothstep(0.12, -0.08, s.warmth + (n - 0.5) * 0.14 + (1.0 - share) * 0.12) * smoothstep(0.0, 0.3, share); }
+// The plains' grass (savanna, steppe, scrub): in their growing season their dry ground is under grass, a golden
+// yellow of its own (no grassland's green: the two lands are told apart by colour all year). It comes in wide patches,
+// the wetter ground first, until all of it is under grass, and goes the same way as the season ends.
+float seasonHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float seasonNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(seasonHash(i), seasonHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(seasonHash(i + vec3(0.0, 1.0, 0.0)), seasonHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(seasonHash(i + vec3(0.0, 0.0, 1.0)), seasonHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(seasonHash(i + vec3(0.0, 1.0, 1.0)), seasonHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+// How wet the ground lies at a place, 0..1 (patches of a tile and more).
+float seasonPatch(vec3 P) { vec3 q = normalize(P) * uPatch; return 0.65 * seasonNoise(q / 1.3 + 7.3) + 0.35 * seasonNoise(q / 0.45 + 2.1); }
+// How far the plains' grass has come, 0..1 (x), and how far it has gone to seed and yellowed (y), by what the land
+// answers to (cold, rain: as GroundSeason): the rains (up over their first turns, held through them, down slowly after
+// their end), the cold likewise from spring to autumn, or (med) the scrub's wet winter. (Where no season
+// shows, on the equator or in the warm latitudes, all of it: grass all year.)
+float seasonSpell(float y) { return smoothstep(-0.04, 0.13, y) * (1.0 - smoothstep(0.38, 0.62, y)); }
+vec2 seasonPlains(Season s, float cold, float med, float rain) {
+  float w = rain + cold + med;
+  if (w < 0.001) return vec2(0.0);
+  float yl = seasonGrowing(s, 0.0), yh = seasonGrowing(s, 0.2);
+  vec2 r = vec2(mix(1.0, seasonSpell(yl), s.rain), smoothstep(0.3, 0.5, yl) * s.rain);
+  vec2 c = vec2(mix(1.0, seasonSpell(yh), s.cold), smoothstep(0.3, 0.5, yh) * s.cold);
+  vec2 m = vec2(mix(1.0, min(1.0, smoothstep(0.6, 0.78, s.yr) + 1.0 - smoothstep(0.04, 0.2, s.yr)), s.cold), smoothstep(0.0, 0.16, s.yr) * (1.0 - step(0.5, s.yr)) * s.cold);
+  return (rain * r + cold * c + med * m) / w;
+}
+// How much of a place of wetness "wet" is under grass, its season so far along (all of it, at its height).
+float seasonGrass(float wet, float far) { float th = 1.0 - far; return smoothstep(th - 0.09, th + 0.09, wet) * smoothstep(0.0, 0.1, far); }
 // A ground's colour through the year (row: its GroundSeason, as the tile table has it: cold, rain, russet,
 // snow): a flush of fresh green in spring, straw while it lies dormant (the cold's winter, the tropics'
 // dry season; Mediterranean scrub the other way round: parched in summer), russet in autumn where leaves fall.
-vec3 seasonGround(vec3 ground, vec4 row, Season s) {
-  if (abs(row.x) + row.y + row.z < 0.01) return ground;
+// (med: how much it answers the other way round, the row's cold then none of that; plains: 1 for the plains' dry
+// ground, which takes no flush: its season is its grass, seasonPlains.)
+vec3 seasonGround(vec3 ground, vec4 row, Season s, float med, float plains) {
+  if (row.x + row.y + row.z + med < 0.01) return ground;
   float yh = seasonGrowing(s, 0.2), yl = seasonGrowing(s, 0.0), lum = dot(ground, vec3(0.3, 0.55, 0.15));
-  float coldA = abs(row.x) * s.cold, rainA = row.y * s.rain, med = step(row.x, -0.001);
-  float dormant = mix(seasonDormant(yh), smoothstep(0.1, 0.24, s.yr) * (1.0 - smoothstep(0.5, 0.64, s.yr)), med);
-  float flush = mix(seasonFlush(yh), min(1.0, smoothstep(0.66, 0.8, s.yr) + 1.0 - smoothstep(0.02, 0.14, s.yr)) * 0.6, med);
-  ground = mix(ground, ${SEASON_COLORS.straw} * (0.5 + 1.2 * lum), 0.78 * min(1.0, dormant * coldA + seasonDormant(yl) * rainA));
-  ground = mix(ground, ${SEASON_COLORS.fresh} * (0.35 + 1.5 * lum), 0.3 * min(1.0, flush * coldA + seasonFlush(yl) * rainA));
+  float coldA = row.x * s.cold, rainA = row.y * s.rain, medA = med * s.cold;
+  float dormant = seasonDormant(yh) * coldA + smoothstep(0.1, 0.24, s.yr) * (1.0 - smoothstep(0.5, 0.64, s.yr)) * medA + seasonDormant(yl) * rainA;
+  float flush = seasonFlush(yh) * coldA + min(1.0, smoothstep(0.66, 0.8, s.yr) + 1.0 - smoothstep(0.02, 0.14, s.yr)) * 0.6 * medA;
+  ground = mix(ground, ${SEASON_COLORS.straw} * (0.5 + 1.2 * lum), 0.78 * min(1.0, dormant));
+  ground = mix(ground, ${SEASON_COLORS.fresh} * (0.35 + 1.5 * lum), 0.3 * (1.0 - plains) * min(1.0, flush));
   return mix(ground, ${SEASON_COLORS.russet} * (0.55 + 1.1 * lum), 0.55 * seasonAutumn(yh) * row.z * s.cold);
 }
 `;

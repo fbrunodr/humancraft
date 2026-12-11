@@ -181,6 +181,7 @@ const sprayTexture = (): THREE.DataTexture => (sprayTex ??= drawnTexture(LEAF_TE
 // crops (cardUv z 2) shrink away with distance from the eye (the camera, uEye).
 export interface FloraUniforms {
   time: { value: number };
+  patch?: { value: number }; // a tile's radius, upside down (the rains' patches: seasons.ts)
   year?: { value: number }; // the land's year (seasons.ts landPhase): none, a plant keeps its summer's look
   flat?: { value: number };  // 1 where there is no globe (the Gallery): each plant's latitude then rides with its kind (leafTint.a: kind + degrees north / 100)
   cropFar?: { value: number };
@@ -202,6 +203,7 @@ const FLORA_VERTEX_DECL = `
 const FLORA_SEASON = `
   vec3 leafNow = leafTint.rgb;
   vBare = 0.0;
+  float seasonGone = 0.0; // (1: not there this season, FLORA_VERTEX)
   #ifdef USE_INSTANCING
     if (leafTint.a > 0.5) {
       vec3 so = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
@@ -226,8 +228,11 @@ const FLORA_SEASON = `
         leafNow = mix(leafNow, leafNow * vec3(1.1, 1.2, 0.8), seasonFlush(yh) * sn.cold);
         leafNow = mix(leafNow, ${SEASON_COLORS.straw}, 0.8 * seasonDormant(yh) * sn.cold);
         leafNow = mix(leafNow, ${SEASON_COLORS.snow}, 0.75 * snow);
-      } else if (kind < 4.5) {
-        leafNow = mix(leafNow, ${SEASON_COLORS.straw}, 0.8 * seasonDormant(yl) * sn.rain);
+      } else if (kind < 4.5 || kind > 5.5) {
+        // (The plains' grass and herbs: there only where and while their ground is under grass, yellowing with it.)
+        vec2 grassy = seasonPlains(sn, kind > 5.5 && kind < 6.5 ? 1.0 : 0.0, kind > 6.5 ? 1.0 : 0.0, kind < 4.5 ? 1.0 : 0.0);
+        leafNow = mix(leafNow, ${SEASON_COLORS.straw}, 0.6 * grassy.y);
+        seasonGone = 1.0 - step(0.5, seasonGrass(clamp(seasonPatch(so), 0.1, 0.9), grassy.x));
       } else {
         leafNow = mix(leafNow, ${SEASON_COLORS.snow}, 0.5 * snow);
       }
@@ -241,6 +246,7 @@ const FLORA_VERTEX = `
   #ifdef USE_INSTANCING
     // Wind: leaves sway with their height in the model, each prop in its own phase.
     {
+      transformed *= 1.0 - seasonGone;
       vec3 o = instanceMatrix[3].xyz;
       float ph = dot(o, vec3(4100.0, 3700.0, 2900.0));
       float gust = sin(uTime * 1.7 + ph) + 0.5 * sin(uTime * 2.9 + ph * 1.3);
@@ -292,7 +298,7 @@ export const cardTextures = (): Record<string, THREE.IUniform> => ({
   uLeaves: { value: sprayTexture() }, uBlades: { value: bladeTexture() }, uFronds: { value: frondTexture() }, uNeedles: { value: needleTexture() }, uFences: { value: fenceTexture() },
 });
 const floraUniforms = (f: FloraUniforms): Record<string, THREE.IUniform> => ({
-  uTime: f.time, uYear: f.year ?? { value: Math.PI / 2 }, uSeasonFlat: f.flat ?? { value: 0 }, uCropFar: f.cropFar ?? { value: 1e9 }, uEye: f.eye ?? { value: new THREE.Vector3() }, uBarkScale: f.barkScale ?? { value: 1 }, ...cardTextures(),
+  uTime: f.time, uYear: f.year ?? { value: Math.PI / 2 }, uPatch: f.patch ?? { value: 50 }, uSeasonFlat: f.flat ?? { value: 0 }, uCropFar: f.cropFar ?? { value: 1e9 }, uEye: f.eye ?? { value: new THREE.Vector3() }, uBarkScale: f.barkScale ?? { value: 1 }, ...cardTextures(),
 });
 // A card's texel: a fence (z 5, rural/models.ts), a conifer's needles (z
 // 4), a palm's frond (z 3), a crop's stalks (z 2, rural/models.ts) or a
@@ -715,7 +721,7 @@ export function makePropMaterial(bounce = 0, saturation = 0.6, sunDir?: THREE.Ve
           worldPosition = swayedWorld;
         #endif`)
       .replace('#include <color_vertex>', `#include <color_vertex>
-        ${flora ? FLORA_SEASON : 'vec3 leafNow = leafTint.rgb;'}
+        ${flora ? FLORA_SEASON : 'vec3 leafNow = leafTint.rgb; float seasonGone = 0.0;'}
         #ifdef USE_INSTANCING_COLOR
           vColor.xyz = mix(color.xyz, leafNow, leafMask) * instanceColor.xyz * (1.0 - min(0.85, leafShade * uCrownShade));
           ${flora ? 'vInst = instanceColor.xyz;' : ''}
