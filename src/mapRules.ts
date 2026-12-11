@@ -5,7 +5,7 @@
 import type { Globe } from './goldberg.ts';
 import type { MapData } from './mapgen.ts';
 import type { MapSizeKey } from './rules.ts';
-import { RIVER_GOLD, terrainYield, type BiomeKey, type FeatureKey, type Yields } from './terrain.ts';
+import { riverGold, terrainYield, type BiomeKey, type FeatureKey, type Yields } from './terrain.ts';
 
 // ---------- limits ----------
 
@@ -296,8 +296,9 @@ export function continentDeepGap(globe: Globe, map: Biomes, limits: MapLimits): 
 
 // What a tile yields, rivers included. The game and start placement share it.
 export function tileYieldOf(map: Pick<MapData, 'biome' | 'relief' | 'feature' | 'riverTile'>, t: number): Yields {
-  const y = terrainYield({ biome: map.biome[t], relief: map.relief[t], feature: map.feature[t] });
-  return map.riverTile[t] ? { ...y, gold: y.gold + RIVER_GOLD } : y;
+  const terrain = { biome: map.biome[t], relief: map.relief[t], feature: map.feature[t] };
+  const y = terrainYield(terrain), gold = riverGold(terrain, map.riverTile[t] === 1);
+  return gold ? { ...y, gold: y.gold + gold } : y;
 }
 
 // Yield value of the 19 tiles (radius 2) around a start.

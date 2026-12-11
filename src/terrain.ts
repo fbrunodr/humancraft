@@ -164,8 +164,10 @@ export function terrainYield(t: TileTerrain): Yields {
   return y(b.food + r.bonus.food, b.prod + r.bonus.prod, b.gold + r.bonus.gold);
 }
 
-// A tile beside a river gets fresh water and trade: +1 gold.
+// A tile beside a river gets fresh water and trade: +1 gold. Not where no one lives or works: a mountain, a glacier,
+// a volcano yield nothing, river or no.
 export const RIVER_GOLD = 1;
+export const riverGold = (t: TileTerrain, river: boolean): number => (river && t.relief !== 'mountains' && t.feature !== 'glacier' && t.feature !== 'volcano' ? RIVER_GOLD : 0);
 
 export function terrainMoveCost(t: TileTerrain): number {
   return Math.max(BIOMES[t.biome].move, RELIEFS[t.relief].move, t.feature ? FEATURES[t.feature].move : 1);

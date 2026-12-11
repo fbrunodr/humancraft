@@ -45,7 +45,7 @@
 
 import { RELIGION_KEYS, RELIGIONS, type ReligionKey } from './religion.ts';
 import type { TechKey } from './techs.ts';
-import { BIOMES, RIVER_GOLD, isWetland, kindOf, terrainYield, type BiomeKey, type TileTerrain, type Yields } from './terrain.ts';
+import { BIOMES, riverGold, isWetland, kindOf, terrainYield, type BiomeKey, type TileTerrain, type Yields } from './terrain.ts';
 
 // ---------- boroughs ----------
 
@@ -240,11 +240,11 @@ export const CENTER_BONUS = out({ food: 1, prod: 1, gold: 1, science: 1, culture
 export const CENTER_MIN = out({ food: 3, prod: 1, gold: 1 });
 export const FOOD_PER_CITIZEN = 2;
 
-const withRiver = (base: Output, river: boolean): Output => (river ? addOut(base, out({ gold: RIVER_GOLD })) : base);
+const withRiver = (base: Output, t: TileTerrain, river: boolean): Output => (riverGold(t, river) ? addOut(base, out({ gold: riverGold(t, river) })) : base);
 
 export function centerYield(t: TileTerrain, river: boolean): Output {
   const b = addOut(fromYields(terrainYield(t)), CENTER_BONUS);
-  return withRiver({ ...b, food: Math.max(CENTER_MIN.food, b.food), prod: Math.max(CENTER_MIN.prod, b.prod), gold: Math.max(CENTER_MIN.gold, b.gold) }, river);
+  return withRiver({ ...b, food: Math.max(CENTER_MIN.food, b.food), prod: Math.max(CENTER_MIN.prod, b.prod), gold: Math.max(CENTER_MIN.gold, b.gold) }, t, river);
 }
 
 // A worked tile's yield: its terrain, and what its improvement (`built`, if any)
@@ -252,7 +252,7 @@ export function centerYield(t: TileTerrain, river: boolean): Output {
 // (`extra`, effects.ts tileBonus; the tech that first builds it, its first +1).
 export function ruralYield(t: TileTerrain, river: boolean, built: ImprovementKey | null, extra: (k: ImprovementKey) => Output = () => ZERO): Output {
   const base = fromYields(terrainYield(t));
-  return withRiver(built ? addOut(base, extra(built)) : base, river);
+  return withRiver(built ? addOut(base, extra(built)) : base, t, river);
 }
 
 // ---------- specialists ----------
