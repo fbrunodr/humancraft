@@ -252,9 +252,9 @@ const SHADOW_NORMAL_TEXELS = 1.5;
 // How far the shadows' edges are blurred, in world units (the same however
 // much ground the map covers), and the most and least that is in texels.
 const SHADOW_BLUR = 0.0004, SHADOW_BLUR_TEXELS = [1, 3] as const;
-// The depth the shadow camera covers round the view (world units: the
-// ground in view, curving away, and what stands on it).
-const SHADOW_DEPTH = 1;
+// The most depth the shadow camera covers round the view (world units: the
+// ground in view, curving away, and what stands on it): the globe's own, from afar (updateSun).
+const SHADOW_DEPTH_MOST = 2.4;
 // The shadow map covers SHADOW_PAD times the ground in view, and is redrawn
 // once the view has moved SHADOW_SLACK of its half width, or the sun turned
 // SHADOW_TURN degrees (updateSun).
@@ -557,9 +557,9 @@ export class GlobeRenderer {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(SHADOW_MAP[this.resolution], SHADOW_MAP[this.resolution]);
     // (The bias is in the shadow camera's depth, 0..1 over its near..far: a
-    // tenth of a millimetre of world over SHADOW_DEPTH. Larger, short things,
+    // tenth of a millimetre of world over its depth, set with it: updateSun. Larger, short things,
     // houses, would cast nothing.)
-    this.sun.shadow.bias = -0.0001 / SHADOW_DEPTH;
+    this.sun.shadow.bias = -0.0001;
     this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.fill);
@@ -3033,8 +3033,12 @@ export class GlobeRenderer {
     this.shadowsDirty = false;
     const sc = this.sun.shadow.camera;
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;
-    // (A tight depth range round the view, the sun 3 away: precise depths.)
-    sc.near = 3 - SHADOW_DEPTH / 2; sc.far = 3 + SHADOW_DEPTH / 2;
+    // (Its depth, the sun 3 away: as deep as it is wide, and no deeper (precise depths up close). The sun stands
+    // at a slant, so the ground to one side of the view is nearer to it and to the other further, by up to as much
+    // as it lies away: a depth of one fixed size cut the far ground out of the map, its shadows ending on a line.)
+    const depth = Math.min(SHADOW_DEPTH_MOST, 2 * half + 0.1);
+    sc.near = 3 - depth / 2; sc.far = 3 + depth / 2;
+    this.sun.shadow.bias = -0.0001 / depth;
     sc.updateProjectionMatrix();
     // The normal offset follows the shadow map's texel size: enough to keep
     // slopes free of acne, small enough up close for houses to shadow the
