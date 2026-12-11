@@ -31,5 +31,5 @@ export function creditsHtml(): string {
     <span class="label">Paintings</span>
     <div class="names">${art}<div><b>Thomas Cole</b><span>The Architect's Dream, 1840<small>Toledo Museum of Art · behind the menu</small></span></div></div>
     <span class="label">Also</span>
-    <p class="note">The opening's stars from the Hipparcos and Tycho-2 catalogues (European Space Agency). Ground textures from Poly Haven (public domain). Drawn with three.js (MIT). Set in JetBrains Mono (SIL Open Font License).</p>`;
+    <p class="note">The opening's stars from the Hipparcos and Tycho-2 catalogues (European Space Agency). Its moon and world from NASA's maps (the Lunar Reconnaissance Orbiter's mosaic, the Blue Marble · public domain). Ground textures from Poly Haven (public domain). Drawn with three.js (MIT). Set in JetBrains Mono (SIL Open Font License).</p>`;
 }
