@@ -49,9 +49,25 @@ const DEV_TOOLS: readonly { href: string; name: string; what: string }[] = [
 ];
 const isCiv = (s: string): s is ArchCiv => CIVS.some((c) => c.name === s);
 
+// The intro's lines (the first screens, below).
+const INTRO: readonly string[] = [
+  'Ten thousand years ago, a people chose a place and stayed.',
+  'What they build, grow and believe from here is yours to decide.',
+  'One world, a whole globe of it. No two histories alike.',
+];
+// Tips for new players (what one who knows Civilization would get wrong here): shown on the first screen, one at a time.
+const TIPS: readonly string[] = [
+  '<b>Right button to move.</b> Select a unit with the left button; send it with the right.',
+  '<b>Cities do not defend themselves.</b> An empty city falls to whoever walks in. Keep a unit in it.',
+  '<b>Land grows by boroughs.</b> A wonder built beside a city claims the land around it, too.',
+];
+
 // The start screen: Play (then the game's setup: who to play as, the world, the rivals) or the dev tools.
 function showStartScreen(): void {
-  const menu = document.getElementById('start')!;
+  // (The screen: the globe behind (drawn: game.css), and what is shown over it, `menu`, written anew from screen to screen.)
+  const shell = document.getElementById('start')!;
+  shell.innerHTML = '<div class="globe"></div><div class="body"></div>';
+  const menu = shell.querySelector<HTMLElement>('.body')!;
   const params = new URLSearchParams(location.search);
   const TITLE = '<div class="title"><h1>Human craft</h1></div>';
   // (What is chosen is kept while going back and forth.)
@@ -67,8 +83,54 @@ function showStartScreen(): void {
   const on = (sel: string, f: (b: HTMLElement) => void) => menu.querySelectorAll<HTMLElement>(sel).forEach((b) => b.addEventListener('click', () => f(b)));
   const BACK = '<button class="back" data-go="home">‹ Back</button>';
 
+  // The first screen: the name alone, waiting for a key. (A browser plays no sound until the player has done
+  // something: the key, or the click, is what starts the music, audio.ts, at the theme's first bar.)
+  function title(): void {
+    front('title');
+    menu.innerHTML = '<div class="front"><div class="card0"><h1 class="word">Human craft</h1><p class="press">Press any key</p></div></div>';
+    const go = (e: Event): void => {
+      if (e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || ['Shift', 'Tab', 'CapsLock'].includes(e.key))) return;
+      removeEventListener('keydown', go); menu.removeEventListener('pointerdown', go);
+      intro();
+    };
+    addEventListener('keydown', go); menu.addEventListener('pointerdown', go);
+  }
+  // The intro: a few lines, one after another, then the menu. Any key or click goes on to it. Shown every time.
+  const INTRO_LINE = 2800;
+  function intro(): void {
+    front('title');
+    menu.innerHTML = `<div class="front"><ol class="intro">${INTRO.map((l) => `<li>${l}</li>`).join('')}</ol><button class="skip">Skip ›</button></div>`;
+    const lines = [...menu.querySelectorAll<HTMLElement>('.intro li')];
+    const timers = lines.map((l, i) => setTimeout(() => { lines.forEach((x) => x.classList.remove('on')); l.classList.add('on'); }, 300 + i * INTRO_LINE));
+    // (Not at once: the key or the click that opened it may come again, a key held or a double click.)
+    const since = performance.now();
+    const done = (e?: Event): void => {
+      if (e && performance.now() - since < 700) return;
+      timers.forEach(clearTimeout); clearTimeout(end);
+      removeEventListener('keydown', done); menu.removeEventListener('pointerdown', done);
+      home();
+    };
+    const end = setTimeout(() => done(), 300 + lines.length * INTRO_LINE);
+    addEventListener('keydown', done); menu.addEventListener('pointerdown', done);
+  }
+  // (Which of the first screens is up: where the globe behind stands, game.css.)
+  const front = (k: 'title' | 'home' | 'page'): void => { shell.dataset['front'] = k; };
+
   function home(): void {
-    menu.innerHTML = `<div>${TITLE}<div class="home"><button class="primary" data-go="play">Play</button><button data-go="continue" hidden></button><button data-go="load">Load a saved game</button><button data-go="learn">Tutorials</button><button data-go="tools">Dev tools</button><button data-go="credits">Credits</button><p class="note" id="loadNote" hidden></p><p class="note">${VERSION}</p></div></div>`;
+    front('home');
+    menu.innerHTML = `<div class="front"><div class="col">
+      <div class="name"><h1 class="word">Human craft</h1><p>${VERSION}</p></div>
+      <nav class="items"><button data-go="continue" hidden></button><button data-go="play">New game</button><button data-go="load">Load a saved game</button><hr><button data-go="learn">Tutorials</button><button data-go="credits">Credits</button>${import.meta.env.DEV || params.has('dev') ? '<button data-go="tools">Dev tools</button>' : ''}</nav>
+      <p class="note" id="loadNote" hidden></p>
+    </div><aside class="tips"><h3>Tips for new players</h3><p></p><div class="dots">${TIPS.map(() => '<i></i>').join('')}</div></aside></div>`;
+    // (The tips: one at a time, the next after a while or at a click.)
+    const tips = menu.querySelector<HTMLElement>('.tips')!, tipText = tips.querySelector('p')!;
+    let tip = Math.floor(Math.random() * TIPS.length);
+    const showTip = (): void => { tipText.innerHTML = TIPS[tip]!; tips.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === tip)); };
+    const nextTip = (): void => { tip = (tip + 1) % TIPS.length; showTip(); };
+    showTip();
+    tips.addEventListener('click', nextTip);
+    const turning = setInterval(() => { if (!tips.isConnected) clearInterval(turning); else if (!document.hidden) nextTip(); }, 6500);
     on('[data-go="play"]', setup);
     on('[data-go="tools"]', tools);
     on('[data-go="learn"]', learn);
@@ -90,25 +152,29 @@ function showStartScreen(): void {
         return;
       }
       menu.innerHTML = '<div class="loading">Shaping the world…</div>';
-      setTimeout(() => { startGame(loadGame(text)); menu.remove(); }, 40);
+      setTimeout(() => { startGame(loadGame(text)); shell.remove(); }, 40);
     };
     on('[data-go="load"]', () => { void pickSave().then((text) => { if (text !== null) load(text); }); });
     // (The game left off: kept at the end of every turn.)
     void getSave(AUTOSAVE).then((text) => {
       const info = text === null ? null : saveInfo(text), b = menu.querySelector<HTMLElement>('[data-go="continue"]');
       if (!b || !info?.current || text === null) return;
-      b.textContent = `Continue · ${info.civ}, turn ${info.turn}`;
+      b.textContent = 'Continue';
+      b.append(Object.assign(document.createElement('small'), { textContent: `${info.civ} · turn ${info.turn}` }));
+      b.classList.add('first');
       b.hidden = false;
       b.addEventListener('click', () => load(text));
     });
   }
   // Who made what the game is built with (credits.ts; in a game: its menu's page).
   function credits(): void {
+    front('page');
     menu.innerHTML = `<div>${TITLE}<div class="card credits"><div class="cardhead">${BACK}<h2>Credits</h2></div>${creditsHtml()}</div></div>`;
     on('[data-go="home"]', home);
   }
   // The tutorials: a small prepared game to each system (tutorials.ts).
   function learn(): void {
+    front('page');
     menu.innerHTML = `<div>${TITLE}<div class="card">
       <div class="cardhead">${BACK}<h2>Tutorials</h2></div>
       <div class="toollist">${TUTORIALS.map((t) => `<a href="#" data-learn="${t.key}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>
@@ -118,10 +184,11 @@ function showStartScreen(): void {
       const t = TUTORIALS.find((x) => x.key === b.dataset['learn']);
       if (!t) return;
       menu.innerHTML = '<div class="loading">Shaping the world…</div>';
-      setTimeout(() => { const scene = t.build(); startGame(scene.game, { tutorial: t, scene }); menu.remove(); }, 40);
+      setTimeout(() => { const scene = t.build(); startGame(scene.game, { tutorial: t, scene }); shell.remove(); }, 40);
     });
   }
   function tools(): void {
+    front('page');
     menu.innerHTML = `<div>${TITLE}<div class="card">
       <div class="cardhead">${BACK}<h2>Dev tools</h2></div>
       <div class="toollist"><a href="#" data-go="ahead"><b>A game under way</b><span>A world played on by its civs to some turn, then yours</span></a>${DEV_TOOLS.map((t) => `<a href="${t.href}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>
@@ -176,11 +243,12 @@ function showStartScreen(): void {
         g.updateVisibility();
         g.log(`You lead the ${me.name} from turn ${g.turn}.`);
         startGame(g);
-        menu.remove();
+        shell.remove();
       })();
     });
   }
   function setup(): void {
+    front('page');
     const sizes = (Object.keys(MAP_SIZES) as MapSizeKey[]).map((k) => {
       const s = MAP_SIZES[k];
       return `<button data-size="${k}"><b>${s.name}</b><span>${tileCount(s.n).toLocaleString()} tiles · ${s.players} civs</span></button>`;
@@ -242,12 +310,13 @@ function showStartScreen(): void {
       const as = civ === 'random' ? pool[Math.floor(Math.random() * pool.length)]!.name : civ;
       // (The world takes a moment to make: said so first, then made.)
       menu.innerHTML = '<div class="loading">Shaping the world…</div>';
-      setTimeout(() => { startGame(new Game({ size, seed, script, level, civ: as, speed, ...(real ? { trueStarts: true } : {}) })); menu.remove(); }, 40);
+      setTimeout(() => { startGame(new Game({ size, seed, script, level, civ: as, speed, ...(real ? { trueStarts: true } : {}) })); shell.remove(); }, 40);
     });
   }
   // (Esc: back to the first screen.)
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.isConnected && menu.querySelector('[data-go="home"]')) home(); });
-  home();
+  // (Opened with a world or a civ in the address, a dev's shortcut: straight to the menu.)
+  if (['seed', 'size', 'map', 'civ', 'level', 'speed'].some((k) => params.has(k))) home(); else title();
 }
 
 function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScene } | null = null): void {
