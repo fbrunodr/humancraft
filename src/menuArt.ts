@@ -17,7 +17,7 @@ export const MENU_ART: readonly MenuArt[] = [
   { file: 'greece-in-its-prime', title: 'View of Greece in its Prime', by: 'Karl Friedrich Schinkel', year: '1825, in Wilhelm Ahlborn\'s copy of 1836', at: 'Alte Nationalgalerie, Berlin', keep: '60% center' },
   { file: 'view-of-delft', title: 'View of Delft', by: 'Johannes Vermeer', year: 'c. 1661', at: 'Mauritshuis, The Hague', keep: 'center 70%' },
   { file: 'quai-du-louvre', title: 'Quai du Louvre', by: 'Claude Monet', year: '1867', at: 'Kunstmuseum Den Haag', keep: 'center 45%' },
-  { file: 'fatehpur-sikri', title: 'Akbar Inspecting the Building of Fatehpur Sikri (from the Akbarnama)', by: 'Balchand', year: 'c. 1604', at: 'Chester Beatty Library, Dublin', keep: 'center 22%' },
+  { file: 'fatehpur-sikri', title: 'Akbar Inspecting the Building of Fatehpur Sikri (from the Akbarnama)', by: 'Balchand', year: 'c. 1604', at: 'Chester Beatty, Dublin · CC BY 4.0', keep: 'center 22%' },
 ];
 
 const KEY = 'civ.menuArt';
