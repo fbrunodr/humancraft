@@ -47,8 +47,8 @@ export interface Music {
   readonly themeTime: number | null;
   /** 0 (silent: nothing is fetched or played) to 1. */
   volume: number;
-  /** On to the next piece. */
-  next(): void;
+  /** On to the next piece: at once, or after `quiet` ms of silence. */
+  next(quiet?: number): void;
 }
 
 function stored(): number {
@@ -116,6 +116,12 @@ export function startMusic(): Music {
       else if (!now) advance();
       else if (el.paused && !el.ended) play();
     },
-    next() { if (volume > 0) advance(); },
+    next(quiet = 0) {
+      if (volume <= 0) return;
+      if (quiet <= 0) { advance(); return; }
+      el.pause();
+      clearTimeout(wait);
+      wait = window.setTimeout(advance, quiet);
+    },
   };
 }

@@ -129,6 +129,9 @@ function showStartScreen(): void {
       // for as long as the menu's picture is still to come. Then the menu, at once.)
       menu.innerHTML = '<div class="loading">Loading…</div>';
       shell.dataset['front'] = 'wait';
+      // (The theme ends with its film: silence through the wait, then another piece with the menu. The music running
+      // on unbroken while the picture jumped felt wrong.)
+      music.next(LOADING);
       void Promise.all([art, new Promise((r) => setTimeout(r, LOADING))]).then(home);
     };
     const frame = (): void => {
