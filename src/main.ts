@@ -110,13 +110,14 @@ function showStartScreen(): void {
     addEventListener('keydown', go); menu.addEventListener('pointerdown', go);
   }
   // The intro: a sunrise over the limb of a dark world, to the game's theme (introFilm.ts): a line of words in each
-  // of its first stretches (the second and third on a fanfare), the game's name at the third fanfare, held through the last chord; then the menu, at once. Any key
+  // of its first stretches (the second with the trumpets' first call, the third on the first fanfare), on the second
+  // fanfare whose production it is, the game's name at the third fanfare, held through the last chord; then the menu, at once. Any key
   // or click goes on to it. Its clock is the music's own where the music plays (the picture keeps to the fanfares
   // whenever the piece really started), the wall's otherwise. Shown every time.
-  const LINES_AT = [[11.5, 24], [FANFARES[0], FANFARES[0] + 13.5], [FANFARES[1], FANFARES[1] + 13.5]] as const;
+  const LINES_AT = [[6, 16.5], [19.2, 27], [FANFARES[0], FANFARES[0] + 13.5], [FANFARES[1], FANFARES[1] + 13.5]] as const;
   function intro(): void {
     front('title');
-    menu.innerHTML = `<div class="front film"><ol class="intro">${INTRO.map((l) => `<li>${l}</li>`).join('')}</ol><h1 class="filmname">Human craft</h1><button class="skip">Skip ›</button></div>`;
+    menu.innerHTML = `<div class="front film"><ol class="intro">${INTRO.map((l) => `<li>${l}</li>`).join('')}<li class="by">A Francisco Bruno production</li></ol><h1 class="filmname">Human craft</h1><button class="skip">Skip ›</button></div>`;
     const lines = [...menu.querySelectorAll<HTMLElement>('.intro li')], name = menu.querySelector<HTMLElement>('.filmname')!;
     // (Not at once: the key or the click that opened it may come again, a key held or a double click.)
     const since = performance.now();

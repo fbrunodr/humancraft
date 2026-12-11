@@ -325,6 +325,7 @@ body.military #notices { right: 504px; }
 @font-face { font-family: 'Gillius ADF'; src: url('/fonts/gillius-adf.woff2') format('woff2'); font-display: block; }
 .front.film .intro { position: absolute; left: 0; right: 0; top: calc(50% + min(50vh, 22.7vw) * 0.24); margin: 0; justify-items: center; }
 .front.film .intro li { transition: opacity 2.2s; font-size: clamp(10px, 1.08vw, 16px); line-height: 2.1; letter-spacing: 0.22em; text-transform: uppercase; max-width: 46ch; color: #d9d7d2; text-shadow: none; font-family: 'Gillius ADF', 'Gill Sans', var(--display); font-size: clamp(12px, 1.5vw, 24px); line-height: 1.9; word-spacing: 0.3em; }
+.front.film .intro li.by { font-size: clamp(16px, 2.5vw, 40px); letter-spacing: 0.1em; word-spacing: 0.3em; max-width: none; margin-top: 0.4em; }
 .filmname { position: absolute; left: 0; right: 0; top: calc(50% + min(50vh, 22.7vw) * 0.34); margin: 0; text-align: center; font-family: 'Gillius ADF', 'Gill Sans', var(--display); font-weight: 400; font-size: clamp(30px, 6.6vw, 104px); letter-spacing: 0.12em; text-indent: 0.12em; word-spacing: 0.25em; text-transform: uppercase; color: #dedcd6; opacity: 0; transition: opacity 3.5s ease; }
 .filmname.on { opacity: 1; transition: opacity 1.1s ease; }
 .front > .press { position: absolute; left: 0; right: 0; top: calc(50% + min(50vh, 22.7vw) * 0.72); margin: 0; text-align: center; font-size: clamp(10px, 1vw, 14px); color: #a9a8a4; text-shadow: none; }
