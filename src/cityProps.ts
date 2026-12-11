@@ -1257,7 +1257,9 @@ export class CityProps {
     // (Facing its city; the Colossus looks out to sea.)
     const out = kind === wonderModelKind('colossus') ? Math.PI : 0;
     const q = new THREE.Quaternion().setFromUnitVectors(UP, s.dir).multiply(new THREE.Quaternion().setFromAxisAngle(UP, facing(s.dir, s.toward) + Math.PI / 2 + out));
-    return [{ kind, matrix: new THREE.Matrix4().compose(s.dir.clone().multiplyScalar(1 + water), q, new THREE.Vector3().setScalar(s.scale * s.k)), color: new THREE.Color(1, 1, 1), leaf: new THREE.Color(1, 1, 1) }];
+    // (The scaffolding has no islet under it, its floor a flat patch: held a little over the water, which it lay in.)
+    const lift = kind === wonderModelKind('scaffold') ? 0.005 * s.scale * s.k : 0;
+    return [{ kind, matrix: new THREE.Matrix4().compose(s.dir.clone().multiplyScalar(1 + water + lift), q, new THREE.Vector3().setScalar(s.scale * s.k)), color: new THREE.Color(1, 1, 1), leaf: new THREE.Color(1, 1, 1) }];
   }
 
   private tileSpots(t: number, rows: number, rand: Rng): { i: number; wa: number; wb: number }[] {
