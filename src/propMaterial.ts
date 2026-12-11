@@ -232,7 +232,8 @@ const FLORA_SEASON = `
         // (The plains' grass and herbs: there only where and while their ground is under grass, yellowing with it.)
         vec2 grassy = seasonPlains(sn, kind > 5.5 && kind < 6.5 ? 1.0 : 0.0, kind > 6.5 ? 1.0 : 0.0, kind < 4.5 ? 1.0 : 0.0);
         leafNow = mix(leafNow, ${SEASON_COLORS.straw}, 0.6 * grassy.y);
-        seasonGone = 1.0 - step(0.5, seasonGrass(clamp(seasonPatch(so), 0.1, 0.9), grassy.x));
+        // (Its tile's rain rides with its kind: leafTint.a's fraction, render.ts.)
+        seasonGone = 1.0 - step(0.5, seasonGrass(clamp(seasonWet(uSeasonFlat > 0.5 ? 0.5 : fract(leafTint.a) / 0.99, so), 0.1, 0.9), grassy.x));
       } else {
         leafNow = mix(leafNow, ${SEASON_COLORS.snow}, 0.5 * snow);
       }

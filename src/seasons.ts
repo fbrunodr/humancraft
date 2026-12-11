@@ -118,7 +118,7 @@ const PLANT_KIND: Partial<Record<CatalogKind, number>> = {
 // (In the lands of the rains, trees follow them; the plains' grass follows its ground's grass, but where a feature
 // (a floodplain, an oasis) keeps the ground green all year.)
 const RAINY: ReadonlySet<BiomeKey> = new Set<BiomeKey>(['savanna']);
-const PLAINS_GRASS: Partial<Record<BiomeKey, number>> = { savanna: PLANT.rainGrass, steppe: PLANT.steppeGrass, mediterranean: PLANT.steppeGrass };
+export const PLAINS_GRASS: Partial<Record<BiomeKey, number>> = { savanna: PLANT.rainGrass, steppe: PLANT.steppeGrass, mediterranean: PLANT.steppeGrass };
 export function plantSeason(kind: string, biome: BiomeKey, feature: FeatureKey | null = null): number {
   const k = PLANT_KIND[kind as CatalogKind] ?? PLANT.still;
   if (k === PLANT.grass) return feature ? k : PLAINS_GRASS[biome] ?? k;
@@ -170,8 +170,8 @@ float seasonAutumn(float y) { return smoothstep(0.4, 0.5, y) * (1.0 - smoothstep
 // How much snow lies (n: noise, 0..1, to rag its edge; share: how much of it this ground takes).
 float seasonSnow(Season s, float n, float share) { return smoothstep(0.12, -0.08, s.warmth + (n - 0.5) * 0.14 + (1.0 - share) * 0.12) * smoothstep(0.0, 0.3, share); }
 // The plains' grass (savanna, steppe, scrub): in their growing season their dry ground is under grass, a golden
-// yellow of its own (no grassland's green: the two lands are told apart by colour all year). It comes in wide patches,
-// the wetter ground first, until all of it is under grass, and goes the same way as the season ends.
+// yellow of its own (no grassland's green: the two lands are told apart by colour all year). It comes to the rainier
+// tiles first, a ragged front across the land, until all of it is under grass, and goes the same way as the season ends.
 float seasonHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float seasonNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x);
@@ -179,8 +179,13 @@ float seasonNoise(vec3 x) {
   return mix(mix(mix(seasonHash(i), seasonHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(seasonHash(i + vec3(0.0, 1.0, 0.0)), seasonHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
              mix(mix(seasonHash(i + vec3(0.0, 0.0, 1.0)), seasonHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(seasonHash(i + vec3(0.0, 1.0, 1.0)), seasonHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
 }
-// How wet the ground lies at a place, 0..1 (patches of a tile and more).
-float seasonPatch(vec3 P) { vec3 q = normalize(P) * uPatch; return 0.65 * seasonNoise(q / 1.3 + 7.3) + 0.35 * seasonNoise(q / 0.45 + 2.1); }
+// How wet the ground lies at a place, 0..1, but for the rain that falls there: patches of half a tile. (The wide
+// patches are the rain's own, tile by tile: seasonWet.)
+float seasonPatch(vec3 P) { return seasonNoise(normalize(P) * uPatch / 0.45 + 2.1); }
+// How wet a place of the plains is, 0..1: by the rain its tile gets among the plains' tiles (rain: 0 the driest of
+// them, 1 the wettest: render.ts plainsRain), a little more here and less there within it (seasonPatch). The rains'
+// grass comes to the wettest first and leaves it last: a front across the land, from its wet side to its dry one.
+float seasonWet(float rain, vec3 P) { return 0.125 + 0.75 * rain + 0.65 * (seasonPatch(P) - 0.5); }
 // How far the plains' grass has come, 0..1 (x), and how far it has gone to seed and yellowed (y), by what the land
 // answers to (cold, rain: as GroundSeason): the rains (up over their first turns, held through them, down slowly after
 // their end), the cold likewise from spring to autumn, or (med) the scrub's wet winter. (Where no season

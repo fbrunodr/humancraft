@@ -16,7 +16,7 @@ import { cityGround } from './terraform.ts';
 import { makeWaterMaterial, makeWaterOccluder, WATER_OCCLUDER_SUNK, SKY_COLOR, type WaterMaterial } from './water.ts';
 import { WalkCamera } from './walk.ts';
 import { makeSky, makeHalo, installHaze, HAZE, HAZE_DENSITY, DISTANCE_HAZE, AIR } from './sky.ts';
-import { YEAR, yearTurn, landPhase, sunDistance, sunHeight, skyAt, newSky, groundSeason, plantSeason, PLAINS_GRASS_COLORS } from './seasons.ts';
+import { YEAR, yearTurn, landPhase, sunDistance, sunHeight, skyAt, newSky, groundSeason, plantSeason, PLAINS_GRASS, PLAINS_GRASS_COLORS } from './seasons.ts';
 import { makeWeather, type Weather } from './weather.ts';
 import { buildPropGeometry, catalogEntry, turfFarGeometry, CATALOG, CATALOG_KINDS, type CatalogKind, type Layer } from './propCatalog.ts';
 import { FLORA_KEEP } from './floraData.ts';
@@ -95,6 +95,8 @@ const TURF_ROCK = [0.3, 0.0098] as const;
 // Far off (where trees take their far models) one clump of turf in this many is drawn, in its far model: larger, a single card (propCatalog.ts turfFarGeometry).
 const TURF_FAR_EVERY = 4;
 // The most of a tile's candidate clumps of turf that are kept (grassCover).
+// The plants' kinds that are the plains' grass (seasons.ts): each carries its tile's rain.
+const PLAINS_GRASS_KINDS: ReadonlySet<number> = new Set(Object.values(PLAINS_GRASS));
 // The plains' turf's colour (placeTurf): their season's grass's (seasons.ts), between its two.
 const PLAINS_TURF = new THREE.Color(PLAINS_GRASS_COLORS[0]).lerp(new THREE.Color(PLAINS_GRASS_COLORS[1]), 0.5);
 const GRASS_MOST = 0.75;
@@ -394,6 +396,22 @@ export class GlobeRenderer {
   // (`barkScale`: what the flora's models are drawn at, against their catalog's size: the bark keeps its grain.)
   private readonly barkScale = { value: 1 };
   private readonly yearPhase = { value: 0 }; // (the land's year, for the shaders: seasons.ts landPhase)
+  // The rain each tile gets, set against the plains' tiles as the map was made: 0 as the driest of them or drier .. 1
+  // as the wettest or wetter. The plains' grass comes to the wettest first (seasons.ts seasonWet). (Every tile has
+  // its own: one that becomes plains in the game, its grass stripped, has it already.)
+  private plainsRainOf: Float32Array | null = null;
+  private get plainsRain(): Float32Array {
+    if (this.plainsRainOf) return this.plainsRainOf;
+    const g = this.game, N = g.tiles.length, rain = g.map.rainfall, out = new Float32Array(N).fill(0.5);
+    const plains = Float32Array.from(Array.from({ length: N }, (_, t) => t).filter((t) => g.biome[t]! in PLAINS_GRASS), (t) => rain[t]!).sort();
+    if (plains.length > 1) for (let t = 0; t < N; t++) {
+      // (How many of the plains' tiles are drier than it.)
+      let lo = 0, hi = plains.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (plains[mid]! < rain[t]!) lo = mid + 1; else hi = mid; }
+      out[t] = Math.min(1, lo / (plains.length - 1));
+    }
+    return (this.plainsRainOf = out);
+  }
   private readonly seasonPatch = { value: 50 }; // (a tile's radius, upside down: the rains' patches, seasons.ts)
   private readonly floraUniforms = { time: this.floraTime, year: this.yearPhase, patch: this.seasonPatch, cropFar: this.cropFar, eye: { value: new THREE.Vector3() }, barkScale: this.barkScale };
   private readonly propMat = makePropMaterial(0, 0.85, this.sunDir, this.floraUniforms);
@@ -1213,6 +1231,7 @@ export class GlobeRenderer {
     // (How its ground answers the seasons: seasons.ts.)
     const season = groundSeason(g.biome[t]!, g.feature[t] ?? null, g.relief[t] === 'mountains');
     td.set([season.cold, season.rain, season.russet, season.snow], o + 19 * 4);
+    td.set([this.plainsRain[t]!, 0, 0, 0], o + 20 * 4);
     this.tileTex.needsUpdate = true;
   }
 
@@ -1779,7 +1798,7 @@ export class GlobeRenderer {
       const add = (p: PlacedProp, dim: number, t: number) => {
         let l = lists.get(p.kind);
         if (!l) { l = []; lists.set(p.kind, l); }
-        l.push({ p, dim, season: plantSeason(p.kind, g.biome[t]!, g.feature[t] ?? null) });
+        l.push({ p, dim, season: ((k: number) => (PLAINS_GRASS_KINDS.has(k) ? k + 0.99 * this.plainsRain[t]! : k))(plantSeason(p.kind, g.biome[t]!, g.feature[t] ?? null)) });
       };
       for (const t of chunk.tiles) {
         if (!g.explored[t]) continue;
