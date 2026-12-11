@@ -113,7 +113,7 @@ function showStartScreen(): void {
   // of its first stretches (the second and third on a fanfare), the game's name at the third fanfare, held through the last chord; then the menu, at once. Any key
   // or click goes on to it. Its clock is the music's own where the music plays (the picture keeps to the fanfares
   // whenever the piece really started), the wall's otherwise. Shown every time.
-  const LINES_AT = [[10, 21], [FANFARES[0], FANFARES[0] + 12], [FANFARES[1], FANFARES[1] + 12]] as const;
+  const LINES_AT = [[11.5, 24], [FANFARES[0], FANFARES[0] + 13.5], [FANFARES[1], FANFARES[1] + 13.5]] as const;
   function intro(): void {
     front('title');
     menu.innerHTML = `<div class="front film"><ol class="intro">${INTRO.map((l) => `<li>${l}</li>`).join('')}</ol><h1 class="filmname">Human craft</h1><button class="skip">Skip ›</button></div>`;

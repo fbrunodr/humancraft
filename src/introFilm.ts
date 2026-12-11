@@ -5,7 +5,7 @@
 // of it). Drawn by a small shader on a canvas of its own, each pixel working out what it sees: made here from
 // nothing, no picture, no film.
 // The fanfares' chords (seconds into public/music/strauss-zarathustra.m4a), and the long last chord's beginning and end.
-export const FANFARES = [25.5, 42.5, 59.5] as const, CLIMAX = [66, 80] as const, FILM_END = 96;
+export const FANFARES = [28.6, 48, 67.4] as const, CLIMAX = [74.7, 90.2] as const, FILM_END = 108;
 
 const VERT = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }';
 const FRAG = `precision highp float;
@@ -79,8 +79,8 @@ function sunAt(t: number): number {
   return SUN[SUN.length - 1]![1];
 }
 // (The view climbing: the moon sinking out of the frame, the world settling a little lower in it.)
-const moonAt = (t: number): number => 0.66 + (-1.32 - 0.66) * ease(ease(ramp(0.5, 28, t)));
-const worldAt = (t: number): number => 0.44 + (0.26 - 0.44) * ease(ramp(2, 32, t));
+const moonAt = (t: number): number => 0.66 + (-1.32 - 0.66) * ease(ease(ramp(0.5, 31.5, t)));
+const worldAt = (t: number): number => 0.44 + (0.26 - 0.44) * ease(ramp(2, 36, t));
 
 /** The opening's picture on a canvas put into `host` (which it fills). */
 export function mountIntroFilm(host: HTMLElement): IntroFilm {
