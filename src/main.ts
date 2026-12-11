@@ -22,6 +22,7 @@ import { ERA_ART } from './eraArt.ts';
 import { startMusic } from './audio.ts';
 import { creditsHtml } from './credits.ts';
 import { mountIntroFilm, FANFARES, FILM_END } from './introFilm.ts';
+import { nextMenuArt } from './menuArt.ts';
 import { startEffects, type Sound } from './sfx.ts';
 import type { ArchCiv } from './architecture.ts';
 import { CIVS, MAP_SCRIPTS, MAP_SIZES, GAME_SPEEDS, DEFAULT_SPEED, type GameSpeedKey, isMapScript, tileCount, unitDef, domainOf, isWonder, type MapScriptKey, type MapSizeKey } from './rules.ts';
@@ -70,11 +71,13 @@ function showStartScreen(): void {
   shell.innerHTML = '<div class="sky"></div><div class="globe"></div><div class="body"></div>';
   // (The opening's picture, behind its words: introFilm.ts.)
   const film = mountIntroFilm(shell.querySelector<HTMLElement>('.sky')!);
-  // (A painting behind the first screens, tried in place of the globe: game.css.)
+  // (A painting behind the menu, another each time: menuArt.ts, game.css.)
   shell.classList.add('art');
-  shell.style.setProperty('--art', `url("${import.meta.env.BASE_URL}menu/architects-dream.webp")`);
+  const painting = nextMenuArt(), paintingUrl = `${import.meta.env.BASE_URL}menu/${painting.file}.webp`;
+  shell.style.setProperty('--art', `url("${paintingUrl}")`);
+  shell.style.setProperty('--art-keep', painting.keep);
   // (Fetched while the opening plays. The menu waits for it: never the menu with its picture still to come.)
-  const art = new Promise<void>((done) => { const img = new Image(); img.onload = img.onerror = () => done(); img.src = `${import.meta.env.BASE_URL}menu/architects-dream.webp`; });
+  const art = new Promise<void>((done) => { const img = new Image(); img.onload = img.onerror = () => done(); img.src = paintingUrl; });
   const LOADING = 2000;
   const menu = shell.querySelector<HTMLElement>('.body')!;
   const params = new URLSearchParams(location.search);

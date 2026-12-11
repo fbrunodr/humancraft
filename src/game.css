@@ -315,8 +315,8 @@ body.military #notices { right: 504px; }
    painting, no passage between them, as a film ends and the menu is there: dimmed to the left under the menu.) */
 #start.art .globe, #start.art::before { display: none; }
 #start.art { background: #020203; }
-#start.art[data-front="home"] { background: linear-gradient(90deg, rgba(4, 5, 10, 0.94) 0%, rgba(4, 5, 10, 0.8) 26%, rgba(4, 5, 10, 0.28) 56%, rgba(4, 5, 10, 0.06) 100%), var(--art) center / cover no-repeat, #04050a; }
-#start.art[data-front="page"] { background: linear-gradient(rgba(4, 5, 10, 0.5), rgba(4, 5, 10, 0.5)), var(--art) center / cover no-repeat, #04050a; }
+#start.art[data-front="home"] { background: linear-gradient(90deg, rgba(4, 5, 10, 0.94) 0%, rgba(4, 5, 10, 0.8) 26%, rgba(4, 5, 10, 0.28) 56%, rgba(4, 5, 10, 0.06) 100%), var(--art) var(--art-keep, center) / cover no-repeat, #04050a; }
+#start.art[data-front="page"] { background: linear-gradient(rgba(4, 5, 10, 0.5), rgba(4, 5, 10, 0.5)), var(--art) var(--art-keep, center) / cover no-repeat, #04050a; }
 /* (The opening's picture: under its words, and gone with them.) */
 #start .sky { position: absolute; inset: 0; }
 #start .sky canvas { display: block; width: 100%; height: 100%; }

@@ -1,6 +1,7 @@
 // Who made what the game is built with, as its menu shows it (main.ts): the music's editions and instruments, the
 // recordings, the paintings, the textures, the code it stands on. (The full lists, a line a file: CREDITS.txt in
 // public/music and public/sfx. A piece with no note here is from a public-domain edition of the Mutopia Project.)
+import { MENU_ART } from './menuArt.ts';
 import { TRACKS } from './audio.ts';
 import { ERA_ART } from './eraArt.ts';
 
@@ -29,7 +30,7 @@ export function creditsHtml(): string {
     <span class="label">Sounds of the fight</span>
     <p class="note">Recordings given to the public domain on Freesound by ${RECORDISTS.map(esc).join(', ')}.</p>
     <span class="label">Paintings</span>
-    <div class="names">${art}<div><b>Thomas Cole</b><span>The Architect's Dream, 1840<small>Toledo Museum of Art · behind the menu</small></span></div></div>
+    <div class="names">${art}${MENU_ART.map((a) => `<div><b>${esc(a.by)}</b><span>${esc(a.title)}, ${esc(a.year)}<small>${esc(a.at)} · behind the menu</small></span></div>`).join('')}</div>
     <span class="label">Also</span>
     <p class="note">The opening's stars from the Hipparcos and Tycho-2 catalogues (European Space Agency). Its moon and world from NASA's maps (the Lunar Reconnaissance Orbiter's mosaic, the Blue Marble · public domain). Ground textures from Poly Haven (public domain). Drawn with three.js (MIT). Set in JetBrains Mono (SIL Open Font License); the opening and the game's name in Gillius ADF by Hirwen Harendal (GPL, with the font exception).</p>`;
 }
