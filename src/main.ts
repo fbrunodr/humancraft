@@ -62,7 +62,7 @@ const TIPS: readonly string[] = [
   '<b>Right button to move.</b> Select a unit with the left button; send it with the right.',
   '<b>Cities do not defend themselves.</b> An empty city falls to whoever walks in. Keep a unit in it.',
   '<b>Land grows by boroughs.</b> A wonder built beside a city claims the land around it, too.',
-  '<b>You are the software running in your brain.</b> The body is tightly coupled to the mind, so take care of your health.',
+  '<b>You are the software running in your brain.</b> The mind is tightly coupled to your body, so take care of your health.',
 ];
 
 // The start screen: Play (then the game's setup: who to play as, the world, the rivals) or the dev tools.
