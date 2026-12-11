@@ -161,13 +161,15 @@ function twigs(n: number, w: number, h: number, color: number): THREE.BufferGeom
   return flatLeaf(part(g, color));
 }
 
-// A conifer's tier of branches: a slim cone at its heart (radius r, height
-// h), and round it branch cards (needles cut out of a branch texture,
+// A conifer's tier of branches: its trunk at its heart (dark, tapering over
+// the tier's height h: no cone of the leaves' colour, which showed from
+// under the tree and between its branches as a smooth green body), and
+// round it, out to radius r, branch cards (needles cut out of a branch texture,
 // propMaterial.ts) sloping down from the trunk, a long ring from halfway
 // up to the rim and a short one from near the top, as a fir's branches
 // shorten up the tree. Seen from above, branches; from the side, a fir.
-const TIER_CORE = 0.55, TIER_LONG = 7, TIER_SHORT = 5;
-function tier(r: number, h: number, n: number, color: number, o: Tf = {}): THREE.BufferGeometry[] {
+const TIER_TRUNK = 0.14, TIER_BARK = 0x3a2e24, TIER_LONG = 7, TIER_SHORT = 5;
+function tier(r: number, h: number, _n: number, color: number, o: Tf = {}): THREE.BufferGeometry[] {
   const y = o.y ?? 0, turn = o.ry ?? 0;
   const pos: number[] = [], uv: number[] = [];
   const ring = (k: number, y0: number, y1: number, r1: number, phase: number) => {
@@ -184,7 +186,9 @@ function tier(r: number, h: number, n: number, color: number, o: Tf = {}): THREE
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('cardUv', new THREE.Float32BufferAttribute(uv, 3));
-  return [cone(r * TIER_CORE, h, n, color, o), flatLeaf(part(g, color))];
+  // (A tapering length of trunk, up the tier's lower half only: the tier over it carries it on, and the topmost's
+  // ends well under the tree's top, whose branches sway in the wind while the trunk stands still: it showed there.)
+  return [cyl(r * TIER_TRUNK, r * TIER_TRUNK * 0.45, 0.5 * h, 4, TIER_BARK, o), flatLeaf(part(g, color))];
 }
 
 // One triangle of grass: base width w, height h, tip leaning by `lean`.

@@ -39,8 +39,8 @@ import * as THREE from 'three';
 
 export type DevView = 'off' | 'overdraw' | 'quads';
 export const DEV_VIEWS: readonly DevView[] = ['off', 'overdraw', 'quads'];
-// (On a dev tool's page, any but the game's own; or asked for.)
-export const devEnabled = (): boolean => !new URLSearchParams(location.search).has('nodev') && (new URLSearchParams(location.search).has('dev') || /\/(?!index\.)[\w-]+\.html$/.test(location.pathname));
+// (On a dev tool's page, any but the game's own, its address with .html or without; or asked for.)
+export const devEnabled = (): boolean => !new URLSearchParams(location.search).has('nodev') && (new URLSearchParams(location.search).has('dev') || /\/(?!index\b)[\w-]+(\.html)?$/.test(location.pathname));
 
 const VERT_END = /* glsl */ `
 flat out highp uint vDbgId;
