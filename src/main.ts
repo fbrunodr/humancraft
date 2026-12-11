@@ -62,6 +62,7 @@ const TIPS: readonly string[] = [
   '<b>Right button to move.</b> Select a unit with the left button; send it with the right.',
   '<b>Cities do not defend themselves.</b> An empty city falls to whoever walks in. Keep a unit in it.',
   '<b>Land grows by boroughs.</b> A wonder built beside a city claims the land around it, too.',
+  '<b>You are the software running in your brain.</b> The body is tightly coupled to the mind, so take care of your health.',
 ];
 
 // The start screen: Play (then the game's setup: who to play as, the world, the rivals) or the dev tools.
@@ -166,8 +167,11 @@ function showStartScreen(): void {
     const showTip = (): void => { tipText.innerHTML = TIPS[tip]!; tips.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === tip)); };
     const nextTip = (): void => { tip = (tip + 1) % TIPS.length; showTip(); };
     showTip();
-    tips.addEventListener('click', nextTip);
-    const turning = setInterval(() => { if (!tips.isConnected) clearInterval(turning); else if (!document.hidden) nextTip(); }, 6500);
+    // (A click begins the wait anew: the tip clicked to is shown its full time.)
+    let turning = 0;
+    const wait = (): void => { clearInterval(turning); turning = window.setInterval(() => { if (!tips.isConnected) clearInterval(turning); else if (!document.hidden) nextTip(); }, 6500); };
+    tips.addEventListener('click', () => { nextTip(); wait(); });
+    wait();
     on('[data-go="play"]', setup);
     on('[data-go="tools"]', tools);
     on('[data-go="learn"]', learn);
