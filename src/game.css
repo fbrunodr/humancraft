@@ -359,7 +359,67 @@ body.military #notices { right: 504px; }
 .tips .dots { display: flex; gap: 7px; margin-top: 12px; }
 .tips .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(220, 217, 208, 0.25); }
 .tips .dots i.on { background: #f0d898; }
+/* The menu's pages: a pane of dark glass to the right of the list, over the same painting. Inside it the game's own
+   parts (buttons, labels, lists) take the menu's colours by the theme's names, given other values here. */
+#start .items button.on { color: #f0d898; border-left-color: #b08a3c; padding-left: 22px; }
+#start .pane { position: absolute; left: calc(6.5vw + min(430px, 40vw) + 2vw); right: 3vw; top: 6vh; bottom: 7vh; display: flex; flex-direction: column; text-align: left;
+  background: rgba(8, 11, 20, 0.76); border: 1px solid rgba(220, 217, 208, 0.16); border-left: 3px solid #b08a3c; backdrop-filter: blur(8px); color: #dcd9d0; font-size: 13px;
+  --text: #dcd9d0; --muted: #a2a8b4; --faint: #8f96a6; --border: rgba(220, 217, 208, 0.2); --rule: rgba(220, 217, 208, 0.14); --brass: #b08a3c; --brass-hi: #f0d898; --brass-lo: rgba(176, 138, 60, 0.5); --lift: 220 217 208; }
+#start .pane > header { display: flex; align-items: center; gap: 16px; padding: 15px 22px 13px; border-bottom: 1px solid var(--rule); }
+#start .pane > header h2 { flex: 1; margin: 0; font-size: 12px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--brass-hi); font-weight: 700; }
+#start .pane > header kbd { font: inherit; font-size: 10.5px; letter-spacing: 0.08em; color: var(--faint); border: 1px solid var(--border); border-radius: 3px; padding: 1px 6px; }
+#start .panebody { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 22px; }
+#start .pane ::-webkit-scrollbar-thumb { background-color: rgba(220, 217, 208, 0.28); }
+#start .pane button { background: rgba(220, 217, 208, 0.06); border: 1px solid var(--border); color: var(--text); box-shadow: none; border-radius: 3px; }
+#start .pane button:hover:not(:disabled) { background: rgba(220, 217, 208, 0.13); border-color: var(--brass); color: #fff; }
+#start .pane button.active { background: rgba(240, 216, 152, 0.13); border-color: var(--brass); color: var(--brass-hi); }
+#start .pane button.primary { background: linear-gradient(#f3dfa2, #c79f4a); border-color: #a67c1e; color: #201a0c; }
+#start .pane button.primary:hover:not(:disabled) { background: linear-gradient(#f8e7b4, #d2aa55); color: #201a0c; }
+#start .pane .back { background: none; border: 0; padding: 2px 0; color: var(--faint); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
+#start .pane .back:hover:not(:disabled) { background: none; color: var(--brass-hi); }
+#start .pane .label { display: block; margin: 18px 0 7px; }
+#start .pane .label:first-child { margin-top: 0; }
+#start .pane input[type=text] { font: inherit; flex: 1; min-width: 0; background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 7px 10px; user-select: text; }
+#start .pane input:focus { outline: none; border-color: var(--brass); }
+#start .pane .civs i { border-color: rgba(255, 255, 255, 0.4); }
+#start .pane #go, #start .pane #ago { position: sticky; bottom: -22px; width: 100%; margin-top: 22px; padding: 13px; font-family: var(--display); font-size: 16px; letter-spacing: 0.3em; text-transform: uppercase; border-radius: 3px; box-shadow: 0 -14px 18px 6px rgba(8, 11, 20, 0.85); }
+#start .pane .toollist a { background: rgba(220, 217, 208, 0.04); border-radius: 3px; }
+#start .pane .toollist a:hover { background: rgba(240, 216, 152, 0.07); }
+/* (The tutorials, in the order to take them.) */
+.path { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.path a { display: grid; grid-template-columns: 46px 1fr auto; align-items: center; gap: 14px; padding: 13px 10px 13px 0; border-top: 1px solid var(--rule); text-decoration: none; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.path li:first-child a { border-top: 0; }
+.path a::before { counter-increment: step; content: counter(step); font-family: 'Gillius ADF', 'Gill Sans', var(--display); font-size: 28px; line-height: 1; text-align: center; color: var(--brass-hi); }
+.path a::after { content: '›'; font-size: 18px; color: var(--faint); }
+.path a b { display: block; color: #fff; font-size: 14px; letter-spacing: 0.04em; margin-bottom: 2px; }
+.path a:hover, .path a:focus-visible { background: rgba(240, 216, 152, 0.07); outline: none; }
+.path a:hover::after { color: var(--brass-hi); }
+.pane .credits .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 28px; margin: 8px 0 12px; }
+.pane .credits .names div { display: flex; flex-direction: column; gap: 2px; }
+.pane .credits .names b { color: #fff; }
+.pane .credits .names span { line-height: 1.4; }
+.pane .credits .names small { display: block; color: var(--muted); line-height: 1.35; }
+.pane .credits p.note { color: var(--muted); line-height: 1.6; margin: 6px 0; max-width: 78ch; }
+/* (What the painting behind is, small, under the list.) */
+.artcap { position: absolute; left: 6.5vw; bottom: 2.4vh; margin: 0; font-size: 10.5px; letter-spacing: 0.1em; color: rgba(220, 217, 208, 0.5); max-width: min(430px, 40vw); }
+/* The way into a game: over the painting, darkened to its foot: who is led, the steps as they are done, a tip. */
+#start.art[data-front="launch"] { background: linear-gradient(rgba(4, 5, 10, 0.3), rgba(4, 5, 10, 0.88) 76%), var(--art) var(--art-keep, center) / cover no-repeat, #04050a; }
+.launch .box { position: absolute; left: 8vw; right: 8vw; bottom: 9vh; display: flex; flex-direction: column; gap: 16px; text-align: left; }
+.launch .lead { font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: #f0d898; font-weight: 700; }
+.launch h1 { margin: 0; font-family: 'Gillius ADF', 'Gill Sans', var(--display); font-weight: 400; font-size: clamp(34px, 5.4vw, 82px); letter-spacing: 0.12em; text-transform: uppercase; line-height: 1; color: #fff; }
+.launch .steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 6px 0 0; padding: 0; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: #8f96a6; }
+.launch .steps li::before { content: '○'; margin-right: 9px; }
+.launch .steps li.done { color: #dcd9d0; }
+.launch .steps li.done::before { content: '✓'; }
+.launch .steps li.now { color: #f0d898; }
+.launch .steps li.now::before { content: '●'; }
+.launch .bar { height: 3px; background: rgba(220, 217, 208, 0.14); }
+.launch .bar i { display: block; height: 100%; width: 0; background: #f0d898; }
+.launch .tip { margin: 0; color: #a2a8b4; font-size: 13px; line-height: 1.5; max-width: 76ch; }
+#start[data-front="launch"] .loading { color: #f0d898; }
 @media (max-width: 760px) {
+  .front.paged .col, .artcap { display: none; }
+  #start .pane { position: static; margin: 12px; min-height: calc(100% - 24px); }
   .front .col { position: static; width: auto; padding: 8vh 24px 0; justify-content: flex-start; }
   .front:has(.col) { display: flex; flex-direction: column; align-items: stretch; gap: 28px; overflow: auto; }
   .tips { position: static; width: auto; margin: 0 24px 24px; }

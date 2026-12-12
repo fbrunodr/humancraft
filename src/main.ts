@@ -82,7 +82,6 @@ function showStartScreen(): void {
   const LOADING = 2000;
   const menu = shell.querySelector<HTMLElement>('.body')!;
   const params = new URLSearchParams(location.search);
-  const TITLE = '<div class="title"><h1>Human craft</h1></div>';
   // (What is chosen is kept while going back and forth.)
   let size: MapSizeKey = 'small', script: MapScriptKey = 'continents', speed: GameSpeedKey = DEFAULT_SPEED, level = DEFAULT_LEVEL, trueStarts = true, civ: ArchCiv | 'random' = 'random', seedText = params.get('seed') ?? String(Math.floor(Math.random() * 1e6));
   const pLevel = Number(params.get('level') ?? NaN);
@@ -94,7 +93,6 @@ function showStartScreen(): void {
   if (pMap && isMapScript(pMap)) script = pMap;
   if (pCiv && isCiv(pCiv)) civ = pCiv;
   const on = (sel: string, f: (b: HTMLElement) => void) => menu.querySelectorAll<HTMLElement>(sel).forEach((b) => b.addEventListener('click', () => f(b)));
-  const BACK = '<button class="back" data-go="home">‹ Back</button>';
 
   // The first screen: the name alone, waiting for a key. (A browser plays no sound until the player has done
   // something: the key, or the click, is what starts the music, audio.ts, at the theme's first bar.)
@@ -152,15 +150,88 @@ function showStartScreen(): void {
     addEventListener('keydown', done); menu.addEventListener('pointerdown', done);
   }
   // (Which of the first screens is up: where the globe behind stands, game.css.)
-  const front = (k: 'title' | 'home' | 'page'): void => { shell.dataset['front'] = k; };
+  const front = (k: 'title' | 'home' | 'launch'): void => { shell.dataset['front'] = k; };
+
+  // The menu's frame, the same on every page of it: the game's name and the list to the left, and to the right the
+  // tips (the menu itself) or a page's pane of dark glass; the painting behind stays where it is.
+  type Page = 'play' | 'load' | 'learn' | 'credits' | 'tools';
+  const DEV = import.meta.env.DEV || params.has('dev');
+  // (The game left off: kept at the end of every turn. Read once.)
+  const left = getSave(AUTOSAVE).then((text) => { const info = text === null ? null : saveInfo(text); return text !== null && info?.current ? { text, info } : null; }).catch(() => null);
+  function page(active: Page | null, heading = '', body = '', back: () => void = home): void {
+    front('home');
+    const item = (k: Page, label: string): string => `<button data-go="${k}"${active === k ? ' class="on"' : ''}>${label}</button>`;
+    menu.innerHTML = `<div class="front${active ? ' paged' : ''}"><div class="col">
+      <div class="name"><h1 class="word">Human craft</h1><p>${VERSION}</p></div>
+      <nav class="items"><button data-go="continue" hidden></button>${item('play', 'New game')}${item('load', 'Load a saved game')}<hr>${item('learn', 'Tutorials')}${item('credits', 'Credits')}${DEV ? item('tools', 'Dev tools') : ''}</nav>
+      <p class="note" id="loadNote" hidden></p>
+    </div>${active
+      ? `<section class="pane"><header><button class="back" data-back>‹ Back</button><h2>${heading}</h2><span class="esc"><kbd>Esc</kbd></span></header><div class="panebody">${body}</div></section>`
+      : `<aside class="tips"><h3>Tips for new players</h3><p></p><div class="dots">${TIPS.map(() => '<i></i>').join('')}</div></aside>`}
+      <p class="artcap">${painting.by} · ${painting.title} · ${painting.year}</p></div>`;
+    on('[data-go="play"]', setup);
+    on('[data-go="learn"]', learn);
+    on('[data-go="credits"]', credits);
+    on('[data-go="tools"]', tools);
+    on('[data-go="load"]', () => { void pickSave().then((text) => { if (text !== null) load(text); }); });
+    on('[data-back]', back);
+    void left.then((kept) => {
+      const b = menu.querySelector<HTMLElement>('[data-go="continue"]');
+      if (!b || !kept) return;
+      b.textContent = 'Continue';
+      b.append(Object.assign(document.createElement('small'), { textContent: `${kept.info.civ} · turn ${kept.info.turn}` }));
+      b.classList.add('first');
+      b.hidden = false;
+      b.addEventListener('click', () => load(kept.text));
+    });
+  }
+  // (A saved game, loaded: the world made again from its seed, its state put back.)
+  function load(text: string): void {
+    const info = saveInfo(text), note = document.getElementById('loadNote');
+    const say = (m: string) => { if (note) { note.textContent = m; note.hidden = false; } };
+    if (!info) { say('That is not a saved game.'); return; }
+    if (!info.current) {
+      // (Where the game is served by version (…/humancraft/v0.3/), the save's own version is a step away: ../?rules=N.)
+      say(`That game was saved with ${info.made}; this is ${VERSION}. It plays under v${info.version} of the game only.`);
+      if (note && /\/v\d+\.\d+\/$/.test(location.pathname)) {
+        const a = document.createElement('a');
+        a.href = `../?rules=${info.version}`;
+        a.textContent = ` Open v${info.version} of the game, and load it there.`;
+        note.append(a);
+      }
+      return;
+    }
+    launch(`Turn ${info.turn} · you lead the`, info.civ, 'Restoring the game', () => ({ game: loadGame(text) }));
+  }
+  // The way into a game: what is being done said as it is done, each step a block of work with the screen drawn
+  // between: the game made (or read, or a lesson set), the globe's ground and all that stands on it built, the
+  // interface and the first view. (The second is nearly all of the wait.)
+  function launch(lead: string, name: string, first: string, make: () => { game: Game; lesson?: { tutorial: Tutorial; scene: TutorialScene } }): void {
+    front('launch');
+    const steps = [first, 'Sculpting the terrain', 'Opening the first turn'], DONE = [3, 82, 100];
+    const tip = TIPS[Math.floor(Math.random() * TIPS.length)]!.replace(/<[^>]+>/g, '');
+    menu.innerHTML = `<div class="front launch"><div class="box"><span class="lead">${lead}</span><h1>${name}</h1>
+      <ol class="steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol><div class="bar"><i></i></div><p class="tip">${tip}</p></div></div>`;
+    const lis = [...menu.querySelectorAll<HTMLElement>('.steps li')], bar = menu.querySelector<HTMLElement>('.bar i')!;
+    const at = (k: number): Promise<void> => {
+      lis.forEach((li, i) => { li.className = i < k ? 'done' : i === k ? 'now' : ''; });
+      bar.style.width = `${k === 0 ? 0 : DONE[k - 1]!}%`;
+      // (Drawn before the work goes on: a frame, and the one after it.)
+      return new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); });
+    };
+    void (async () => {
+      await at(0);
+      const made = make();
+      await at(1);
+      const view = new GlobeRenderer(document.getElementById('c') as HTMLCanvasElement, made.game);
+      await at(2);
+      startGame(made.game, made.lesson ?? null, view);
+      shell.remove();
+    })();
+  }
 
   function home(): void {
-    front('home');
-    menu.innerHTML = `<div class="front"><div class="col">
-      <div class="name"><h1 class="word">Human craft</h1><p>${VERSION}</p></div>
-      <nav class="items"><button data-go="continue" hidden></button><button data-go="play">New game</button><button data-go="load">Load a saved game</button><hr><button data-go="learn">Tutorials</button><button data-go="credits">Credits</button>${import.meta.env.DEV || params.has('dev') ? '<button data-go="tools">Dev tools</button>' : ''}</nav>
-      <p class="note" id="loadNote" hidden></p>
-    </div><aside class="tips"><h3>Tips for new players</h3><p></p><div class="dots">${TIPS.map(() => '<i></i>').join('')}</div></aside></div>`;
+    page(null);
     // (The tips: one at a time, the next after a while or at a click.)
     const tips = menu.querySelector<HTMLElement>('.tips')!, tipText = tips.querySelector('p')!;
     let tip = Math.floor(Math.random() * TIPS.length);
@@ -172,69 +243,22 @@ function showStartScreen(): void {
     const wait = (): void => { clearInterval(turning); turning = window.setInterval(() => { if (!tips.isConnected) clearInterval(turning); else if (!document.hidden) nextTip(); }, 6500); };
     tips.addEventListener('click', () => { nextTip(); wait(); });
     wait();
-    on('[data-go="play"]', setup);
-    on('[data-go="tools"]', tools);
-    on('[data-go="learn"]', learn);
-    on('[data-go="credits"]', credits);
-    // (A saved game, loaded: the world made again from its seed, its state put back.)
-    const load = (text: string): void => {
-      const info = saveInfo(text), note = document.getElementById('loadNote');
-      const say = (m: string) => { if (note) { note.textContent = m; note.hidden = false; } };
-      if (!info) { say('That is not a saved game.'); return; }
-      if (!info.current) {
-        // (Where the game is served by version (…/humancraft/v0.3/), the save's own version is a step away: ../?rules=N.)
-        say(`That game was saved with ${info.made}; this is ${VERSION}. It plays under v${info.version} of the game only.`);
-        if (note && /\/v\d+\.\d+\/$/.test(location.pathname)) {
-          const a = document.createElement('a');
-          a.href = `../?rules=${info.version}`;
-          a.textContent = ` Open v${info.version} of the game, and load it there.`;
-          note.append(a);
-        }
-        return;
-      }
-      menu.innerHTML = '<div class="loading">Shaping the world…</div>';
-      setTimeout(() => { startGame(loadGame(text)); shell.remove(); }, 40);
-    };
-    on('[data-go="load"]', () => { void pickSave().then((text) => { if (text !== null) load(text); }); });
-    // (The game left off: kept at the end of every turn.)
-    void getSave(AUTOSAVE).then((text) => {
-      const info = text === null ? null : saveInfo(text), b = menu.querySelector<HTMLElement>('[data-go="continue"]');
-      if (!b || !info?.current || text === null) return;
-      b.textContent = 'Continue';
-      b.append(Object.assign(document.createElement('small'), { textContent: `${info.civ} · turn ${info.turn}` }));
-      b.classList.add('first');
-      b.hidden = false;
-      b.addEventListener('click', () => load(text));
-    });
   }
   // Who made what the game is built with (credits.ts; in a game: its menu's page).
   function credits(): void {
-    front('page');
-    menu.innerHTML = `<div>${TITLE}<div class="card credits"><div class="cardhead">${BACK}<h2>Credits</h2></div>${creditsHtml()}</div></div>`;
-    on('[data-go="home"]', home);
+    page('credits', 'Credits', `<div class="credits">${creditsHtml()}</div>`);
   }
-  // The tutorials: a small prepared game to each system (tutorials.ts).
+  // The tutorials: a small prepared game to each system (tutorials.ts), in the order to take them.
   function learn(): void {
-    front('page');
-    menu.innerHTML = `<div>${TITLE}<div class="card">
-      <div class="cardhead">${BACK}<h2>Tutorials</h2></div>
-      <div class="toollist">${TUTORIALS.map((t) => `<a href="#" data-learn="${t.key}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>
-    </div></div>`;
-    on('[data-go="home"]', home);
+    page('learn', 'Tutorials', `<ol class="path">${TUTORIALS.map((t) => `<li><a href="#" data-learn="${t.key}"><span><b>${t.name}</b>${t.what}</span></a></li>`).join('')}</ol>`);
     on('[data-learn]', (b) => {
       const t = TUTORIALS.find((x) => x.key === b.dataset['learn']);
       if (!t) return;
-      menu.innerHTML = '<div class="loading">Shaping the world…</div>';
-      setTimeout(() => { const scene = t.build(); startGame(scene.game, { tutorial: t, scene }); shell.remove(); }, 40);
+      launch('Tutorial', t.name, 'Setting the lesson', () => { const scene = t.build(); return { game: scene.game, lesson: { tutorial: t, scene } }; });
     });
   }
   function tools(): void {
-    front('page');
-    menu.innerHTML = `<div>${TITLE}<div class="card">
-      <div class="cardhead">${BACK}<h2>Dev tools</h2></div>
-      <div class="toollist"><a href="#" data-go="ahead"><b>A game under way</b><span>A world played on by its civs to some turn, then yours</span></a>${DEV_TOOLS.map((t) => `<a href="${t.href}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>
-    </div></div>`;
-    on('[data-go="home"]', home);
+    page('tools', 'Dev tools', `<div class="toollist"><a href="#" data-go="ahead"><b>A game under way</b><span>A world played on by its civs to some turn, then yours</span></a>${DEV_TOOLS.map((t) => `<a href="${t.href}"><b>${t.name}</b><span>${t.what}</span></a>`).join('')}</div>`);
     on('[data-go="ahead"]', ahead);
   }
   // A game under way: a world made from a seed and played on by its civs, the player's own among them, up to a turn
@@ -242,24 +266,21 @@ function showStartScreen(): void {
   // with no hours of play before. (One that ends first, or leaves the player's civ dead, is played again to a turn before that.)
   function ahead(): void {
     let aSize: MapSizeKey = 'small';
-    menu.innerHTML = `<div>${TITLE}<div class="card">
-      <div class="cardhead"><button class="back" data-go="tools">‹ Back</button><h2>A game under way</h2></div>
-      <span class="label">World</span>
+    page('tools', 'A game under way', `      <span class="label">World</span>
       <div class="sizes">${(Object.keys(MAP_SIZES) as MapSizeKey[]).filter((k) => k !== 'large').map((k) => `<button data-size="${k}"><b>${MAP_SIZES[k].name}</b><span>${MAP_SIZES[k].players} civs</span></button>`).join('')}</div>
       <span class="label">Turn <small>· empty: any, to the game's end</small></span>
       <div class="seedrow"><input id="aturn" type="text" inputmode="numeric" placeholder="any"></div>
       <span class="label">Seed</span>
       <div class="seedrow"><input id="aseed" type="text" inputmode="numeric" value="${Math.floor(Math.random() * 1e6)}"></div>
-      <button id="ago" class="primary">Play it on</button>
-    </div></div>`;
+      <button id="ago" class="primary">Play it on</button>`, tools);
     const mark = () => menu.querySelectorAll<HTMLElement>('[data-size]').forEach((b) => b.classList.toggle('active', b.dataset['size'] === aSize));
     mark();
-    on('[data-go="tools"]', tools);
     on('[data-size]', (b) => { const k = b.dataset['size'] ?? ''; if (isMapSize(k)) { aSize = k; mark(); } });
     on('#ago', () => {
       const seed = Number((document.getElementById('aseed') as HTMLInputElement).value) || 1, asked = Number((document.getElementById('aturn') as HTMLInputElement).value) || 0;
       const as = CIVS[Math.floor(Math.random() * CIVS.length)]!.name;
       const make = (): Game => { const g = new Game({ size: aSize, seed, script: 'continents', level: DEFAULT_LEVEL, civ: as, speed: DEFAULT_SPEED }); g.players[HUMAN]!.isHuman = false; return g; };
+      front('launch');
       menu.innerHTML = '<div class="loading">Shaping the world…</div>';
       const say = (m: string) => { const el = menu.querySelector('.loading'); if (el) el.textContent = m; };
       const pause = () => new Promise<void>((r) => { setTimeout(r, 0); });
@@ -289,16 +310,13 @@ function showStartScreen(): void {
     });
   }
   function setup(): void {
-    front('page');
     const sizes = (Object.keys(MAP_SIZES) as MapSizeKey[]).map((k) => {
       const s = MAP_SIZES[k];
       return `<button data-size="${k}"><b>${s.name}</b><span>${tileCount(s.n).toLocaleString()} tiles · ${s.players} civs</span></button>`;
     }).join('');
     const offered = Object.keys(MAP_SCRIPTS) as MapScriptKey[];
     const scripts = offered.map((k) => `<button data-script="${k}">${MAP_SCRIPTS[k].name}</button>`).join('');
-    menu.innerHTML = `<div>${TITLE}<div class="card">
-      <div class="cardhead">${BACK}<h2>New game</h2></div>
-      <span class="label">Play as</span>
+    page('play', 'New game', `      <span class="label">Play as</span>
       <div class="civs"><button data-civ="random"><i class="any">?</i>Random</button>${CIVS.map((c) => `<button data-civ="${c.name}"><i style="background:${c.color}"></i>${c.name}</button>`).join('')}</div>
       <span class="label">World</span>
       <div class="sizes">${sizes}</div>
@@ -312,8 +330,7 @@ function showStartScreen(): void {
       <div class="scripts">${LEVELS.map((l, i) => `<button data-level="${i}">${l.name}</button>`).join('')}</div>
       <span class="label">Seed <small>· the same seed makes the same world</small></span>
       <div class="seedrow"><input id="seed" type="text" inputmode="numeric" value="${seedText.replace(/[^0-9]/g, '')}"><button id="dice">Another</button></div>
-      <button id="go" class="primary">Begin</button>
-    </div></div>`;
+      <button id="go" class="primary">Begin</button>`);
     // (A map made for one size of world is played on that size: the Earth on the large one.)
     const only = (): MapSizeKey | undefined => (MAP_SCRIPTS[script] as { only?: MapSizeKey }).only;
     const mark = () => {
@@ -335,7 +352,6 @@ function showStartScreen(): void {
     mark();
     const seedBox = document.getElementById('seed') as HTMLInputElement;
     seedBox.addEventListener('input', () => { seedText = seedBox.value; });
-    on('[data-go="home"]', home);
     on('[data-civ]', (b) => { const c = b.dataset['civ'] ?? ''; civ = isCiv(c) ? c : 'random'; mark(); });
     on('[data-level]', (b) => { level = Number(b.dataset['level']); mark(); });
     on('[data-starts]', (b) => { trueStarts = b.dataset['starts'] === 'true'; mark(); });
@@ -349,20 +365,19 @@ function showStartScreen(): void {
       const places = trueStartsOf(script, size), real = trueStarts && Object.keys(places).length >= 2;
       const pool = real ? CIVS.filter((c) => places[c.name] !== undefined) : CIVS;
       const as = civ === 'random' ? pool[Math.floor(Math.random() * pool.length)]!.name : civ;
-      // (The world takes a moment to make: said so first, then made.)
-      menu.innerHTML = '<div class="loading">Shaping the world…</div>';
-      setTimeout(() => { startGame(new Game({ size, seed, script, level, civ: as, speed, ...(real ? { trueStarts: true } : {}) })); shell.remove(); }, 40);
+      launch('You lead the', as, 'Making the world', () => ({ game: new Game({ size, seed, script, level, civ: as, speed, ...(real ? { trueStarts: true } : {}) }) }));
     });
   }
   // (Esc: back to the first screen.)
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.isConnected && menu.querySelector('[data-go="home"]')) home(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.isConnected) menu.querySelector<HTMLElement>('[data-back]')?.click(); });
   // (Opened with a world or a civ in the address, a dev's shortcut: straight to the menu.)
   if (['seed', 'size', 'map', 'civ', 'level', 'speed'].some((k) => params.has(k))) home(); else title();
 }
 
-function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScene } | null = null): void {
+function startGame(game: Game, lesson: { tutorial: Tutorial; scene: TutorialScene } | null = null, made: GlobeRenderer | null = null): void {
   const sizeKey = game.options.size, seed = game.seed;
-  const view = new GlobeRenderer(document.getElementById('c') as HTMLCanvasElement, game);
+  // (Its view, where the menu's way in has made it already, to say so between the two.)
+  const view = made ?? new GlobeRenderer(document.getElementById('c') as HTMLCanvasElement, game);
   view.take = (bank, delay, gain, len) => effects.sample(bank, delay, gain, len);
   view.allowWalk = false; // (the ground is walked on the dev pages only: V is a missionary's key here)
   const ui = new UI(game, act);
